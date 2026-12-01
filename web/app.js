@@ -57,6 +57,15 @@ function fmtFull(ts) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+function fmtAgo(ts) {
+  if (!ts) return '从未';
+  const diff = Math.max(0, Math.floor(Date.now() / 1000 - ts));
+  if (diff < 60) return '刚刚';
+  if (diff < 3600) return `${Math.floor(diff / 60)} 分钟前`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)} 小时前`;
+  return `${Math.floor(diff / 86400)} 天前`;
+}
+
 // ---------- API client ----------
 
 class ApiError extends Error {
@@ -99,6 +108,7 @@ const state = {
   messages: [],
   listSeq: 0,
   loading: false,
+  syncing: 0,
   current: null,
   allowImages: false,
   setupFirstRun: false,
@@ -167,6 +177,7 @@ async function loadMailboxes() {
       if (err.status === 401) throw err;
     }
   }));
+  updateSyncStatus();
 }
 
 function isNoselect(mb) {
@@ -259,6 +270,32 @@ function updateMailboxSub() {
   $('mailbox-sub').textContent = `${mb.total || 0} 封 · ${mb.unread || 0} 封未读`;
 }
 
+function updateSyncStatus() {
+  const el = $('sync-status');
+  el.classList.toggle('syncing', state.syncing > 0);
+  let at = 0;
+  if (state.sel) {
+    at = state.sel.mailbox.lastSyncAt || 0;
+  } else {
+    for (const list of state.mailboxes.values()) {
+      for (const m of list) at = Math.max(at, m.lastSyncAt || 0);
+    }
+  }
+  el.textContent = state.syncing > 0 ? '同步中…' : at ? `上次同步 ${fmtAgo(at)}` : '尚未同步';
+  el.title = at ? `上次同步：${fmtFull(at)}` : '';
+}
+
+function syncBegin() {
+  state.syncing++;
+  updateSyncStatus();
+}
+
+function syncEnd() {
+  state.syncing = Math.max(0, state.syncing - 1);
+  updateSyncStatus();
+  updateMailboxSub();
+}
+
 async function selectMailbox(accountId, mailbox) {
   state.sel = { accountId, mailbox };
   document.body.classList.remove('reading');
@@ -266,6 +303,7 @@ async function selectMailbox(accountId, mailbox) {
   renderSidebar();
   $('mailbox-title').textContent = mailbox.name || mailbox.path;
   updateMailboxSub();
+  updateSyncStatus();
   state.messages = [];
   state.listSeq++;
   $('message-list').innerHTML = skeletonRows(6);
@@ -463,6 +501,7 @@ function adjustUnread(msg, delta) {
 
 async function syncAccount(accountId, btn) {
   btn?.classList.add('spinning');
+  syncBegin();
   try {
     const res = await api(`/api/accounts/${accountId}/sync`, { method: 'POST', body: {} });
     const parts = [];
@@ -481,6 +520,7 @@ async function syncAccount(accountId, btn) {
   } catch (err) {
     toast('同步失败：' + err.message, 'error');
   } finally {
+    syncEnd();
     btn?.classList.remove('spinning');
   }
 }
@@ -492,6 +532,7 @@ async function syncCurrent(btn) {
   }
   const { accountId, mailbox } = state.sel;
   btn?.classList.add('spinning');
+  syncBegin();
   try {
     const res = await api(`/api/accounts/${accountId}/sync`, { method: 'POST', body: { mailbox: mailbox.path } });
     const parts = [];
@@ -508,6 +549,7 @@ async function syncCurrent(btn) {
   } catch (err) {
     toast('同步失败：' + err.message, 'error');
   } finally {
+    syncEnd();
     btn?.classList.remove('spinning');
   }
 }
@@ -515,35 +557,35 @@ async function syncCurrent(btn) {
 // ---------- auto refresh ----------
 
 let autoRefreshTimer = null;
-let autoRefreshBusy = false;
 
 async function autoRefresh() {
-  if (autoRefreshBusy || document.hidden || !state.accounts.length) return;
+  if (state.syncing > 0 || document.hidden || !state.accounts.length) return;
   if (!$('setup-overlay').hidden || !$('auth-overlay').hidden) return;
   const sel = state.sel;
   const target = sel ? { accountId: sel.accountId } : findInbox();
   if (!target) return;
-  autoRefreshBusy = true;
+  syncBegin();
   try {
     const body = sel ? { mailbox: sel.mailbox.path } : {};
-    await api(`/api/accounts/${target.accountId}/sync`, { method: 'POST', body });
+    const res = await api(`/api/accounts/${target.accountId}/sync`, { method: 'POST', body });
     await refreshMailboxes(target.accountId, { silent: true });
     if (sel && state.sel === sel && !state.loading && state.messages.length <= LIST_LIMIT) {
       const mb = (state.mailboxes.get(target.accountId) || []).find((m) => m.id === sel.mailbox.id);
       if (mb) sel.mailbox = mb;
-      updateMailboxSub();
       await loadMessages();
     }
+    if (res && res.newMessages > 0) toast(`收到 ${res.newMessages} 封新邮件`, 'success');
   } catch {
     // transient network or IMAP errors: retry on the next tick
   } finally {
-    autoRefreshBusy = false;
+    syncEnd();
   }
 }
 
 function startAutoRefresh() {
   if (autoRefreshTimer) return;
   autoRefreshTimer = setInterval(autoRefresh, AUTO_REFRESH_MS);
+  setInterval(updateSyncStatus, AUTO_REFRESH_MS);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) autoRefresh();
   });

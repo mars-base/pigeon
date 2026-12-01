@@ -90,8 +90,9 @@ self-contained with no Node.js build step. It is a pure REST API client:
   shows all locally cached messages newest-first, 50 per page. The cache starts
   at 7 days before the account's first sync and grows with every sync.
 - **Live receiving** — while the page is open, the selected mailbox syncs
-  every 30 seconds and the list and unread badges refresh; returning to the
-  tab triggers an immediate refresh.
+  every 30 seconds and the list and unread badges refresh; the sidebar shows
+  under the product name how long ago the last sync ran and a toast announces
+  newly arrived mail. Returning to the tab triggers an immediate refresh.
 - **Reader** — text bodies or sandboxed HTML iframes with remote images
   blocked, star toggle, auto mark-as-read on open.
 - **Remote access** — a token dialog stores the bearer token in

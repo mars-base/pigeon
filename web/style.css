@@ -165,6 +165,21 @@ code {
 .brand-text { display: flex; flex-direction: column; line-height: 1.2; }
 .brand-text strong { font-size: 17px; letter-spacing: 0.2px; }
 .brand-text small { color: var(--muted-2); font-size: 11px; }
+.brand-text small.syncing { color: var(--accent); }
+.brand-text small.syncing::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 5px;
+  vertical-align: 1px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: sync-pulse 1s ease-in-out infinite;
+}
+@keyframes sync-pulse {
+  50% { opacity: 0.25; }
+}
 
 .accounts {
   flex: 1;
