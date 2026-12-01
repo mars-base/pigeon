@@ -1,0 +1,124 @@
+---
+title: MCP Server
+description: Connect AI clients to Pigeon over stdio or Streamable HTTP.
+weight: 90
+icon: fa-solid fa-robot
+menus:
+  main:
+    identifier: docs-mcp
+    parent: docs
+    weight: 90
+    params:
+      icon: fa-solid fa-robot
+---
+
+Pigeon ships an MCP server exposing eight mail tools. Run it over stdio for
+local clients, or use the `/mcp` HTTP endpoint of `pigeon serve`.
+
+## stdio
+
+```json
+{
+  "mcpServers": {
+    "pigeon": {
+      "command": "pigeon",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+The process reads MCP JSON-RPC on stdin/stdout and logs to stderr. It opens the
+same data directory as `pigeon serve` (`~/.config/pigeon` by default); pass
+`--data DIR` in `args` if you use a custom location.
+
+## Streamable HTTP
+
+`pigeon serve` mounts the MCP endpoint at `/mcp`. It is stateless and replies
+with JSON (`application/json`, not SSE). Authenticate exactly like the REST
+API — bearer token required for non-loopback clients:
+
+```json
+{
+  "mcpServers": {
+    "pigeon": {
+      "type": "http",
+      "url": "http://127.0.0.1:8787/mcp",
+      "headers": { "Authorization": "Bearer pigeon_xxx" }
+    }
+  }
+}
+```
+
+## Tools
+
+| Tool | Parameters | Description |
+| --- | --- | --- |
+| `list_accounts` | — | Accounts with unread counts |
+| `list_mailboxes` | `account`? | Mailboxes with unread/total counts and attributes |
+| `list_messages` | `account`?, `mailbox`?, `limit`?, `query`?, `unseenOnly`? | Message summaries, newest first |
+| `read_message` | `id`, `includeHtml`? | Full message; fetches the body if uncached |
+| `search_messages` | `query`, `account`?, `limit`? | Substring search over cached mail |
+| `sync_mailbox` | `account`?, `mailbox`? | Fetch new mail over IMAP |
+| `set_message_flags` | `id`, `seen`?, `flagged`? | Change read/starred state on server and locally |
+| `send_email` | `account`?, `to`, `cc`?, `bcc`?, `subject`, `text`, `html`?, `inReplyTo`? | Send over SMTP and archive to Sent |
+
+Parameter notes:
+
+- `account` accepts an account **ID, email address or name**. It may be omitted
+  when exactly one account is configured.
+- `mailbox` accepts a **path or display name** and defaults to `INBOX`.
+- `list_messages` defaults to 20 results, maximum 100; `search_messages` the
+  same for hits.
+- `read_message` returns text truncated to 64 KiB and, with `includeHtml`,
+  HTML up to 256 KiB. It does **not** mark the message as read.
+- `send_email` requires explicit user intent. It is annotated as non-idempotent
+  and OpenWorld, so MCP clients that surface confirmations will ask first.
+
+## Output shapes
+
+MCP outputs are JSON-friendly variants of the REST objects. Dates are ISO-8601
+UTC strings (e.g. `2026-12-01T08:30:00Z`) rather than Unix seconds. Examples:
+
+```json
+// list_messages
+{
+  "account": "someone@qq.com",
+  "mailbox": "INBOX",
+  "messages": [
+    {
+      "id": 42,
+      "accountId": 1,
+      "subject": "Invoice for November",
+      "from": [{"name": "Billing", "address": "billing@example.com"}],
+      "date": "2026-11-30T10:00:00Z",
+      "snippet": "Your invoice is attached…",
+      "seen": false,
+      "flagged": false,
+      "hasAttachments": true
+    }
+  ]
+}
+```
+
+```json
+// sync_mailbox
+{"mailbox": "INBOX", "mailboxes": 6, "newMessages": 2, "total": 128, "unread": 3}
+```
+
+```json
+// send_email
+{"ok": true, "messageId": "b2f4…@qq.com", "appended": true}
+```
+
+## Recommended flow
+
+The server's built-in instructions suggest this pattern to agents:
+
+1. `list_accounts` → `list_mailboxes` to learn what exists.
+2. If a mailbox looks empty or stale, `sync_mailbox`.
+3. `list_messages` / `search_messages` to find mail, `read_message` for the
+   body.
+4. Use `set_message_flags` only when the user wants read/starred state changed.
+5. Call `send_email` only with clear user intent, after confirming recipients
+   and content.

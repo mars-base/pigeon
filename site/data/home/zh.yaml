@@ -1,0 +1,49 @@
+sections: [hero, cards, cta]
+
+hero:
+  align: center
+  eyebrow: 本地优先的邮件客户端
+  title_lines:
+    - words: [{ text: Pigeon }]
+    - words: [{ text: 为你和你的 AI Agent 收发邮件 }]
+  lead: "简单、美观、实用的邮件客户端，单一 Go 二进制。Pigeon 把你的 IMAP 邮箱同步到本地 SQLite，并通过 REST API、MCP Server 和命令行摘要对外提供——人和 AI Agent 都能随时读取、搜索和发送邮件。"
+  actions:
+    - { label: 阅读文档, url: docs/, icon: fa-solid fa-book, style: primary }
+    - { label: 快速开始, url: docs/quickstart/, icon: fa-solid fa-rocket, style: ghost }
+
+cards:
+  eyebrow: 核心功能
+  title: 邮件客户端该有的一切
+  columns: 3
+  items:
+    - title: 服务商自动探测
+      desc: 输入邮箱地址，Pigeon 通过 Thunderbird ISPDB、MX 记录与常见主机名猜测自动找到 IMAP/SMTP 配置。
+      icon: fa-solid fa-at
+      url: docs/accounts/
+    - title: IMAP 同步与本地缓存
+      desc: 邮箱镜像到 SQLite，基于 UID 增量同步；最近邮件的正文缓存在本地，离线阅读与搜索都能秒开。
+      icon: fa-solid fa-inbox
+      url: docs/mailboxes/
+    - title: REST API
+      desc: 账号、邮箱、邮件、搜索、发信一整套 JSON 接口——curl 友好，脚本和 AI Agent 拿来即用。
+      icon: fa-solid fa-code
+      url: docs/api/
+    - title: MCP Server
+      desc: 8 个邮件工具，支持 stdio 与 Streamable HTTP，可直接接入 Claude Code、Claude Desktop 等 MCP 客户端。
+      icon: fa-solid fa-robot
+      url: docs/mcp/
+    - title: 命令行摘要
+      desc: "`pigeon digest` 一条命令打印未读数与最近邮件表格，支持 JSON 输出供自动化使用。"
+      icon: fa-solid fa-terminal
+      url: docs/cli/
+    - title: 安全设计
+      desc: AES-256-GCM 加密凭据、Token 仅存哈希、回环地址优先鉴权，不经过任何云端中间人。
+      icon: fa-solid fa-shield-halved
+      url: docs/security/
+
+cta:
+  title: 准备好开始了吗？
+  text: 构建二进制、添加账号，几分钟内拉取你的第一批邮件。
+  label: 快速开始
+  url: docs/quickstart/
+  style: primary

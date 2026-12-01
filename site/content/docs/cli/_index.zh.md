@@ -1,0 +1,91 @@
+---
+title: CLI
+description: 在终端里启动服务、同步、查看摘要和管理 Token。
+weight: 100
+icon: fa-solid fa-terminal
+menus:
+  main:
+    identifier: docs-cli
+    parent: docs
+    weight: 100
+    params:
+      icon: fa-solid fa-terminal
+---
+
+`pigeon` 二进制既是服务器，也是一个小型邮件客户端。
+
+```bash
+pigeon serve [--addr ADDR] [--data DIR]   # Web UI + REST API + MCP HTTP
+pigeon mcp [--data DIR]                   # stdio 方式的 MCP Server
+pigeon digest [flags]                     # 打印邮件摘要
+pigeon token create|list|delete ...       # 管理 API Token
+pigeon version
+pigeon help
+```
+
+不带子命令运行 `pigeon` 等同于 `pigeon serve`。
+
+## digest
+
+从本地缓存打印邮箱摘要——无需启动服务器，直接打开数据目录。
+
+| 参数 | 默认值 | 说明 |
+| --- | --- | --- |
+| `--account` | 唯一账号 | 账号 ID、邮箱或名称 |
+| `--mailbox` | `INBOX` | 邮箱路径或显示名 |
+| `--limit` | `10` | 显示的邮件数量 |
+| `--unread` | — | 只看未读 |
+| `--sync` | — | 打印前先同步；同步失败时回退到缓存并提示 |
+| `--json` | — | 输出 JSON 而不是表格 |
+| `--data` | `~/.config/pigeon` | 数据目录 |
+
+```bash
+pigeon digest                          # 最近的收件箱邮件
+pigeon digest --unread --limit 5       # 5 封未读
+pigeon digest --sync --json            # 先同步，输出 JSON
+pigeon digest --mailbox Sent           # 查看已发送
+```
+
+输出示例：
+
+```
+收件箱 · someone@qq.com · 3 未读 / 128 封
+
+11-30 10:00  ●  Billing         Invoice for November
+11-29 18:24     GitHub          [pigeon] New release published
+11-28 09:12  ● ★ Ada Lovelace    Re: design review
+```
+
+`●` 表示未读，`★` 表示星标。加 `--json` 时输出：
+
+```json
+{
+  "account": "someone@qq.com",
+  "mailbox": "INBOX",
+  "unread": 3,
+  "total": 128,
+  "messages": [
+    {"id": 42, "subject": "Invoice for November", "date": 1764500000, "seen": false, "...": "..."}
+  ]
+}
+```
+
+## token
+
+```bash
+pigeon token create --name agent   # 创建；Token 只向 stdout 输出一次
+pigeon token list                  # id、名称、创建与最近使用时间
+pigeon token delete <id>           # 吊销
+```
+
+同样的操作也通过 REST API 提供，见 [Token 与鉴权](../tokens/)。
+
+## 环境变量
+
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `PIGEON_ADDR` | `127.0.0.1:8787` | `serve` 的监听地址 |
+| `PIGEON_DATA` | 系统配置目录 + `/pigeon` | 数据目录 |
+| `PIGEON_DEBUG` | — | 任意非空值启用调试日志 |
+
+优先级：命令行参数 > 环境变量 > 默认值。

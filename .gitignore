@@ -9,6 +9,11 @@
 /data/
 .env
 
+# docs site build output
+/site/public/
+/site/resources/
+/site/.hugo_build.lock
+
 # editor / OS noise
 .DS_Store
 *.swp

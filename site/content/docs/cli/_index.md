@@ -1,0 +1,94 @@
+---
+title: CLI
+description: Serve, sync, digest and token management from the terminal.
+weight: 100
+icon: fa-solid fa-terminal
+menus:
+  main:
+    identifier: docs-cli
+    parent: docs
+    weight: 100
+    params:
+      icon: fa-solid fa-terminal
+---
+
+The `pigeon` binary is both the server and a small mail client.
+
+```bash
+pigeon serve [--addr ADDR] [--data DIR]   # Web UI + REST API + MCP HTTP
+pigeon mcp [--data DIR]                   # MCP server over stdio
+pigeon digest [flags]                     # print a mail summary
+pigeon token create|list|delete ...       # manage API tokens
+pigeon version
+pigeon help
+```
+
+Running `pigeon` without a subcommand is the same as `pigeon serve`.
+
+## digest
+
+Prints a mailbox summary from the local cache — no server required, it opens
+the data directory directly.
+
+| Flag | Default | Description |
+| --- | --- | --- |
+| `--account` | the only account | Account ID, email or name |
+| `--mailbox` | `INBOX` | Mailbox path or display name |
+| `--limit` | `10` | Number of messages to show |
+| `--unread` | — | Only unread messages |
+| `--sync` | — | Sync before printing; falls back to cached mail if sync fails |
+| `--json` | — | Emit JSON instead of a table |
+| `--data` | `~/.config/pigeon` | Data directory |
+
+```bash
+pigeon digest                          # recent inbox mail
+pigeon digest --unread --limit 5       # five unread messages
+pigeon digest --sync --json            # sync first, machine-readable output
+pigeon digest --mailbox Sent           # look at sent mail
+```
+
+Sample output:
+
+```
+收件箱 · someone@qq.com · 3 未读 / 128 封
+
+11-30 10:00  ●  Billing         Invoice for November
+11-29 18:24     GitHub          [pigeon] New release published
+11-28 09:12  ● ★ Ada Lovelace    Re: design review
+```
+
+`●` marks unread and `★` marks starred messages. With `--json` the output is:
+
+```json
+{
+  "account": "someone@qq.com",
+  "mailbox": "INBOX",
+  "unread": 3,
+  "total": 128,
+  "messages": [
+    {"id": 42, "subject": "Invoice for November", "date": 1764500000, "seen": false, "...": "..."}
+  ]
+}
+```
+
+## token
+
+```bash
+pigeon token create --name agent   # create; the token is printed once to stdout
+pigeon token list                  # id, name, created and last-used times
+pigeon token delete <id>           # revoke
+```
+
+The same operations are available over the REST API; see
+[Tokens & Auth](../tokens/).
+
+## Environment variables
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `PIGEON_ADDR` | `127.0.0.1:8787` | Listen address for `serve` |
+| `PIGEON_DATA` | OS config dir + `/pigeon` | Data directory |
+| `PIGEON_DEBUG` | — | Any non-empty value enables debug logging |
+
+Flags take precedence over environment variables, which take precedence over
+defaults.

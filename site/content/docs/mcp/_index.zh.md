@@ -1,0 +1,120 @@
+---
+title: MCP Server
+description: 通过 stdio 或 Streamable HTTP 将 AI 客户端接入 Pigeon。
+weight: 90
+icon: fa-solid fa-robot
+menus:
+  main:
+    identifier: docs-mcp
+    parent: docs
+    weight: 90
+    params:
+      icon: fa-solid fa-robot
+---
+
+Pigeon 内置 MCP Server，提供 8 个邮件工具。本地客户端可用 stdio 运行，也可以
+直接使用 `pigeon serve` 暴露的 `/mcp` HTTP 端点。
+
+## stdio
+
+```json
+{
+  "mcpServers": {
+    "pigeon": {
+      "command": "pigeon",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+该进程从 stdin/stdout 收发 MCP JSON-RPC，日志写入 stderr。它打开与
+`pigeon serve` 相同的数据目录（默认 `~/.config/pigeon`）；自定义目录时在
+`args` 中加 `--data DIR`。
+
+## Streamable HTTP
+
+`pigeon serve` 把 MCP 端点挂载在 `/mcp`，无状态运行并使用 JSON 响应
+（`application/json`，不是 SSE）。鉴权与 REST API 相同——非回环客户端必须携带
+Bearer Token：
+
+```json
+{
+  "mcpServers": {
+    "pigeon": {
+      "type": "http",
+      "url": "http://127.0.0.1:8787/mcp",
+      "headers": { "Authorization": "Bearer pigeon_xxx" }
+    }
+  }
+}
+```
+
+## 工具列表
+
+| 工具 | 参数 | 说明 |
+| --- | --- | --- |
+| `list_accounts` | — | 账号列表与未读数 |
+| `list_mailboxes` | `account`? | 邮箱列表、未读/总数与属性 |
+| `list_messages` | `account`?、`mailbox`?、`limit`?、`query`?、`unseenOnly`? | 按时间倒序的邮件摘要 |
+| `read_message` | `id`、`includeHtml`? | 完整邮件；未缓存时自动拉取正文 |
+| `search_messages` | `query`、`account`?、`limit`? | 搜索本地缓存邮件 |
+| `sync_mailbox` | `account`?、`mailbox`? | 通过 IMAP 拉取新邮件 |
+| `set_message_flags` | `id`、`seen`?、`flagged`? | 修改服务器与本地的已读/星标状态 |
+| `send_email` | `account`?、`to`、`cc`?、`bcc`?、`subject`、`text`、`html`?、`inReplyTo`? | SMTP 发送并归档到已发送 |
+
+参数说明：
+
+- `account` 支持账号 **ID、邮箱地址或名称**；仅配置一个账号时可以省略。
+- `mailbox` 支持**路径或显示名**，默认 `INBOX`。
+- `list_messages` 默认 20 条、最多 100 条；`search_messages` 相同。
+- `read_message` 返回的纯文本截断到 64 KiB；`includeHtml` 时 HTML 最多
+  256 KiB。它**不会**把邮件标为已读。
+- `send_email` 需要用户明确意图。它标注为非幂等（non-idempotent）与 OpenWorld，
+  支持确认提示的 MCP 客户端会先向用户确认。
+
+## 输出结构
+
+MCP 输出是 REST 对象的 JSON 友好变体。日期为 ISO-8601 UTC 字符串
+（如 `2026-12-01T08:30:00Z`），而不是 Unix 秒。示例：
+
+```json
+// list_messages
+{
+  "account": "someone@qq.com",
+  "mailbox": "INBOX",
+  "messages": [
+    {
+      "id": 42,
+      "accountId": 1,
+      "subject": "Invoice for November",
+      "from": [{"name": "Billing", "address": "billing@example.com"}],
+      "date": "2026-11-30T10:00:00Z",
+      "snippet": "Your invoice is attached…",
+      "seen": false,
+      "flagged": false,
+      "hasAttachments": true
+    }
+  ]
+}
+```
+
+```json
+// sync_mailbox
+{"mailbox": "INBOX", "mailboxes": 6, "newMessages": 2, "total": 128, "unread": 3}
+```
+
+```json
+// send_email
+{"ok": true, "messageId": "b2f4…@qq.com", "appended": true}
+```
+
+## 推荐流程
+
+服务端的内置指令会引导 Agent 按以下方式使用：
+
+1. 先 `list_accounts` → `list_mailboxes` 了解有哪些账号和邮箱。
+2. 若邮箱为空或过旧，调用 `sync_mailbox`。
+3. 用 `list_messages` / `search_messages` 找邮件，`read_message` 读正文。
+4. 只有用户希望改变已读/星标状态时才调用 `set_message_flags`。
+5. 仅在用户明确要求发送、并确认收件人与内容后调用 `send_email`。

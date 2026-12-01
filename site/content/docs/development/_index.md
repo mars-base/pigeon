@@ -1,0 +1,103 @@
+---
+title: Development
+description: Build, test, document and contribute to Pigeon.
+weight: 130
+icon: fa-solid fa-code-branch
+menus:
+  main:
+    identifier: docs-development
+    parent: docs
+    weight: 130
+    params:
+      icon: fa-solid fa-code-branch
+---
+
+## Requirements
+
+- Go 1.27 or newer for the server and CLI
+- Hugo Extended 0.168+ to build this documentation site
+- Node.js 20+ only if you work on the planned web UI (not required today)
+
+## Repository layout
+
+```
+cmd/pigeon        CLI entry point
+internal/store    SQLite storage and encryption
+internal/detect   provider autodetection
+internal/mailer   IMAP sync and SMTP sending
+internal/api      REST API, auth and static files
+internal/mcpsrv   MCP tools
+web               embedded UI assets (placeholder)
+site              this Hugo documentation site
+tmp               local reference checkouts (git-ignored)
+```
+
+## Common commands
+
+```bash
+make build     # build ./pigeon with the version stamped in
+make run       # build and start the server
+make test      # go test ./...
+make vet       # go vet ./...
+make fmt       # gofmt the Go source
+make tidy      # go mod tidy
+```
+
+Version injection uses `-X github.com/mars-base/pigeon/internal/version.Version`.
+
+### Documentation site
+
+```bash
+make docs                     # hugo server at http://localhost:1313
+scripts/serve-docs.sh start   # background server; auto-picks a free port
+scripts/serve-docs.sh status  # also: stop, restart, log
+make docs-build               # static build into site/public
+```
+
+`serve-docs.sh` starts at port 1313 and skips to the next free port when it is
+already taken by another local site.
+
+The site is built with the [OINK](https://oink.pgsty.com/) Hugo theme. Content
+lives in `site/content/docs/`; every page has an English original and a
+`*.zh.md` translation.
+
+## Tests
+
+The test suite runs against real SQLite databases in temporary directories —
+no mocks:
+
+| Package | Coverage |
+| --- | --- |
+| `internal/store` | Encryption, cascades, mailbox upserts, message storage, flags, tokens |
+| `internal/mailer` | MIME parsing (multipart, HTML-only, invalid input) |
+| `internal/api` | Auth, account CRUD, message and search endpoints, MCP handshake, static files |
+
+Run everything with `make test` (or `go test ./...`). Tests create their own
+temp data directories, so they never touch `~/.config/pigeon`.
+
+## Web UI status
+
+The web UI is paused. The design draft lives in `tmp/ui-draft/` (git-ignored).
+The planned architecture is a React + Vite + Tailwind front end that talks to
+the REST API like any other client and is embedded through `web/embed.go`, so
+the binary stays self-contained. A future desktop GUI would reuse the same
+API — no separate backend logic. Until then `web/index.html` is a placeholder
+landing page.
+
+## Docker
+
+```bash
+docker build -t pigeon .
+docker run -d -p 8787:8787 -v pigeon-data:/data pigeon
+```
+
+The image builds with `CGO_ENABLED=0`, runs as a non-root user and listens on
+`0.0.0.0:8787` with the data volume at `/data`.
+
+## Contributing
+
+- Keep pull requests focused; discuss larger features in an issue first.
+- Run `make fmt`, `make vet` and `make test` before opening a PR.
+- Update both language versions of documentation pages when behavior changes.
+- API and database formats are versioned pragmatically; v0.x may change without
+  notice, so pin a commit if you depend on the API.

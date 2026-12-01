@@ -1,7 +1,7 @@
 VERSION ?= 0.1.0
 LDFLAGS := -s -w -X github.com/mars-base/pigeon/internal/version.Version=$(VERSION)
 
-.PHONY: build run test vet tidy fmt
+.PHONY: build run test vet tidy fmt docs docs-build
 
 build:
 	go build -trimpath -ldflags '$(LDFLAGS)' -o pigeon ./cmd/pigeon
@@ -20,3 +20,9 @@ tidy:
 
 fmt:
 	gofmt -w cmd internal web
+
+docs:
+	cd site && hugo server
+
+docs-build:
+	cd site && hugo --gc --minify

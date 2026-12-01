@@ -16,6 +16,8 @@
 - **MCP Server** — 同时支持 stdio 和 Streamable HTTP，内置 8 个邮件工具，可直接接入
   Claude Code / Claude Desktop 等 MCP 客户端。
 - **CLI 邮件汇总** — `pigeon digest` 一条命令查看未读邮件摘要，支持 JSON 输出。
+- **文档站点** — 中英双语文档（Hugo + OINK），含按业务功能划分的 REST API 参考，
+  源码在 `site/`。
 - **安全** — 账号密码使用 AES-256-GCM 加密落盘；API Token 仅存 SHA-256 哈希；
   邮件 HTML 在沙箱 iframe 中渲染并默认拦截远程图片。
 
@@ -65,6 +67,21 @@ curl 'http://127.0.0.1:8787/api/mailboxes/1/messages?limit=10'
 ```
 
 QQ / 163 等邮箱需要先在服务商后台开启 IMAP 并使用授权码作为密码。
+
+## 文档
+
+完整文档（项目介绍、快速开始、账号/邮箱/邮件/搜索/发信等按业务功能划分的
+REST API 参考、MCP、CLI、安全与架构）位于 `site/`，使用 Hugo + OINK 主题，
+中英双语。
+
+```bash
+make docs                     # 前台预览（默认 http://localhost:1313）
+scripts/serve-docs.sh start   # 后台启动，端口被占用时自动顺延（status/stop/log）
+make docs-build               # 构建静态站点到 site/public
+```
+
+`site/public` 可部署到任意静态托管（如 Cloudflare Pages，构建命令
+`hugo --source site`，输出目录 `site/public`）。
 
 ## Roadmap
 
@@ -190,6 +207,7 @@ internal/mailer   IMAP 同步、SMTP 发信、MIME 解析
 internal/api      REST API + 鉴权 + MCP HTTP 端点 + 静态资源
 internal/mcpsrv   MCP 工具定义（stdio 与 HTTP 共用）
 web/              内嵌静态页面（Web UI 开发中）
+site/             文档站点（Hugo + OINK，中英双语）
 ```
 
 - 本地缓存最近 120 封邮件正文用于搜索和离线阅读，更早邮件打开时按需拉取。
@@ -202,6 +220,7 @@ web/              内嵌静态页面（Web UI 开发中）
 make test     # 单元测试
 make vet      # go vet
 make run      # 构建并启动
+make docs     # 本地预览文档站点
 ```
 
 ## License

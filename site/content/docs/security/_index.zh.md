@@ -1,0 +1,82 @@
+---
+title: 安全与部署
+description: Pigeon 如何保护凭据与 Token，以及如何远程运行。
+weight: 110
+icon: fa-solid fa-shield-halved
+menus:
+  main:
+    identifier: docs-security
+    parent: docs
+    weight: 110
+    params:
+      icon: fa-solid fa-shield-halved
+---
+
+Pigeon 是本地优先的：邮件直接来自你的 IMAP 服务器，存入本地 SQLite，由同一个
+进程对外提供服务。没有云端中间人，也没有遥测。
+
+## 凭据落盘
+
+- 账号密码使用 **AES-256-GCM** 加密。
+- 256 位密钥保存在数据目录的 `secret.key`，首次启动时以 `0600` 权限创建。
+- 接口从不返回密码，只包含非敏感账号字段。
+- **请把 `secret.key` 与数据库一起备份。** 丢失密钥后已存密码无法解密，只能
+  重新添加账号并输入密码。
+
+SQLite 中的邮件正文、主题与地址**未加密**——如有需要，请为主机启用磁盘加密。
+所有敏感材料都在数据目录中，建议对目录设置 `chmod 700`。
+
+## API Token
+
+- Token 形如 `pigeon_<随机串>`，只在创建时返回**一次**。
+- 数据库只保存 **SHA-256 哈希**；即使数据库泄露也无法直接得到可用 Token。
+- `lastUsedAt` 记录最近一次成功鉴权的时间。
+- 吊销（`DELETE /api/tokens/{id}` 或 `pigeon token delete`）立即生效。
+- `pigeon serve` 首次启动打印的初始 Token 只出现在日志中一次——请把日志文件
+  视为敏感信息。
+
+## 鉴权模型
+
+| 请求来源 | 访问权限 |
+| --- | --- |
+| 回环（`127.0.0.1`、`::1`） | 免凭据 |
+| 其他任何地址 | 需要 `Authorization: Bearer pigeon_…` |
+| `GET /api/health` | 公开 |
+
+回环判断基于 TCP **对端地址**，由此带来：
+
+- **同机反向代理**：从 `127.0.0.1` 连入的代理会被信任，等于代理后面的 API
+  没有鉴权。请在代理层做认证，或让 Pigeon 运行在客户端不是回环的环境（例如
+  桥接网络的容器）中。
+- **Docker `-p 8787:8787`**：连接来自网桥网关而非回环，因此必须携带 Token。
+  这是推荐的远程方式。
+- **SSH 隧道 / VPN**：访问 `127.0.0.1` 的流量仍是回环，跳过 Token；访问控制
+  由隧道本身提供。
+
+CORS 按设计允许任意来源（API 面向本地工具与 Agent）。非回环请求仍然强制鉴权；
+不要把服务在没有 TLS 和 Token 的情况下暴露到公网。
+
+## 传输安全
+
+- IMAP：隐式 TLS、STARTTLS 或明文；TLS 模式最低 TLS 1.2。
+- SMTP：默认强制 TLS；`tls` 为隐式 TLS（SMTPS），`starttls` 升级连接，
+  `none` 也会尝试 STARTTLS 但允许明文。
+- 正文拉取使用 `BODY.PEEK`，阅读与同步都不会改变服务器上的已读状态。
+
+## 远程运行
+
+按保守程度从高到低：
+
+1. **SSH 隧道** — Pigeon 只监听 `127.0.0.1`，通过 SSH 转发端口，完全不暴露
+   公网。
+2. **私有网络 / VPN** — 绑定可信网卡并携带 Token。
+3. **容器端口映射** — Dockerfile 以非 root 用户运行；非回环请求需要 Token。
+4. **带 TLS 的反向代理** — 在代理层终止 TLS 并同时做认证，因为 Pigeon 会
+   信任代理的回环连接。
+
+## 尚未加密或沙箱的部分
+
+- 内嵌 Web UI 正在开发中，占位页面不调用任何 API。
+- Web UI 发布后，HTML 邮件会在沙箱 iframe 中渲染并默认拦截远程图片。在此之前
+  HTML 正文只会由 API 与 MCP 工具返回，请在你自己的沙箱查看器中渲染。
+- 没有内置限流；面向公网部署时请依赖代理或网络边界。

@@ -1,0 +1,49 @@
+sections: [hero, cards, cta]
+
+hero:
+  align: center
+  eyebrow: Local-first email client
+  title_lines:
+    - words: [{ text: Pigeon }]
+    - words: [{ text: Email for you and your AI agents }]
+  lead: "A simple, beautiful, practical email client in a single Go binary. Pigeon syncs your IMAP mailboxes into local SQLite and exposes them through a REST API, an MCP server and a command-line digest — so humans and agents can read, search and send mail from anywhere."
+  actions:
+    - { label: Read the docs, url: docs/, icon: fa-solid fa-book, style: primary }
+    - { label: Quick start, url: docs/quickstart/, icon: fa-solid fa-rocket, style: ghost }
+
+cards:
+  eyebrow: Key features
+  title: Everything a mail client needs
+  columns: 3
+  items:
+    - title: Provider autodetection
+      desc: Enter an email address and Pigeon finds the IMAP/SMTP settings from the Thunderbird ISPDB, MX records and sensible hostname guesses.
+      icon: fa-solid fa-at
+      url: docs/accounts/
+    - title: IMAP sync & local cache
+      desc: Mailboxes are mirrored into SQLite with incremental UID sync. Recent bodies are cached for offline reading and instant search.
+      icon: fa-solid fa-inbox
+      url: docs/mailboxes/
+    - title: REST API
+      desc: Clean JSON endpoints for accounts, mailboxes, messages, search and sending — curl-friendly and ready for scripts or AI agents.
+      icon: fa-solid fa-code
+      url: docs/api/
+    - title: MCP server
+      desc: Eight mail tools over stdio or Streamable HTTP. Plug Pigeon into Claude Code, Claude Desktop or any MCP client.
+      icon: fa-solid fa-robot
+      url: docs/mcp/
+    - title: Command-line digest
+      desc: "`pigeon digest` prints unread counts and recent mail in a tidy table, with JSON output for automation."
+      icon: fa-solid fa-terminal
+      url: docs/cli/
+    - title: Secure by design
+      desc: AES-256-GCM encrypted credentials, hashed API tokens, loopback-first authentication and no cloud middleman.
+      icon: fa-solid fa-shield-halved
+      url: docs/security/
+
+cta:
+  title: Ready to read your mail?
+  text: Build the binary, add an account and pull your first messages in a couple of minutes.
+  label: Quick start
+  url: docs/quickstart/
+  style: primary

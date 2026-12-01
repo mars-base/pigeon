@@ -1,0 +1,37 @@
+---
+title: Documentation
+description: Learn how to install, configure and integrate Pigeon.
+type: docs
+icon: fa-solid fa-book
+menus:
+  main:
+    identifier: docs
+    weight: 20
+    params:
+      icon: fa-solid fa-book
+cascade:
+  type: docs
+  footer_style: slim
+---
+
+Pigeon is a local-first email client in a single Go binary. It syncs IMAP
+accounts into SQLite and exposes them through a REST API, an MCP server and a
+command-line digest.
+
+Start with the quick start, then jump to the guide for the feature you need.
+The REST API guides are split by business area.
+
+- [Quick Start](quickstart/) — Build, run and add your first account
+- [REST API Basics](api/) — Base URL, authentication, errors and conventions
+- [Accounts & Autodetection](accounts/) — Create accounts and detect provider settings
+- [Mailboxes & Sync](mailboxes/) — Mailbox listing, counts and IMAP synchronization
+- [Messages & Flags](messages/) — Read mail, fetch bodies and change flags
+- [Search](search/) — Search the local cache across accounts
+- [Sending Mail](send/) — Send over SMTP and archive to the Sent mailbox
+- [Tokens & Auth](tokens/) — Manage API tokens for remote access
+- [MCP Server](mcp/) — Connect AI clients over stdio or HTTP
+- [CLI](cli/) — `pigeon digest` and other commands
+- [Security & Deployment](security/) — Encryption, tokens and running remotely
+- [Architecture](architecture/) — Components, data flow and storage layout
+- [Development](development/) — Build, test and contribute
+{.cards}
