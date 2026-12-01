@@ -62,7 +62,8 @@ high concurrency.
 5. Compare `UIDVALIDITY` with the stored value. If it changed, discard cached
    messages for that mailbox — old UIDs are meaningless.
 6. Fetch messages:
-   - **First sync**: the newest 120 messages, bodies included.
+   - **First sync**: search for messages received in the last 7 days (IMAP
+     `SEARCH SINCE`); bodies are included when the batch is at most 200.
    - **Incremental**: search for UIDs above the stored maximum; at most 200
      per run, newest-first if there is a backlog. Bodies are included when the
      batch is at most 200.
@@ -114,7 +115,7 @@ the IMAP server.
 
 | Limit | Value |
 | --- | --- |
-| Initial messages cached per mailbox | 120 |
+| Initial sync window per mailbox | last 7 days |
 | Messages per incremental sync | 200 |
 | Message list page size | default 50, max 200 |
 | Search results | default 20, max 100 |

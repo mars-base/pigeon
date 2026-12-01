@@ -87,7 +87,11 @@ self-contained with no Node.js build step. It is a pure REST API client:
   fill IMAP/SMTP settings, then `POST /api/accounts` and the first
   `POST /api/accounts/{id}/sync`. A failed sync rolls the account back.
 - **Inbox browsing** — accounts and mailboxes in the sidebar; the message list
-  loads only the most recent week (`GET .../messages?since=…`, 50 per page).
+  shows all locally cached messages newest-first, 50 per page. The cache starts
+  at 7 days before the account's first sync and grows with every sync.
+- **Live receiving** — while the page is open, the selected mailbox syncs
+  every 30 seconds and the list and unread badges refresh; returning to the
+  tab triggers an immediate refresh.
 - **Reader** — text bodies or sandboxed HTML iframes with remote images
   blocked, star toggle, auto mark-as-read on open.
 - **Remote access** — a token dialog stores the bearer token in

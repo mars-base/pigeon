@@ -103,8 +103,8 @@ Response:
 
 ### What gets cached
 
-- The **first sync** of a mailbox stores the newest 120 messages, bodies
-  included.
+- The **first sync** of a mailbox stores every message received in the last
+  7 days, bodies included.
 - Later syncs fetch up to 200 new messages per run. Bodies are stored when the
   batch is at most 200 messages; larger backlogs are stored newest-first and
   bodies are fetched on demand when a message is opened.

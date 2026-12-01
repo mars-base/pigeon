@@ -5,8 +5,8 @@
 const $ = (id) => document.getElementById(id);
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ESCAPES[c]);
-const RECENT_DAYS = 7;
 const LIST_LIMIT = 50;
+const AUTO_REFRESH_MS = 30000;
 
 const ICON_PATHS = {
   mail: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
@@ -135,6 +135,7 @@ function toast(message, type = '') {
 async function boot() {
   initTheme();
   bindStatic();
+  startAutoRefresh();
   try {
     await enterApp();
   } catch (err) {
@@ -232,12 +233,12 @@ function renderSidebar() {
   }).join('');
 }
 
-async function refreshMailboxes(accountId) {
+async function refreshMailboxes(accountId, { silent = false } = {}) {
   try {
     state.mailboxes.set(accountId, await api(`/api/accounts/${accountId}/mailboxes`));
   } catch (err) {
     if (err.status === 401) return;
-    toast('刷新邮箱列表失败：' + err.message, 'error');
+    if (!silent) toast('刷新邮箱列表失败：' + err.message, 'error');
   }
   renderSidebar();
 }
@@ -255,7 +256,7 @@ function emptyList(title, hint) {
 function updateMailboxSub() {
   if (!state.sel) return;
   const mb = state.sel.mailbox;
-  $('mailbox-sub').textContent = `${mb.total || 0} 封 · ${mb.unread || 0} 封未读 · 显示最近 ${RECENT_DAYS} 天`;
+  $('mailbox-sub').textContent = `${mb.total || 0} 封 · ${mb.unread || 0} 封未读`;
 }
 
 async function selectMailbox(accountId, mailbox) {
@@ -278,9 +279,8 @@ async function loadMessages(append = false) {
   state.loading = true;
   const mb = state.sel.mailbox;
   const offset = append ? state.messages.length : 0;
-  const since = Math.floor(Date.now() / 1000) - RECENT_DAYS * 86400;
   try {
-    const data = await api(`/api/mailboxes/${mb.id}/messages?limit=${LIST_LIMIT}&offset=${offset}&since=${since}`);
+    const data = await api(`/api/mailboxes/${mb.id}/messages?limit=${LIST_LIMIT}&offset=${offset}`);
     if (seq !== state.listSeq) return;
     if (append) state.messages.push(...data);
     else state.messages = data;
@@ -319,7 +319,7 @@ function msgRow(m) {
 function renderMessages() {
   const box = $('message-list');
   if (!state.messages.length) {
-    box.innerHTML = emptyList(`最近 ${RECENT_DAYS} 天没有邮件`, '点击右上角同步按钮拉取最新邮件');
+    box.innerHTML = emptyList('没有邮件', '点击右上角同步按钮拉取最新邮件');
     return;
   }
   box.innerHTML = state.messages.map(msgRow).join('');
@@ -512,7 +512,42 @@ async function syncCurrent(btn) {
   }
 }
 
-// ---------- setup (mailbox login) ----------
+// ---------- auto refresh ----------
+
+let autoRefreshTimer = null;
+let autoRefreshBusy = false;
+
+async function autoRefresh() {
+  if (autoRefreshBusy || document.hidden || !state.accounts.length) return;
+  if (!$('setup-overlay').hidden || !$('auth-overlay').hidden) return;
+  const sel = state.sel;
+  const target = sel ? { accountId: sel.accountId } : findInbox();
+  if (!target) return;
+  autoRefreshBusy = true;
+  try {
+    const body = sel ? { mailbox: sel.mailbox.path } : {};
+    await api(`/api/accounts/${target.accountId}/sync`, { method: 'POST', body });
+    await refreshMailboxes(target.accountId, { silent: true });
+    if (sel && state.sel === sel && !state.loading && state.messages.length <= LIST_LIMIT) {
+      const mb = (state.mailboxes.get(target.accountId) || []).find((m) => m.id === sel.mailbox.id);
+      if (mb) sel.mailbox = mb;
+      updateMailboxSub();
+      await loadMessages();
+    }
+  } catch {
+    // transient network or IMAP errors: retry on the next tick
+  } finally {
+    autoRefreshBusy = false;
+  }
+}
+
+function startAutoRefresh() {
+  if (autoRefreshTimer) return;
+  autoRefreshTimer = setInterval(autoRefresh, AUTO_REFRESH_MS);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) autoRefresh();
+  });
+}
 
 function setupError(message) {
   const el = $('setup-error');

@@ -65,8 +65,8 @@ the full body.
 - Body text is searchable because Pigeon derives it from HTML when an email
   has no plain-text part.
 - There is no dedicated full-text index yet — predicates run over SQLite's
-  `LIKE`. For the cached window (120 messages per mailbox on first sync plus
-  incremental batches) this is fast.
+  `LIKE`. For the cached window (the last 7 days per mailbox on first sync
+  plus incremental batches) this is fast.
 
 MCP clients can call the equivalent `search_messages` tool with the same
 semantics; see [MCP Server](../mcp/).
