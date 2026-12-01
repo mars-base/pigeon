@@ -22,6 +22,7 @@ import (
 	mailparse "github.com/emersion/go-message/mail"
 
 	"github.com/mars-base/pigeon/internal/store"
+	"github.com/mars-base/pigeon/internal/version"
 )
 
 const (
@@ -77,6 +78,11 @@ func (s *Service) connect(acct *store.Account) (*imapclient.Client, error) {
 	if err := c.Login(acct.Username, password).Wait(); err != nil {
 		c.Close()
 		return nil, fmt.Errorf("imap login as %s: %w", acct.Username, err)
+	}
+	// NetEase (163/126/yeah.net) answers SELECT with "Unsafe Login" unless the
+	// client identifies itself via the IMAP ID command (RFC 2971) after login.
+	if _, err := c.ID(&imap.IDData{Name: "Pigeon", Version: version.Version, Vendor: "Pigeon"}).Wait(); err != nil {
+		s.Log.Debug("imap id not accepted", "account", acct.Email, "error", err)
 	}
 	return c, nil
 }

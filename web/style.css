@@ -825,6 +825,25 @@ code {
 .form .row input { flex: 1; }
 .form .grid-3 { display: grid; grid-template-columns: 1fr 84px 110px; gap: 8px; }
 
+.password-wrap { position: relative; }
+.password-wrap input { padding-right: 44px; }
+.eye-btn {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  width: 32px;
+  height: 30px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted-2);
+  transition: color var(--dur), background var(--dur);
+}
+.eye-btn:hover { color: var(--text); background: var(--hover); }
+.eye-btn[aria-pressed="true"] { color: var(--accent); }
+
 .field-group {
   display: flex;
   flex-direction: column;

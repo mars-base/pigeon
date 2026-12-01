@@ -38,6 +38,7 @@ tmp               local reference checkouts (git-ignored)
 ```bash
 make build     # build ./pigeon with the version stamped in
 make run       # build and start the server
+make dev       # serve the web UI from disk with live reload
 make test      # go test ./...
 make vet       # go vet ./...
 make fmt       # gofmt the Go source
@@ -94,6 +95,10 @@ self-contained with no Node.js build step. It is a pure REST API client:
 
 Still to come: compose/reply, cross-account search, attachments and settings.
 A future desktop GUI would reuse the same API — no separate backend logic.
+
+During development run `make dev` (or `pigeon serve --web web`): HTML, CSS and
+JS are served from `web/` with caching disabled, and open pages reload
+automatically when a file changes — no rebuild or restart needed.
 
 ## Docker
 

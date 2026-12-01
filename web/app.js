@@ -24,6 +24,8 @@ const ICON_PATHS = {
   back: '<path d="m15 18-6-6 6-6"/>',
   paperclip: '<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
   shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+  eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff: '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
 };
 
 function icon(name, size = 18, filled = false) {
@@ -102,6 +104,7 @@ const state = {
   setupFirstRun: false,
   detectSeq: 0,
   detectedFor: '',
+  webmailOpenedFor: '',
 };
 
 // ---------- theme & toast ----------
@@ -535,12 +538,25 @@ function showSetup({ first = false } = {}) {
   setTimeout(() => $('setup-email').focus(), 30);
 }
 
+function renderPwToggle() {
+  const btn = $('btn-toggle-password');
+  const visible = $('setup-password').type === 'text';
+  btn.innerHTML = icon(visible ? 'eyeOff' : 'eye', 17);
+  btn.title = visible ? '隐藏密码' : '显示密码';
+  btn.setAttribute('aria-label', btn.title);
+  btn.setAttribute('aria-pressed', String(visible));
+}
+
 function hideSetup() {
   $('setup-overlay').hidden = true;
   $('setup-form').reset();
   $('setup-detect').hidden = true;
+  $('setup-webmail').hidden = true;
   $('setup-advanced').open = false;
   state.detectedFor = '';
+  state.webmailOpenedFor = '';
+  $('setup-password').type = 'password';
+  renderPwToggle();
   for (const id of ['setup-imap-host', 'setup-imap-port', 'setup-imap-sec', 'setup-smtp-host', 'setup-smtp-port', 'setup-smtp-sec']) {
     delete $(id).dataset.auto;
   }
@@ -586,6 +602,42 @@ async function runDetect(email) {
     setDetectHint('未能自动识别服务商，可在下方“服务器设置”中手动填写');
     return null;
   }
+}
+
+const WEBMAIL = {
+  '163.com': ['网易邮箱', 'https://mail.163.com/'],
+  '126.com': ['网易邮箱', 'https://mail.126.com/'],
+  'yeah.net': ['网易邮箱', 'https://mail.yeah.net/'],
+  '188.com': ['网易邮箱', 'https://mail.188.com/'],
+  'qq.com': ['QQ 邮箱', 'https://mail.qq.com/'],
+  'vip.qq.com': ['QQ 邮箱', 'https://mail.qq.com/'],
+  'foxmail.com': ['Foxmail 邮箱', 'https://mail.qq.com/'],
+};
+
+// NetEase and Tencent reject plain account passwords over standard IMAP;
+// open their webmail once per dialog so users can enable IMAP and create an
+// app-specific password.
+function maybeOpenWebmail(email) {
+  const hint = $('setup-webmail');
+  const at = email.lastIndexOf('@');
+  const info = at < 0 ? null : WEBMAIL[email.slice(at + 1).toLowerCase()];
+  if (!info) {
+    hint.hidden = true;
+    return;
+  }
+  const [name, url] = info;
+  const domain = email.slice(at + 1).toLowerCase();
+  const link = `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(name)}网页版</a>`;
+  let openedNow = false;
+  if (state.webmailOpenedFor !== domain) {
+    state.webmailOpenedFor = domain;
+    const win = window.open(url, '_blank');
+    openedNow = !!win;
+    if (win) { try { win.opener = null; } catch { /* cross-origin */ } }
+  }
+  hint.innerHTML = (openedNow ? `已在新标签页打开 ${link}` : `需要授权码？打开 ${link}`) +
+    '：登录后在“设置 → POP3/SMTP/IMAP”开启服务并生成授权码，填到上方的密码框。';
+  hint.hidden = false;
 }
 
 function setupBusy(busy, label) {
@@ -737,18 +789,28 @@ function bindStatic() {
   $('auth-form').addEventListener('submit', submitAuth);
   $('reader-empty').querySelector('.empty-art').innerHTML = icon('mail', 40);
 
+  $('btn-toggle-password').addEventListener('click', () => {
+    const input = $('setup-password');
+    input.type = input.type === 'password' ? 'text' : 'password';
+    renderPwToggle();
+  });
+  renderPwToggle();
+
   let detectTimer = null;
   $('setup-email').addEventListener('input', () => {
     clearTimeout(detectTimer);
     const value = $('setup-email').value.trim();
     if (!value.includes('@')) return;
     detectTimer = setTimeout(() => {
+      maybeOpenWebmail(value);
       if (value !== state.detectedFor) runDetect(value);
     }, 500);
   });
   $('setup-email').addEventListener('blur', () => {
     const value = $('setup-email').value.trim();
-    if (value.includes('@') && value !== state.detectedFor) runDetect(value);
+    if (!value.includes('@')) return;
+    maybeOpenWebmail(value);
+    if (value !== state.detectedFor) runDetect(value);
   });
   for (const id of ['setup-imap-host', 'setup-imap-port', 'setup-imap-sec', 'setup-smtp-host', 'setup-smtp-port', 'setup-smtp-sec']) {
     $(id).addEventListener('input', () => { $(id).dataset.auto = '0'; });

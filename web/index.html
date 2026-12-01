@@ -70,9 +70,13 @@
         <input id="setup-email" type="email" placeholder="you@example.com" autocomplete="username" spellcheck="false" required>
       </label>
       <label>密码 / 授权码
-        <input id="setup-password" type="password" placeholder="邮箱密码或服务商授权码" autocomplete="current-password" required>
+        <div class="password-wrap">
+          <input id="setup-password" type="password" placeholder="邮箱密码或服务商授权码" autocomplete="current-password" required>
+          <button type="button" class="eye-btn" id="btn-toggle-password" title="显示密码" aria-label="显示密码" aria-pressed="false"></button>
+        </div>
       </label>
       <p id="setup-detect" class="hint" hidden></p>
+      <p id="setup-webmail" class="hint" hidden></p>
       <details class="advanced" id="setup-advanced">
         <summary>服务器设置（自动识别可忽略）</summary>
         <div class="form">

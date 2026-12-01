@@ -224,6 +224,7 @@ make install  # 优先 /usr/local/bin（需要时自动 sudo），不可行则�
 make test     # 单元测试
 make vet      # go vet
 make run      # 构建并启动
+make dev      # 开发模式：Web UI 从磁盘加载，改动自动刷新浏览器
 make docs     # 本地预览文档站点
 ```
 

@@ -37,6 +37,7 @@ tmp               本地参考仓库（已 git 忽略）
 ```bash
 make build     # 构建 ./pigeon 并写入版本号
 make run       # 构建并启动服务
+make dev       # 从磁盘加载 Web UI，改动自动刷新
 make test      # go test ./...
 make vet       # go vet ./...
 make fmt       # gofmt Go 源码
@@ -90,6 +91,10 @@ Web UI 是零依赖的原生 JS 单页应用（`web/index.html`、`app.js`、`st
 
 尚未实现：写信/回复、跨账号搜索、附件与设置页。将来的桌面 GUI 复用同一套
 API，不重复实现后端逻辑。
+
+开发时运行 `make dev`（或 `pigeon serve --web web`）：HTML、CSS、JS 直接从
+`web/` 目录读取并禁用缓存，文件一改，已打开的页面自动刷新，无需重新构建或
+重启服务。
 
 ## Docker
 

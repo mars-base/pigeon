@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	iofs "io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -118,6 +119,7 @@ func serveCmd(args []string) {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	addr := fs.String("addr", envOr("PIGEON_ADDR", "127.0.0.1:8787"), "listen address")
 	data := dataFlag(fs)
+	webDir := fs.String("web", "", "serve the web UI from this directory with live reload (development)")
 	fs.Parse(args)
 
 	log := newLogger()
@@ -130,8 +132,21 @@ func serveCmd(args []string) {
 		log.Info("created initial API token (shown once, keep it safe)", "token", token)
 	}
 
+	var assets iofs.FS = web.FS
+	if *webDir != "" {
+		if _, err := os.Stat(filepath.Join(*webDir, "index.html")); err != nil {
+			fatal("web directory must contain index.html", "dir", *webDir, "error", err)
+		}
+		assets = os.DirFS(*webDir)
+	}
+
 	m := mailer.New(st, log)
-	handler := api.New(st, m, log, version.Version, web.FS).Handler()
+	apiSrv := api.New(st, m, log, version.Version, assets)
+	if *webDir != "" {
+		apiSrv.EnableDevReload()
+		log.Info("serving web UI from disk with live reload", "dir", *webDir)
+	}
+	handler := apiSrv.Handler()
 	srv := &http.Server{
 		Addr:              *addr,
 		Handler:           handler,

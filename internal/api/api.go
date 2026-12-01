@@ -29,10 +29,18 @@ type Server struct {
 	Log     *slog.Logger
 	Version string
 	Web     fs.FS
+	dev     *devReloader
 }
 
 func New(st *store.Store, m *mailer.Service, log *slog.Logger, version string, web fs.FS) *Server {
 	return &Server{Store: st, Mailer: m, Log: log, Version: version, Web: web}
+}
+
+// EnableDevReload serves the web UI with caching disabled and reloads
+// connected browsers whenever a file in the web directory changes.
+func (s *Server) EnableDevReload() *Server {
+	s.dev = newDevReloader()
+	return s
 }
 
 func (s *Server) Handler() http.Handler {
@@ -67,7 +75,14 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /mcp", s.authHandler(mcpHandler))
 	mux.Handle("DELETE /mcp", s.authHandler(mcpHandler))
 
-	mux.Handle("GET /", http.FileServerFS(s.Web))
+	if s.dev != nil {
+		go s.dev.watch(s.Web)
+		mux.HandleFunc("GET /__reload", s.dev.handleSSE)
+		mux.HandleFunc("GET /__reload.js", s.dev.handleScript)
+		mux.Handle("GET /", s.dev.static(s.Web))
+	} else {
+		mux.Handle("GET /", http.FileServerFS(s.Web))
+	}
 
 	return s.cors(s.logRequests(mux))
 }

@@ -14,7 +14,7 @@ INSTALL_BIN  := $(LOCAL_BIN)
 INSTALL_SUDO :=
 endif
 
-.PHONY: build install run test vet tidy fmt docs docs-build
+.PHONY: build install run dev test vet tidy fmt docs docs-build
 
 build:
 	go build -trimpath -ldflags '$(LDFLAGS)' -o pigeon ./cmd/pigeon
@@ -27,6 +27,9 @@ install: build
 
 run: build
 	./pigeon serve
+
+dev: build
+	./pigeon serve --web web
 
 test:
 	go test ./...
