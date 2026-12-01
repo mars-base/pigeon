@@ -1,0 +1,394 @@
+// Command pigeon is a simple, local-first email client with a web UI, a REST
+// API and an MCP server.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"text/tabwriter"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/mars-base/pigeon/internal/api"
+	"github.com/mars-base/pigeon/internal/mailer"
+	"github.com/mars-base/pigeon/internal/mcpsrv"
+	"github.com/mars-base/pigeon/internal/store"
+	"github.com/mars-base/pigeon/internal/version"
+	"github.com/mars-base/pigeon/web"
+)
+
+func main() {
+	if len(os.Args) < 2 {
+		serveCmd(nil)
+		return
+	}
+	switch os.Args[1] {
+	case "serve":
+		serveCmd(os.Args[2:])
+	case "mcp":
+		mcpCmd(os.Args[2:])
+	case "token":
+		tokenCmd(os.Args[2:])
+	case "digest":
+		digestCmd(os.Args[2:])
+	case "version", "-v", "--version":
+		fmt.Println("pigeon", version.Version)
+	case "help", "-h", "--help":
+		usage()
+	default:
+		if strings.HasPrefix(os.Args[1], "-") {
+			serveCmd(os.Args[1:])
+			return
+		}
+		usage()
+		os.Exit(2)
+	}
+}
+
+func usage() {
+	fmt.Print(`pigeon — a simple, local-first email client
+
+Usage:
+  pigeon serve [--addr ADDR] [--data DIR]   start the web UI, REST API and MCP endpoint
+  pigeon mcp [--data DIR]                   run the MCP server over stdio
+  pigeon digest [flags]                     print a mail summary from the local cache
+  pigeon token create|list|delete ...       manage API tokens
+  pigeon version
+
+Environment:
+  PIGEON_ADDR   listen address (default 127.0.0.1:8787)
+  PIGEON_DATA   data directory (default ` + defaultDataDir() + `)
+  PIGEON_DEBUG  set to enable debug logging
+`)
+}
+
+func envOr(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}
+
+func defaultDataDir() string {
+	if dir, err := os.UserConfigDir(); err == nil {
+		return filepath.Join(dir, "pigeon")
+	}
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".config", "pigeon")
+}
+
+func newLogger() *slog.Logger {
+	level := slog.LevelInfo
+	if os.Getenv("PIGEON_DEBUG") != "" {
+		level = slog.LevelDebug
+	}
+	return slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
+}
+
+func fatal(msg string, args ...any) {
+	slog.Error(msg, args...)
+	os.Exit(1)
+}
+
+func dataFlag(fs *flag.FlagSet) *string {
+	return fs.String("data", envOr("PIGEON_DATA", defaultDataDir()), "data directory")
+}
+
+func openStore(dir string) *store.Store {
+	st, err := store.Open(dir)
+	if err != nil {
+		fatal("open data directory", "dir", dir, "error", err)
+	}
+	return st
+}
+
+func serveCmd(args []string) {
+	fs := flag.NewFlagSet("serve", flag.ExitOnError)
+	addr := fs.String("addr", envOr("PIGEON_ADDR", "127.0.0.1:8787"), "listen address")
+	data := dataFlag(fs)
+	fs.Parse(args)
+
+	log := newLogger()
+	st := openStore(*data)
+	defer st.Close()
+
+	if token, created, err := st.EnsureInitialToken(); err != nil {
+		log.Warn("could not create initial API token", "error", err)
+	} else if created {
+		log.Info("created initial API token (shown once, keep it safe)", "token", token)
+	}
+
+	m := mailer.New(st, log)
+	handler := api.New(st, m, log, version.Version, web.FS).Handler()
+	srv := &http.Server{
+		Addr:              *addr,
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	go func() {
+		log.Info("pigeon is listening", "url", urlFor(*addr), "data", *data, "version", version.Version)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Error("http server", "error", err)
+			stop()
+		}
+	}()
+
+	<-ctx.Done()
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = srv.Shutdown(shutdownCtx)
+	log.Info("pigeon stopped")
+}
+
+func urlFor(addr string) string {
+	if strings.HasPrefix(addr, ":") {
+		return "http://127.0.0.1" + addr
+	}
+	return "http://" + addr
+}
+
+func mcpCmd(args []string) {
+	fs := flag.NewFlagSet("mcp", flag.ExitOnError)
+	data := dataFlag(fs)
+	fs.Parse(args)
+
+	st := openStore(*data)
+	defer st.Close()
+	log := newLogger()
+	server := mcpsrv.New(st, mailer.New(st, log), version.Version)
+	if err := server.Run(context.Background(), &mcp.StdioTransport{}); err != nil {
+		fmt.Fprintln(os.Stderr, "pigeon mcp:", err)
+		os.Exit(1)
+	}
+}
+
+func tokenCmd(args []string) {
+	if len(args) == 0 {
+		fmt.Fprintln(os.Stderr, "usage: pigeon token create|list|delete")
+		os.Exit(2)
+	}
+	sub := args[0]
+	fs := flag.NewFlagSet("token "+sub, flag.ExitOnError)
+	data := dataFlag(fs)
+	switch sub {
+	case "create":
+		name := fs.String("name", "api", "token name")
+		fs.Parse(args[1:])
+		st := openStore(*data)
+		defer st.Close()
+		token, tok, err := st.CreateToken(*name)
+		if err != nil {
+			fatal("create token", "error", err)
+		}
+		fmt.Println(token)
+		fmt.Fprintf(os.Stderr, "created token %s (%s)\n", tok.ID, tok.Name)
+	case "list":
+		fs.Parse(args[1:])
+		st := openStore(*data)
+		defer st.Close()
+		tokens, err := st.ListTokens()
+		if err != nil {
+			fatal("list tokens", "error", err)
+		}
+		w := tabwriter.NewWriter(os.Stdout, 2, 0, 2, ' ', 0)
+		fmt.Fprintln(w, "ID\tNAME\tCREATED\tLAST USED")
+		for _, t := range tokens {
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", t.ID, t.Name,
+				time.Unix(t.CreatedAt, 0).Format("2006-01-02 15:04"),
+				formatLastUsed(t.LastUsedAt))
+		}
+		w.Flush()
+	case "delete":
+		fs.Parse(args[1:])
+		if fs.NArg() != 1 {
+			fmt.Fprintln(os.Stderr, "usage: pigeon token delete <id>")
+			os.Exit(2)
+		}
+		st := openStore(*data)
+		defer st.Close()
+		if err := st.RevokeToken(fs.Arg(0)); err != nil {
+			fatal("delete token", "error", err)
+		}
+		fmt.Fprintln(os.Stderr, "token revoked")
+	default:
+		fmt.Fprintf(os.Stderr, "unknown token subcommand %q\n", sub)
+		os.Exit(2)
+	}
+}
+
+func formatLastUsed(unix int64) string {
+	if unix == 0 {
+		return "never"
+	}
+	return time.Unix(unix, 0).Format("2006-01-02 15:04")
+}
+
+type digestOutput struct {
+	Account  string          `json:"account"`
+	Mailbox  string          `json:"mailbox"`
+	Unread   int             `json:"unread"`
+	Total    int             `json:"total"`
+	Messages []store.Message `json:"messages"`
+}
+
+func digestCmd(args []string) {
+	fs := flag.NewFlagSet("digest", flag.ExitOnError)
+	data := dataFlag(fs)
+	accountRef := fs.String("account", "", "account id, email or name (default: the only account)")
+	mailboxRef := fs.String("mailbox", "", "mailbox path or name (default: INBOX)")
+	limit := fs.Int("limit", 10, "number of messages")
+	unread := fs.Bool("unread", false, "only unread messages")
+	syncFirst := fs.Bool("sync", false, "fetch new mail before printing")
+	asJSON := fs.Bool("json", false, "print JSON instead of a table")
+	fs.Parse(args)
+
+	st := openStore(*data)
+	defer st.Close()
+
+	accounts, err := st.ListAccounts()
+	if err != nil {
+		fatal("list accounts", "error", err)
+	}
+	if len(accounts) == 0 {
+		fmt.Fprintln(os.Stderr, "no mail account configured yet — add one via the REST API (see README)")
+		os.Exit(1)
+	}
+	acct, err := pickAccount(accounts, *accountRef)
+	if err != nil {
+		fatal("account", "error", err)
+	}
+
+	if *syncFirst {
+		log := newLogger()
+		if _, err := mailer.New(st, log).SyncAccount(acct.ID, *mailboxRef); err != nil {
+			fmt.Fprintln(os.Stderr, "sync failed, showing cached mail:", err)
+		}
+	}
+
+	mailboxes, err := st.ListMailboxes(acct.ID)
+	if err != nil {
+		fatal("list mailboxes", "error", err)
+	}
+	mb, err := pickMailbox(mailboxes, *mailboxRef)
+	if err != nil {
+		fatal("mailbox", "error", err)
+	}
+	messages, err := st.ListMessages(mb.ID, store.ListOptions{Limit: *limit, UnseenOnly: *unread})
+	if err != nil {
+		fatal("list messages", "error", err)
+	}
+
+	if *asJSON {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(digestOutput{
+			Account: acct.Email, Mailbox: mb.Path, Unread: mb.Unread, Total: mb.Total, Messages: messages,
+		})
+		return
+	}
+
+	name := mb.Name
+	if strings.EqualFold(mb.Path, "INBOX") {
+		name = "收件箱"
+	}
+	fmt.Printf("%s · %s · %d 未读 / %d 封\n\n", name, acct.Email, mb.Unread, mb.Total)
+	if len(messages) == 0 {
+		fmt.Println("（暂无邮件）")
+		return
+	}
+	w := tabwriter.NewWriter(os.Stdout, 2, 0, 2, ' ', 0)
+	for _, msg := range messages {
+		marker := " "
+		if !msg.Seen {
+			marker = "●"
+		}
+		star := " "
+		if msg.Flagged {
+			star = "★"
+		}
+		fmt.Fprintf(w, "%s %s %s\t%s\t%s\n",
+			time.Unix(msg.Date, 0).Format("01-02 15:04"),
+			marker, star,
+			formatSender(msg.From),
+			msg.Subject)
+	}
+	w.Flush()
+}
+
+func pickAccount(accounts []store.Account, ref string) (*store.Account, error) {
+	if ref == "" {
+		if len(accounts) == 1 {
+			return &accounts[0], nil
+		}
+		parts := make([]string, 0, len(accounts))
+		for _, a := range accounts {
+			parts = append(parts, fmt.Sprintf("%d=%s", a.ID, a.Email))
+		}
+		return nil, fmt.Errorf("multiple accounts configured; pass --account with one of: %s", strings.Join(parts, ", "))
+	}
+	if id, err := strconv.ParseInt(ref, 10, 64); err == nil {
+		for i := range accounts {
+			if accounts[i].ID == id {
+				return &accounts[i], nil
+			}
+		}
+	}
+	for i := range accounts {
+		if strings.EqualFold(accounts[i].Email, ref) || strings.EqualFold(accounts[i].Name, ref) {
+			return &accounts[i], nil
+		}
+	}
+	return nil, fmt.Errorf("account %q not found", ref)
+}
+
+func pickMailbox(mailboxes []store.Mailbox, ref string) (*store.Mailbox, error) {
+	if len(mailboxes) == 0 {
+		return nil, errors.New("no mailboxes cached yet — run with --sync first")
+	}
+	if ref == "" {
+		for i := range mailboxes {
+			if strings.EqualFold(mailboxes[i].Path, "INBOX") {
+				return &mailboxes[i], nil
+			}
+		}
+		return &mailboxes[0], nil
+	}
+	for i := range mailboxes {
+		if strings.EqualFold(mailboxes[i].Path, ref) || strings.EqualFold(mailboxes[i].Name, ref) {
+			return &mailboxes[i], nil
+		}
+	}
+	return nil, fmt.Errorf("mailbox %q not found", ref)
+}
+
+func formatSender(from []store.Address) string {
+	if len(from) == 0 {
+		return "(unknown sender)"
+	}
+	a := from[0]
+	who := a.Address
+	if a.Name != "" {
+		who = a.Name
+	}
+	runes := []rune(who)
+	if len(runes) > 28 {
+		who = string(runes[:28]) + "…"
+	}
+	return who
+}

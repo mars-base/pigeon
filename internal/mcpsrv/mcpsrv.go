@@ -1,0 +1,475 @@
+// Package mcpsrv exposes Pigeon's mail store to AI agents over the Model
+// Context Protocol, both as a stdio server and as an HTTP endpoint.
+package mcpsrv
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/mars-base/pigeon/internal/mailer"
+	"github.com/mars-base/pigeon/internal/store"
+)
+
+const instructions = `Pigeon is a local email client. These tools read and send mail for the user's
+configured IMAP/SMTP accounts.
+
+Guidance:
+- Start with list_accounts and list_mailboxes. If a mailbox looks empty, call sync_mailbox to pull fresh mail.
+- Read tools never mark messages as read; use set_message_flags when the user wants that.
+- Message bodies are fetched from the IMAP server on first access and may take a second.
+- send_email delivers immediately over SMTP. Only call it when the user clearly asked to send a message,
+  and confirm recipients and content before sending.`
+
+type emptyInput struct{}
+
+func New(st *store.Store, m *mailer.Service, version string) *mcp.Server {
+	server := mcp.NewServer(&mcp.Implementation{
+		Name:        "pigeon",
+		Title:       "Pigeon Mail",
+		Description: "A simple, local-first email client",
+		Version:     version,
+	}, &mcp.ServerOptions{Instructions: instructions})
+	registerTools(server, st, m)
+	return server
+}
+
+func registerTools(server *mcp.Server, st *store.Store, m *mailer.Service) {
+	mcp.AddTool(server, tool("list_accounts",
+		"List the mail accounts Pigeon can reach, with unread counts.",
+		readOnly), func(ctx context.Context, _ *mcp.CallToolRequest, _ emptyInput) (*mcp.CallToolResult, accountsOutput, error) {
+		accounts, err := st.ListAccounts()
+		if err != nil {
+			return nil, accountsOutput{}, err
+		}
+		out := accountsOutput{Accounts: make([]accountInfo, 0, len(accounts))}
+		for _, a := range accounts {
+			out.Accounts = append(out.Accounts, accountInfo{ID: a.ID, Name: a.Name, Email: a.Email, Unread: a.Unread})
+		}
+		return nil, out, nil
+	})
+
+	mcp.AddTool(server, tool("list_mailboxes",
+		"List an account's mailboxes with unread and total counts, newest sync state included.",
+		readOnly), func(ctx context.Context, _ *mcp.CallToolRequest, in listMailboxesInput) (*mcp.CallToolResult, mailboxesOutput, error) {
+		acct, err := resolveAccount(st, in.Account)
+		if err != nil {
+			return nil, mailboxesOutput{}, err
+		}
+		mailboxes, err := st.ListMailboxes(acct.ID)
+		if err != nil {
+			return nil, mailboxesOutput{}, err
+		}
+		out := mailboxesOutput{Account: acct.Email, Mailboxes: make([]mailboxInfo, 0, len(mailboxes))}
+		for _, mb := range mailboxes {
+			out.Mailboxes = append(out.Mailboxes, mailboxInfo{
+				ID: mb.ID, Name: mb.Name, Path: mb.Path, Unread: mb.Unread, Total: mb.Total,
+				Attrs: mb.Attrs, LastSyncAt: formatUnix(mb.LastSyncAt),
+			})
+		}
+		return nil, out, nil
+	})
+
+	mcp.AddTool(server, tool("list_messages",
+		"List messages in a mailbox, newest first, with sender, subject, date and snippet.",
+		readOnly), func(ctx context.Context, _ *mcp.CallToolRequest, in listMessagesInput) (*mcp.CallToolResult, messagesOutput, error) {
+		acct, mb, err := resolveMailbox(st, in.Account, in.Mailbox)
+		if err != nil {
+			return nil, messagesOutput{}, err
+		}
+		limit := clampLimit(in.Limit)
+		messages, err := st.ListMessages(mb.ID, store.ListOptions{
+			Limit:      limit,
+			Query:      in.Query,
+			UnseenOnly: in.UnseenOnly,
+		})
+		if err != nil {
+			return nil, messagesOutput{}, err
+		}
+		out := messagesOutput{Account: acct.Email, Mailbox: mb.Path, Messages: toMessageInfos(messages)}
+		return nil, out, nil
+	})
+
+	mcp.AddTool(server, tool("read_message",
+		"Read one message. Fetches the body from the IMAP server when it is not cached. Does not mark it read.",
+		readOnly), func(ctx context.Context, _ *mcp.CallToolRequest, in readMessageInput) (*mcp.CallToolResult, messageDetail, error) {
+		msg, err := st.GetMessage(in.ID)
+		if err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				return nil, messageDetail{}, fmt.Errorf("message %d not found", in.ID)
+			}
+			return nil, messageDetail{}, err
+		}
+		if !msg.BodyLoaded {
+			if err := m.EnsureBody(msg); err != nil {
+				return nil, messageDetail{}, fmt.Errorf("fetch body: %w", err)
+			}
+			if refreshed, err := st.GetMessage(in.ID); err == nil {
+				msg = refreshed
+			}
+		}
+		out := messageDetail{
+			messageInfo: toMessageInfo(*msg),
+			MessageID:   msg.MessageID,
+			To:          msg.To,
+			Cc:          msg.Cc,
+			Text:        truncate(msg.BodyText, 64<<10),
+			Flags:       msg.Flags,
+		}
+		if in.IncludeHTML {
+			out.HTML = truncate(msg.BodyHTML, 256<<10)
+		}
+		return nil, out, nil
+	})
+
+	mcp.AddTool(server, tool("search_messages",
+		"Search cached mail by substring across subject, snippet and body. Omit account to search all accounts.",
+		readOnly), func(ctx context.Context, _ *mcp.CallToolRequest, in searchInput) (*mcp.CallToolResult, searchOutput, error) {
+		if strings.TrimSpace(in.Query) == "" {
+			return nil, searchOutput{}, errors.New("query is required")
+		}
+		var accountID int64
+		if in.Account != "" {
+			acct, err := resolveAccount(st, in.Account)
+			if err != nil {
+				return nil, searchOutput{}, err
+			}
+			accountID = acct.ID
+		}
+		messages, err := st.SearchMessages(accountID, in.Query, clampLimit(in.Limit))
+		if err != nil {
+			return nil, searchOutput{}, err
+		}
+		return nil, searchOutput{Query: in.Query, Results: toMessageInfos(messages)}, nil
+	})
+
+	mcp.AddTool(server, tool("sync_mailbox",
+		"Fetch new mail from the IMAP server for one mailbox (default INBOX) and refresh mailbox counts.",
+		nil), func(ctx context.Context, _ *mcp.CallToolRequest, in syncInput) (*mcp.CallToolResult, mailer.SyncResult, error) {
+		acct, err := resolveAccount(st, in.Account)
+		if err != nil {
+			return nil, mailer.SyncResult{}, err
+		}
+		res, err := m.SyncAccount(acct.ID, in.Mailbox)
+		if err != nil {
+			return nil, mailer.SyncResult{}, err
+		}
+		return nil, *res, nil
+	})
+
+	mcp.AddTool(server, tool("set_message_flags",
+		"Change a message's read or flagged state, on the IMAP server and locally.",
+		nil), func(ctx context.Context, _ *mcp.CallToolRequest, in setFlagsInput) (*mcp.CallToolResult, messageInfo, error) {
+		if in.Seen == nil && in.Flagged == nil {
+			return nil, messageInfo{}, errors.New("pass seen and/or flagged")
+		}
+		msg, err := m.SetFlags(in.ID, in.Seen, in.Flagged)
+		if err != nil {
+			return nil, messageInfo{}, err
+		}
+		return nil, toMessageInfo(*msg), nil
+	})
+
+	mcp.AddTool(server, tool("send_email",
+		"Sends an email immediately over SMTP and saves a copy to the Sent mailbox. Requires explicit user intent.",
+		sendAnnotations), func(ctx context.Context, _ *mcp.CallToolRequest, in sendInput) (*mcp.CallToolResult, sendOutput, error) {
+		acct, err := resolveAccount(st, in.Account)
+		if err != nil {
+			return nil, sendOutput{}, err
+		}
+		if len(in.To)+len(in.Cc)+len(in.Bcc) == 0 {
+			return nil, sendOutput{}, errors.New("at least one recipient is required")
+		}
+		res, err := m.Send(ctx, acct.ID, mailer.SendRequest{
+			To:        in.To,
+			Cc:        in.Cc,
+			Bcc:       in.Bcc,
+			Subject:   in.Subject,
+			Text:      in.Text,
+			HTML:      in.HTML,
+			InReplyTo: in.InReplyTo,
+		})
+		if err != nil {
+			return nil, sendOutput{}, err
+		}
+		return nil, sendOutput{OK: true, MessageID: res.MessageID, Appended: res.Appended, Warning: res.Warning}, nil
+	})
+}
+
+var readOnly = &mcp.ToolAnnotations{ReadOnlyHint: true}
+
+var sendAnnotations = &mcp.ToolAnnotations{
+	Title:          "Send email",
+	ReadOnlyHint:   false,
+	IdempotentHint: false,
+	OpenWorldHint:  boolPtr(true),
+}
+
+func tool(name, description string, annotations *mcp.ToolAnnotations) *mcp.Tool {
+	return &mcp.Tool{Name: name, Description: description, Annotations: annotations}
+}
+
+func boolPtr(b bool) *bool { return &b }
+
+// ---- input types ----
+
+type listMailboxesInput struct {
+	Account string `json:"account,omitempty" jsonschema:"account ID, email address or name; optional when exactly one account is configured"`
+}
+
+type listMessagesInput struct {
+	Account    string `json:"account,omitempty" jsonschema:"account ID, email address or name; optional when exactly one account is configured"`
+	Mailbox    string `json:"mailbox,omitempty" jsonschema:"mailbox path or display name (e.g. INBOX, Sent, Archive); defaults to INBOX"`
+	Limit      int    `json:"limit,omitempty" jsonschema:"maximum number of messages to return (default 20, max 100)"`
+	Query      string `json:"query,omitempty" jsonschema:"only messages whose subject, snippet or body contains this text"`
+	UnseenOnly bool   `json:"unseenOnly,omitempty" jsonschema:"only return unread messages"`
+}
+
+type readMessageInput struct {
+	ID          int64 `json:"id" jsonschema:"message ID from list_messages or search_messages"`
+	IncludeHTML bool  `json:"includeHtml,omitempty" jsonschema:"also return the HTML body when present"`
+}
+
+type searchInput struct {
+	Query   string `json:"query" jsonschema:"text to search for in subject, snippet and body"`
+	Account string `json:"account,omitempty" jsonschema:"limit the search to one account (ID, email or name); omit to search all"`
+	Limit   int    `json:"limit,omitempty" jsonschema:"maximum number of results (default 20, max 100)"`
+}
+
+type syncInput struct {
+	Account string `json:"account,omitempty" jsonschema:"account ID, email address or name; optional when exactly one account is configured"`
+	Mailbox string `json:"mailbox,omitempty" jsonschema:"mailbox path to sync; defaults to INBOX"`
+}
+
+type setFlagsInput struct {
+	ID      int64 `json:"id" jsonschema:"message ID"`
+	Seen    *bool `json:"seen,omitempty" jsonschema:"set or clear the read flag"`
+	Flagged *bool `json:"flagged,omitempty" jsonschema:"set or clear the starred/flagged flag"`
+}
+
+type sendInput struct {
+	Account   string   `json:"account,omitempty" jsonschema:"account ID, email address or name; optional when exactly one account is configured"`
+	To        []string `json:"to" jsonschema:"recipient email addresses"`
+	Cc        []string `json:"cc,omitempty" jsonschema:"CC recipients"`
+	Bcc       []string `json:"bcc,omitempty" jsonschema:"BCC recipients"`
+	Subject   string   `json:"subject" jsonschema:"subject line"`
+	Text      string   `json:"text" jsonschema:"plain-text body"`
+	HTML      string   `json:"html,omitempty" jsonschema:"optional HTML body sent as an alternative"`
+	InReplyTo string   `json:"inReplyTo,omitempty" jsonschema:"Message-ID of the message being replied to"`
+}
+
+// ---- output types ----
+
+type accountsOutput struct {
+	Accounts []accountInfo `json:"accounts"`
+}
+
+type accountInfo struct {
+	ID     int64  `json:"id"`
+	Name   string `json:"name"`
+	Email  string `json:"email"`
+	Unread int    `json:"unread"`
+}
+
+type mailboxesOutput struct {
+	Account   string        `json:"account"`
+	Mailboxes []mailboxInfo `json:"mailboxes"`
+}
+
+type mailboxInfo struct {
+	ID         int64    `json:"id"`
+	Name       string   `json:"name"`
+	Path       string   `json:"path"`
+	Unread     int      `json:"unread"`
+	Total      int      `json:"total"`
+	Attrs      []string `json:"attrs"`
+	LastSyncAt string   `json:"lastSyncAt,omitempty"`
+}
+
+type messageInfo struct {
+	ID             int64           `json:"id"`
+	AccountID      int64           `json:"accountId"`
+	Mailbox        string          `json:"mailbox,omitempty"`
+	Subject        string          `json:"subject"`
+	From           []store.Address `json:"from"`
+	Date           string          `json:"date"`
+	Snippet        string          `json:"snippet,omitempty"`
+	Seen           bool            `json:"seen"`
+	Flagged        bool            `json:"flagged"`
+	HasAttachments bool            `json:"hasAttachments"`
+}
+
+type messageDetail struct {
+	messageInfo
+	MessageID string          `json:"messageId"`
+	To        []store.Address `json:"to"`
+	Cc        []store.Address `json:"cc"`
+	Text      string          `json:"text"`
+	HTML      string          `json:"html,omitempty"`
+	Flags     []string        `json:"flags"`
+}
+
+type messagesOutput struct {
+	Account  string        `json:"account"`
+	Mailbox  string        `json:"mailbox"`
+	Messages []messageInfo `json:"messages"`
+}
+
+type searchOutput struct {
+	Query   string        `json:"query"`
+	Results []messageInfo `json:"results"`
+}
+
+type sendOutput struct {
+	OK        bool   `json:"ok"`
+	MessageID string `json:"messageId"`
+	Appended  bool   `json:"appended"`
+	Warning   string `json:"warning,omitempty"`
+}
+
+// ---- helpers ----
+
+func resolveAccount(st *store.Store, ref string) (*store.Account, error) {
+	accounts, err := st.ListAccounts()
+	if err != nil {
+		return nil, err
+	}
+	if len(accounts) == 0 {
+		return nil, errors.New("no mail account is configured yet")
+	}
+	ref = strings.TrimSpace(ref)
+	if ref == "" {
+		if len(accounts) == 1 {
+			return &accounts[0], nil
+		}
+		return nil, fmt.Errorf("multiple accounts are configured; pass one of: %s", accountList(accounts))
+	}
+	if id, err := strconv.ParseInt(ref, 10, 64); err == nil {
+		for i := range accounts {
+			if accounts[i].ID == id {
+				return &accounts[i], nil
+			}
+		}
+	}
+	for i := range accounts {
+		a := &accounts[i]
+		if strings.EqualFold(a.Email, ref) || strings.EqualFold(a.Name, ref) {
+			return a, nil
+		}
+	}
+	return nil, fmt.Errorf("account %q not found; configured: %s", ref, accountList(accounts))
+}
+
+func accountList(accounts []store.Account) string {
+	parts := make([]string, 0, len(accounts))
+	for _, a := range accounts {
+		parts = append(parts, fmt.Sprintf("%d=%s (%s)", a.ID, a.Email, a.Name))
+	}
+	return strings.Join(parts, ", ")
+}
+
+func resolveMailbox(st *store.Store, accountRef, mailboxRef string) (*store.Account, *store.Mailbox, error) {
+	acct, err := resolveAccount(st, accountRef)
+	if err != nil {
+		return nil, nil, err
+	}
+	mailboxes, err := st.ListMailboxes(acct.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(mailboxes) == 0 {
+		return nil, nil, fmt.Errorf("no mailboxes cached for %s; call sync_mailbox first", acct.Email)
+	}
+	want := strings.TrimSpace(mailboxRef)
+	if want == "" {
+		for i := range mailboxes {
+			if strings.EqualFold(mailboxes[i].Path, "INBOX") || hasAttr(mailboxes[i].Attrs, `\Inbox`) {
+				return acct, &mailboxes[i], nil
+			}
+		}
+		return acct, &mailboxes[0], nil
+	}
+	for i := range mailboxes {
+		if strings.EqualFold(mailboxes[i].Path, want) || strings.EqualFold(mailboxes[i].Name, want) {
+			return acct, &mailboxes[i], nil
+		}
+	}
+	names := make([]string, 0, len(mailboxes))
+	for _, mb := range mailboxes {
+		names = append(names, mb.Path)
+	}
+	return nil, nil, fmt.Errorf("mailbox %q not found in %s; available: %s", want, acct.Email, strings.Join(names, ", "))
+}
+
+func hasAttr(attrs []string, want string) bool {
+	for _, a := range attrs {
+		if strings.EqualFold(a, want) {
+			return true
+		}
+	}
+	return false
+}
+
+func toMessageInfos(messages []store.Message) []messageInfo {
+	out := make([]messageInfo, 0, len(messages))
+	for _, m := range messages {
+		out = append(out, toMessageInfo(m))
+	}
+	return out
+}
+
+func toMessageInfo(m store.Message) messageInfo {
+	return messageInfo{
+		ID:             m.ID,
+		AccountID:      m.AccountID,
+		Mailbox:        m.Mailbox,
+		Subject:        m.Subject,
+		From:           nonNilAddresses(m.From),
+		Date:           formatUnix(m.Date),
+		Snippet:        m.Snippet,
+		Seen:           m.Seen,
+		Flagged:        m.Flagged,
+		HasAttachments: m.HasAttachments,
+	}
+}
+
+func nonNilAddresses(in []store.Address) []store.Address {
+	if in == nil {
+		return []store.Address{}
+	}
+	return in
+}
+
+func formatUnix(sec int64) string {
+	if sec == 0 {
+		return ""
+	}
+	return time.Unix(sec, 0).Format(time.RFC3339)
+}
+
+func clampLimit(limit int) int {
+	if limit <= 0 {
+		return 20
+	}
+	if limit > 100 {
+		return 100
+	}
+	return limit
+}
+
+func truncate(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	cut := s[:max]
+	for len(cut) > 0 && !utf8.ValidString(cut) {
+		cut = cut[:len(cut)-1]
+	}
+	return cut + "…"
+}

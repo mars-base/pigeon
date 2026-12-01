@@ -1,0 +1,518 @@
+// Package mailer synchronizes IMAP mailboxes into the local store and sends
+// mail over SMTP. Bodies are fetched lazily when a message is opened.
+package mailer
+
+import (
+	"bytes"
+	"crypto/tls"
+	"errors"
+	"fmt"
+	"html"
+	"io"
+	"log/slog"
+	"net"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/emersion/go-imap/v2"
+	"github.com/emersion/go-imap/v2/imapclient"
+	mailparse "github.com/emersion/go-message/mail"
+
+	"github.com/mars-base/pigeon/internal/store"
+)
+
+const (
+	initialFetch    = 120 // messages fetched on a mailbox's first sync
+	maxIncremental  = 200 // upper bound of messages handled per incremental sync
+	bodyFetchLimit  = 200 // batches up to this size also fetch bodies
+	maxTextBytes    = 256 << 10
+	maxHTMLBytes    = 1 << 20
+	maxSnippetRunes = 180
+)
+
+type Service struct {
+	Store *store.Store
+	Log   *slog.Logger
+}
+
+func New(st *store.Store, log *slog.Logger) *Service {
+	if log == nil {
+		log = slog.Default()
+	}
+	return &Service{Store: st, Log: log}
+}
+
+type SyncResult struct {
+	Mailbox     string `json:"mailbox"`
+	Mailboxes   int    `json:"mailboxes"`
+	NewMessages int    `json:"newMessages"`
+	Total       int    `json:"total"`
+	Unread      int    `json:"unread"`
+}
+
+func (s *Service) connect(acct *store.Account) (*imapclient.Client, error) {
+	password, err := s.Store.AccountPassword(acct.ID)
+	if err != nil {
+		return nil, err
+	}
+	addr := net.JoinHostPort(acct.IMAPHost, strconv.Itoa(acct.IMAPPort))
+	opts := &imapclient.Options{
+		TLSConfig: &tls.Config{ServerName: acct.IMAPHost, MinVersion: tls.VersionTLS12},
+	}
+	var c *imapclient.Client
+	switch acct.IMAPSecurity {
+	case "starttls":
+		c, err = imapclient.DialStartTLS(addr, opts)
+	case "none":
+		c, err = imapclient.DialInsecure(addr, opts)
+	default:
+		c, err = imapclient.DialTLS(addr, opts)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("imap connect %s: %w", addr, err)
+	}
+	if err := c.Login(acct.Username, password).Wait(); err != nil {
+		c.Close()
+		return nil, fmt.Errorf("imap login as %s: %w", acct.Username, err)
+	}
+	return c, nil
+}
+
+// SyncAccount refreshes the mailbox list and fetches new messages for one
+// mailbox (INBOX when mailboxPath is empty).
+func (s *Service) SyncAccount(accountID int64, mailboxPath string) (*SyncResult, error) {
+	acct, err := s.Store.GetAccount(accountID)
+	if err != nil {
+		return nil, err
+	}
+	c, err := s.connect(acct)
+	if err != nil {
+		return nil, err
+	}
+	defer c.Close()
+	s.Log.Debug("imap connected", "account", acct.Email)
+
+	list, err := c.List("", "*", nil).Collect()
+	if err != nil {
+		return nil, fmt.Errorf("imap list: %w", err)
+	}
+	res := &SyncResult{}
+	var target *store.Mailbox
+	want := mailboxPath
+	if want == "" {
+		want = "INBOX"
+	}
+	for _, ld := range list {
+		if hasMailboxAttr(ld.Attrs, imap.MailboxAttrNoSelect) || hasMailboxAttr(ld.Attrs, imap.MailboxAttrNonExistent) {
+			continue
+		}
+		mb := &store.Mailbox{
+			AccountID: accountID,
+			Name:      displayName(ld.Mailbox, ld.Delim),
+			Path:      ld.Mailbox,
+			Delimiter: string(ld.Delim),
+			Attrs:     mailboxAttrs(ld.Attrs),
+		}
+		id, err := s.Store.UpsertMailbox(mb)
+		if err != nil {
+			s.Log.Warn("upsert mailbox", "path", ld.Mailbox, "error", err)
+			continue
+		}
+		res.Mailboxes++
+		mb.ID = id
+		if status, err := c.Status(ld.Mailbox, &imap.StatusOptions{NumMessages: true, NumUnseen: true}).Wait(); err == nil {
+			total, unread := 0, 0
+			if status.NumMessages != nil {
+				total = int(*status.NumMessages)
+			}
+			if status.NumUnseen != nil {
+				unread = int(*status.NumUnseen)
+			}
+			_ = s.Store.UpdateMailboxCounts(id, total, unread)
+		}
+		if hasMailboxAttr(ld.Attrs, imap.MailboxAttrSent) && acct.SentMailbox != ld.Mailbox {
+			acct.SentMailbox = ld.Mailbox
+			_ = s.Store.UpdateAccount(acct, nil)
+		}
+		if target == nil && (strings.EqualFold(ld.Mailbox, want) || strings.EqualFold(mb.Name, want)) {
+			target = mb
+		}
+	}
+	if target == nil {
+		return nil, fmt.Errorf("mailbox %q not found", want)
+	}
+	res.Mailbox = target.Path
+
+	sel, err := c.Select(target.Path, &imap.SelectOptions{ReadOnly: true}).Wait()
+	if err != nil {
+		return nil, fmt.Errorf("imap select %s: %w", target.Path, err)
+	}
+	stored, err := s.Store.GetMailbox(target.ID)
+	if err != nil {
+		return nil, err
+	}
+
+	if stored.UIDValidity != 0 && sel.UIDValidity != 0 && int64(sel.UIDValidity) != stored.UIDValidity {
+		s.Log.Info("uidvalidity changed, resetting local cache", "mailbox", target.Path)
+		if err := s.Store.ResetMailboxMessages(target.ID); err != nil {
+			return nil, err
+		}
+	}
+	lastUID, err := s.Store.MaxUID(target.ID)
+	if err != nil {
+		return nil, err
+	}
+
+	newCount := 0
+	if sel.NumMessages > 0 {
+		newCount, err = s.fetchNew(c, acct, target, uint32(sel.NumMessages), lastUID)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	total, unread := 0, 0
+	if status, err := c.Status(target.Path, &imap.StatusOptions{NumMessages: true, NumUnseen: true}).Wait(); err == nil {
+		if status.NumMessages != nil {
+			total = int(*status.NumMessages)
+		}
+		if status.NumUnseen != nil {
+			unread = int(*status.NumUnseen)
+		}
+		_ = s.Store.UpdateMailboxCounts(target.ID, total, unread)
+	}
+	syncedAt := time.Now().Unix()
+	if err := s.Store.UpdateMailboxSyncState(target.ID, int64(sel.UIDValidity), int64(sel.UIDNext), syncedAt); err != nil {
+		return nil, err
+	}
+	res.NewMessages = newCount
+	res.Total = total
+	res.Unread = unread
+	return res, nil
+}
+
+func (s *Service) fetchNew(c *imapclient.Client, acct *store.Account, mb *store.Mailbox, numMessages, lastUID uint32) (int, error) {
+	section := &imap.FetchItemBodySection{Peek: true}
+	opts := &imap.FetchOptions{
+		UID:          true,
+		Envelope:     true,
+		Flags:        true,
+		InternalDate: true,
+		RFC822Size:   true,
+	}
+
+	var (
+		bufs        []*imapclient.FetchMessageBuffer
+		includeBody bool
+		err         error
+	)
+	if lastUID == 0 {
+		n := numMessages
+		if n > initialFetch {
+			n = initialFetch
+		}
+		var seq imap.SeqSet
+		seq.AddRange(numMessages-n+1, numMessages)
+		includeBody = true
+		opts.BodySection = []*imap.FetchItemBodySection{section}
+		bufs, err = c.Fetch(seq, opts).Collect()
+	} else {
+		criteria := &imap.SearchCriteria{UID: []imap.UIDSet{{imap.UIDRange{Start: imap.UID(lastUID + 1), Stop: 0}}}}
+		found, err := c.UIDSearch(criteria, nil).Wait()
+		if err != nil {
+			return 0, fmt.Errorf("imap search: %w", err)
+		}
+		uids := found.AllUIDs()
+		if len(uids) == 0 {
+			return 0, nil
+		}
+		if len(uids) > maxIncremental {
+			s.Log.Warn("mailbox has more new messages than one sync batch",
+				"mailbox", mb.Path, "new", len(uids), "handled", maxIncremental)
+			uids = uids[len(uids)-maxIncremental:]
+		}
+		var set imap.UIDSet
+		set.AddNum(uids...)
+		includeBody = len(uids) <= bodyFetchLimit
+		if includeBody {
+			opts.BodySection = []*imap.FetchItemBodySection{section}
+		}
+		bufs, err = c.Fetch(set, opts).Collect()
+	}
+	if err != nil {
+		return 0, fmt.Errorf("imap fetch: %w", err)
+	}
+
+	count := 0
+	for _, buf := range bufs {
+		var raw []byte
+		if includeBody {
+			raw = buf.FindBodySection(section)
+		}
+		msg := messageFromFetch(acct, mb.ID, buf, raw)
+		if err := s.Store.UpsertMessage(msg); err != nil {
+			s.Log.Warn("store message", "uid", msg.UID, "error", err)
+			continue
+		}
+		count++
+	}
+	return count, nil
+}
+
+func messageFromFetch(acct *store.Account, mailboxID int64, buf *imapclient.FetchMessageBuffer, raw []byte) *store.Message {
+	m := &store.Message{
+		AccountID: acct.ID,
+		MailboxID: mailboxID,
+		UID:       uint32(buf.UID),
+		Size:      buf.RFC822Size,
+	}
+	if env := buf.Envelope; env != nil {
+		m.Subject = env.Subject
+		m.MessageID = env.MessageID
+		m.From = convertAddresses(env.From)
+		m.To = convertAddresses(env.To)
+		m.Cc = convertAddresses(env.Cc)
+		if !env.Date.IsZero() {
+			m.Date = env.Date.Unix()
+		}
+	}
+	if m.Date == 0 && !buf.InternalDate.IsZero() {
+		m.Date = buf.InternalDate.Unix()
+	}
+	m.Flags = flagStrings(buf.Flags)
+	m.Seen = hasFlag(buf.Flags, imap.FlagSeen)
+	m.Flagged = hasFlag(buf.Flags, imap.FlagFlagged)
+	m.Answered = hasFlag(buf.Flags, imap.FlagAnswered)
+	if raw != nil {
+		body := parseRaw(raw)
+		m.BodyText = body.Text
+		m.BodyHTML = body.HTML
+		m.Snippet = body.Snippet
+		m.HasAttachments = body.HasAttachments
+		m.BodyLoaded = true
+		if m.Size == 0 {
+			m.Size = int64(len(raw))
+		}
+	}
+	return m
+}
+
+// EnsureBody fetches and stores a message body that was skipped during sync.
+func (s *Service) EnsureBody(msg *store.Message) error {
+	if msg.BodyLoaded {
+		return nil
+	}
+	acct, err := s.Store.GetAccount(msg.AccountID)
+	if err != nil {
+		return err
+	}
+	c, err := s.connect(acct)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	if _, err := c.Select(msg.Mailbox, &imap.SelectOptions{ReadOnly: true}).Wait(); err != nil {
+		return fmt.Errorf("imap select %s: %w", msg.Mailbox, err)
+	}
+	section := &imap.FetchItemBodySection{Peek: true}
+	bufs, err := c.Fetch(imap.UIDSetNum(imap.UID(msg.UID)), &imap.FetchOptions{
+		UID:         true,
+		BodySection: []*imap.FetchItemBodySection{section},
+	}).Collect()
+	if err != nil {
+		return fmt.Errorf("imap fetch body: %w", err)
+	}
+	if len(bufs) == 0 {
+		return errors.New("message no longer exists on the server")
+	}
+	raw := bufs[0].FindBodySection(section)
+	if raw == nil {
+		return errors.New("server returned no body")
+	}
+	body := parseRaw(raw)
+	return s.Store.UpdateMessageBody(msg.ID, body.Text, body.HTML, body.Snippet, body.HasAttachments, int64(len(raw)))
+}
+
+// SetFlags applies \Seen and \Flagged changes on the IMAP server, then stores
+// them locally. A nil pointer leaves that flag untouched.
+func (s *Service) SetFlags(messageID int64, seen, flagged *bool) (*store.Message, error) {
+	msg, err := s.Store.GetMessage(messageID)
+	if err != nil {
+		return nil, err
+	}
+	acct, err := s.Store.GetAccount(msg.AccountID)
+	if err != nil {
+		return nil, err
+	}
+	c, err := s.connect(acct)
+	if err != nil {
+		return nil, err
+	}
+	defer c.Close()
+	if _, err := c.Select(msg.Mailbox, nil).Wait(); err != nil {
+		return nil, fmt.Errorf("imap select %s: %w", msg.Mailbox, err)
+	}
+	set := imap.UIDSetNum(imap.UID(msg.UID))
+	apply := func(on bool, flag imap.Flag) error {
+		op := imap.StoreFlagsAdd
+		if !on {
+			op = imap.StoreFlagsDel
+		}
+		storeFlags := &imap.StoreFlags{Op: op, Silent: true, Flags: []imap.Flag{flag}}
+		return c.Store(set, storeFlags, nil).Close()
+	}
+	if seen != nil {
+		if err := apply(*seen, imap.FlagSeen); err != nil {
+			return nil, fmt.Errorf("imap store flag: %w", err)
+		}
+	}
+	if flagged != nil {
+		if err := apply(*flagged, imap.FlagFlagged); err != nil {
+			return nil, fmt.Errorf("imap store flag: %w", err)
+		}
+	}
+	return s.Store.SetFlags(messageID, seen, flagged)
+}
+
+type parsedBody struct {
+	Text           string
+	HTML           string
+	Snippet        string
+	HasAttachments bool
+}
+
+func parseRaw(raw []byte) parsedBody {
+	var body parsedBody
+	mr, err := mailparse.CreateReader(bytes.NewReader(raw))
+	if err != nil {
+		return body
+	}
+	defer mr.Close()
+
+	for {
+		part, err := mr.NextPart()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			break
+		}
+		switch h := part.Header.(type) {
+		case *mailparse.InlineHeader:
+			contentType, _, _ := h.ContentType()
+			switch contentType {
+			case "text/plain":
+				if body.Text == "" {
+					body.Text = readText(part.Body, maxTextBytes)
+				}
+			case "text/html":
+				if body.HTML == "" {
+					body.HTML = readText(part.Body, maxHTMLBytes)
+				}
+			}
+		case *mailparse.AttachmentHeader:
+			body.HasAttachments = true
+		}
+	}
+
+	text := body.Text
+	if text == "" && body.HTML != "" {
+		text = htmlToText(body.HTML)
+		body.Text = text
+	}
+	body.Snippet = snippet(text)
+	return body
+}
+
+func readText(r io.Reader, max int) string {
+	b, err := io.ReadAll(io.LimitReader(r, int64(max)+1))
+	if err != nil {
+		return ""
+	}
+	if len(b) > max {
+		b = b[:max]
+		for len(b) > 0 && !utf8.Valid(b) {
+			b = b[:len(b)-1]
+		}
+	}
+	return string(b)
+}
+
+var (
+	scriptRe = regexp.MustCompile(`(?is)<(script|style|head)[^>]*>.*?</(script|style|head)>`)
+	tagRe    = regexp.MustCompile(`(?s)<[^>]*>`)
+)
+
+func htmlToText(s string) string {
+	s = scriptRe.ReplaceAllString(s, " ")
+	s = tagRe.ReplaceAllString(s, " ")
+	s = html.UnescapeString(s)
+	return strings.Join(strings.Fields(s), " ")
+}
+
+func snippet(text string) string {
+	text = strings.Join(strings.Fields(text), " ")
+	runes := []rune(text)
+	if len(runes) > maxSnippetRunes {
+		runes = runes[:maxSnippetRunes]
+	}
+	return string(runes)
+}
+
+func convertAddresses(addrs []imap.Address) []store.Address {
+	out := make([]store.Address, 0, len(addrs))
+	for _, a := range addrs {
+		addr := a.Mailbox
+		if a.Host != "" {
+			addr += "@" + a.Host
+		}
+		out = append(out, store.Address{Name: a.Name, Address: addr})
+	}
+	return out
+}
+
+func flagStrings(flags []imap.Flag) []string {
+	out := make([]string, 0, len(flags))
+	for _, f := range flags {
+		out = append(out, string(f))
+	}
+	return out
+}
+
+func hasFlag(flags []imap.Flag, want imap.Flag) bool {
+	for _, f := range flags {
+		if strings.EqualFold(string(f), string(want)) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasMailboxAttr(attrs []imap.MailboxAttr, want imap.MailboxAttr) bool {
+	for _, a := range attrs {
+		if strings.EqualFold(string(a), string(want)) {
+			return true
+		}
+	}
+	return false
+}
+
+func mailboxAttrs(attrs []imap.MailboxAttr) []string {
+	out := make([]string, 0, len(attrs))
+	for _, a := range attrs {
+		out = append(out, string(a))
+	}
+	return out
+}
+
+func displayName(path string, delim rune) string {
+	if delim != 0 {
+		if i := strings.LastIndex(string(path), string(delim)); i >= 0 {
+			return path[i+len(string(delim)):]
+		}
+	}
+	return path
+}

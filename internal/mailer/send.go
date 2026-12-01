@@ -1,0 +1,167 @@
+package mailer
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/emersion/go-imap/v2"
+	gomail "github.com/wneessen/go-mail"
+
+	"github.com/mars-base/pigeon/internal/store"
+)
+
+type SendRequest struct {
+	To        []string `json:"to"`
+	Cc        []string `json:"cc"`
+	Bcc       []string `json:"bcc"`
+	Subject   string   `json:"subject"`
+	Text      string   `json:"text"`
+	HTML      string   `json:"html,omitempty"`
+	InReplyTo string   `json:"inReplyTo,omitempty"`
+}
+
+type SendResult struct {
+	MessageID string `json:"messageId"`
+	Appended  bool   `json:"appended"`
+	Warning   string `json:"warning,omitempty"`
+}
+
+// Send delivers a message over SMTP and appends a copy to the Sent mailbox.
+func (s *Service) Send(ctx context.Context, accountID int64, req SendRequest) (*SendResult, error) {
+	acct, err := s.Store.GetAccount(accountID)
+	if err != nil {
+		return nil, err
+	}
+	if len(req.To)+len(req.Cc)+len(req.Bcc) == 0 {
+		return nil, errors.New("at least one recipient is required")
+	}
+	password, err := s.Store.AccountPassword(accountID)
+	if err != nil {
+		return nil, err
+	}
+
+	msg := gomail.NewMsg()
+	if acct.Name != "" {
+		if err := msg.FromFormat(acct.Name, acct.Email); err != nil {
+			return nil, fmt.Errorf("invalid sender address: %w", err)
+		}
+	} else if err := msg.From(acct.Email); err != nil {
+		return nil, fmt.Errorf("invalid sender address: %w", err)
+	}
+	for _, rcpt := range req.To {
+		if err := msg.AddTo(rcpt); err != nil {
+			return nil, fmt.Errorf("invalid To address %q: %w", rcpt, err)
+		}
+	}
+	for _, rcpt := range req.Cc {
+		if err := msg.AddCc(rcpt); err != nil {
+			return nil, fmt.Errorf("invalid Cc address %q: %w", rcpt, err)
+		}
+	}
+	for _, rcpt := range req.Bcc {
+		if err := msg.AddBcc(rcpt); err != nil {
+			return nil, fmt.Errorf("invalid Bcc address %q: %w", rcpt, err)
+		}
+	}
+	msg.Subject(req.Subject)
+	msg.SetBodyString(gomail.TypeTextPlain, req.Text)
+	if req.HTML != "" {
+		msg.AddAlternativeString(gomail.TypeTextHTML, req.HTML)
+	}
+	if req.InReplyTo != "" {
+		ref := "<" + strings.Trim(req.InReplyTo, "<>") + ">"
+		msg.SetGenHeader(gomail.HeaderInReplyTo, ref)
+		msg.SetGenHeader(gomail.HeaderReferences, ref)
+	}
+	messageID := randomID() + "@" + emailDomain(acct.Email)
+	msg.SetGenHeader(gomail.HeaderMessageID, "<"+messageID+">")
+
+	opts := []gomail.Option{
+		gomail.WithPort(acct.SMTPPort),
+		gomail.WithTimeout(30 * time.Second),
+		gomail.WithTLSPolicy(gomail.TLSMandatory),
+	}
+	switch acct.SMTPSecurity {
+	case "tls":
+		opts = append(opts, gomail.WithSSL())
+	case "none":
+		opts = append(opts, gomail.WithTLSPolicy(gomail.TLSOpportunistic))
+	}
+	if acct.Username != "" {
+		opts = append(opts, gomail.WithSMTPAuth(gomail.SMTPAuthPlain))
+	} else {
+		opts = append(opts, gomail.WithSMTPAuth(gomail.SMTPAuthNoAuth))
+	}
+	client, err := gomail.NewClient(acct.SMTPHost, opts...)
+	if err != nil {
+		return nil, err
+	}
+	client.SetUsername(acct.Username)
+	client.SetPassword(password)
+	if err := client.DialAndSendWithContext(ctx, msg); err != nil {
+		return nil, fmt.Errorf("smtp %s: %w", net.JoinHostPort(acct.SMTPHost, strconv.Itoa(acct.SMTPPort)), err)
+	}
+
+	res := &SendResult{MessageID: messageID}
+	var raw bytes.Buffer
+	if _, err := msg.WriteTo(&raw); err == nil {
+		appended, warn := s.appendToSent(acct, raw.Bytes())
+		res.Appended = appended
+		if warn != "" {
+			res.Warning = warn
+		}
+	}
+	return res, nil
+}
+
+func (s *Service) appendToSent(acct *store.Account, raw []byte) (bool, string) {
+	c, err := s.connect(acct)
+	if err != nil {
+		return false, "sent copy not saved: " + err.Error()
+	}
+	defer c.Close()
+
+	path := acct.SentMailbox
+	if list, err := c.List("", "*", nil).Collect(); err == nil {
+		for _, ld := range list {
+			if hasMailboxAttr(ld.Attrs, imap.MailboxAttrSent) {
+				path = ld.Mailbox
+				break
+			}
+		}
+	}
+	if path == "" {
+		return false, "sent copy not saved: no Sent mailbox configured"
+	}
+	appendCmd := c.Append(path, int64(len(raw)), &imap.AppendOptions{Flags: []imap.Flag{imap.FlagSeen}})
+	if _, err := appendCmd.Write(raw); err != nil {
+		return false, "sent copy not saved: " + err.Error()
+	}
+	if err := appendCmd.Close(); err != nil {
+		return false, "sent copy not saved: " + err.Error()
+	}
+	return true, ""
+}
+
+func randomID() string {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return strconv.FormatInt(time.Now().UnixNano(), 36)
+	}
+	return hex.EncodeToString(b)
+}
+
+func emailDomain(email string) string {
+	if i := strings.LastIndexByte(email, '@'); i >= 0 {
+		return email[i+1:]
+	}
+	return "localhost"
+}

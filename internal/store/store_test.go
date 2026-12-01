@@ -1,0 +1,496 @@
+package store
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func newTestStore(t *testing.T) *Store {
+	t.Helper()
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() { s.Close() })
+	return s
+}
+
+func testAccount(email string) *Account {
+	return &Account{
+		Name:         email,
+		Email:        email,
+		Username:     email,
+		IMAPHost:     "imap.example.com",
+		IMAPPort:     993,
+		IMAPSecurity: "tls",
+		SMTPHost:     "smtp.example.com",
+		SMTPPort:     465,
+		SMTPSecurity: "tls",
+		SentMailbox:  "Sent",
+	}
+}
+
+func createAccount(t *testing.T, s *Store, email string) int64 {
+	t.Helper()
+	id, err := s.CreateAccount(testAccount(email), "pw-"+email)
+	if err != nil {
+		t.Fatalf("CreateAccount(%s): %v", email, err)
+	}
+	return id
+}
+
+func createMailbox(t *testing.T, s *Store, accountID int64, path string, attrs ...string) int64 {
+	t.Helper()
+	id, err := s.UpsertMailbox(&Mailbox{
+		AccountID: accountID,
+		Name:      path,
+		Path:      path,
+		Delimiter: "/",
+		Attrs:     attrs,
+	})
+	if err != nil {
+		t.Fatalf("UpsertMailbox(%s): %v", path, err)
+	}
+	return id
+}
+
+func testMessage(accountID, mailboxID int64, uid uint32, subject string) *Message {
+	return &Message{
+		AccountID: accountID,
+		MailboxID: mailboxID,
+		UID:       uid,
+		Subject:   subject,
+		From:      []Address{{Name: "Alice", Address: "alice@example.com"}},
+		To:        []Address{{Address: "bob@example.com"}},
+		Date:      100,
+	}
+}
+
+func getByUID(t *testing.T, s *Store, mailboxID int64, uid uint32) *Message {
+	t.Helper()
+	list, err := s.ListMessages(mailboxID, ListOptions{Limit: 200})
+	if err != nil {
+		t.Fatalf("ListMessages: %v", err)
+	}
+	for i := range list {
+		if list[i].UID == uid {
+			return &list[i]
+		}
+	}
+	t.Fatalf("message uid %d not found in mailbox %d", uid, mailboxID)
+	return nil
+}
+
+func TestAccountPasswordEncryption(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() { s.Close() })
+
+	info, err := os.Stat(filepath.Join(dir, "secret.key"))
+	if err != nil {
+		t.Fatalf("stat secret.key: %v", err)
+	}
+	if perm := info.Mode().Perm(); perm != 0o600 {
+		t.Fatalf("secret.key permissions = %o, want 600", perm)
+	}
+
+	id, err := s.CreateAccount(testAccount("alice@example.com"), "s3cret-pw")
+	if err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+
+	var enc []byte
+	if err := s.db.QueryRow(`SELECT password_enc FROM accounts WHERE id=?`, id).Scan(&enc); err != nil {
+		t.Fatalf("query password_enc: %v", err)
+	}
+	if strings.Contains(string(enc), "s3cret-pw") {
+		t.Fatal("password stored in plaintext")
+	}
+
+	pw, err := s.AccountPassword(id)
+	if err != nil {
+		t.Fatalf("AccountPassword: %v", err)
+	}
+	if pw != "s3cret-pw" {
+		t.Fatalf("decrypted password = %q, want %q", pw, "s3cret-pw")
+	}
+
+	a, err := s.GetAccount(id)
+	if err != nil {
+		t.Fatalf("GetAccount: %v", err)
+	}
+	a.Name = "Alice"
+	if err := s.UpdateAccount(a, nil); err != nil {
+		t.Fatalf("UpdateAccount without password: %v", err)
+	}
+	if pw, _ := s.AccountPassword(id); pw != "s3cret-pw" {
+		t.Fatalf("password changed after nil update: %q", pw)
+	}
+
+	newPW := "new-pw"
+	if err := s.UpdateAccount(a, &newPW); err != nil {
+		t.Fatalf("UpdateAccount with password: %v", err)
+	}
+	if pw, _ := s.AccountPassword(id); pw != newPW {
+		t.Fatalf("password = %q, want %q", pw, newPW)
+	}
+}
+
+func TestAccountsCascadeDelete(t *testing.T) {
+	s := newTestStore(t)
+	id := createAccount(t, s, "alice@example.com")
+	mbID := createMailbox(t, s, id, "INBOX")
+
+	msg := testMessage(id, mbID, 1, "hello")
+	if err := s.UpsertMessage(msg); err != nil {
+		t.Fatalf("UpsertMessage: %v", err)
+	}
+	got := getByUID(t, s, mbID, 1)
+
+	if err := s.DeleteAccount(id); err != nil {
+		t.Fatalf("DeleteAccount: %v", err)
+	}
+	if err := s.DeleteAccount(id); err != ErrNotFound {
+		t.Fatalf("second DeleteAccount error = %v, want ErrNotFound", err)
+	}
+	if _, err := s.GetMessage(got.ID); err != ErrNotFound {
+		t.Fatalf("GetMessage after delete error = %v, want ErrNotFound", err)
+	}
+	mbs, err := s.ListMailboxes(id)
+	if err != nil {
+		t.Fatalf("ListMailboxes: %v", err)
+	}
+	if len(mbs) != 0 {
+		t.Fatalf("mailboxes after cascade = %d, want 0", len(mbs))
+	}
+}
+
+func TestMailboxUpsertAndSorting(t *testing.T) {
+	s := newTestStore(t)
+	id := createAccount(t, s, "alice@example.com")
+
+	createMailbox(t, s, id, "Projects")
+	createMailbox(t, s, id, "Junk", "\\Junk")
+	sentID := createMailbox(t, s, id, "Sent", "\\Sent")
+	inboxID := createMailbox(t, s, id, "INBOX")
+
+	// Re-upserting the same path must keep the same row and refresh metadata.
+	again, err := s.UpsertMailbox(&Mailbox{AccountID: id, Name: "Sent Mail", Path: "Sent", Attrs: []string{"\\Sent"}})
+	if err != nil {
+		t.Fatalf("re-upsert: %v", err)
+	}
+	if again != sentID {
+		t.Fatalf("re-upsert id = %d, want %d", again, sentID)
+	}
+
+	mbs, err := s.ListMailboxes(id)
+	if err != nil {
+		t.Fatalf("ListMailboxes: %v", err)
+	}
+	got := make([]string, len(mbs))
+	for i, m := range mbs {
+		got[i] = m.Path
+	}
+	want := []string{"INBOX", "Sent", "Junk", "Projects"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("mailbox order = %v, want %v", got, want)
+	}
+	if mbs[1].Name != "Sent Mail" {
+		t.Fatalf("upserted name = %q, want %q", mbs[1].Name, "Sent Mail")
+	}
+
+	if err := s.UpdateMailboxCounts(inboxID, 10, 3); err != nil {
+		t.Fatalf("UpdateMailboxCounts: %v", err)
+	}
+	acct, err := s.GetAccount(id)
+	if err != nil {
+		t.Fatalf("GetAccount: %v", err)
+	}
+	if acct.Unread != 3 {
+		t.Fatalf("account unread = %d, want 3", acct.Unread)
+	}
+}
+
+func TestMessageUpsertPreservesBody(t *testing.T) {
+	s := newTestStore(t)
+	acctID := createAccount(t, s, "alice@example.com")
+	mbID := createMailbox(t, s, acctID, "INBOX")
+
+	msg := testMessage(acctID, mbID, 7, "first")
+	msg.BodyLoaded = true
+	msg.BodyText = "hello body"
+	msg.Snippet = "hello body"
+	if err := s.UpsertMessage(msg); err != nil {
+		t.Fatalf("UpsertMessage: %v", err)
+	}
+
+	// A metadata-only refresh must not clobber the stored body.
+	refetch := testMessage(acctID, mbID, 7, "first (edited)")
+	refetch.Snippet = "server snippet"
+	refetch.Seen = true
+	if err := s.UpsertMessage(refetch); err != nil {
+		t.Fatalf("UpsertMessage metadata-only: %v", err)
+	}
+	summary := getByUID(t, s, mbID, 7)
+	if summary.Snippet != "hello body" {
+		t.Fatalf("snippet clobbered: %q", summary.Snippet)
+	}
+	if !summary.Seen || summary.Subject != "first (edited)" {
+		t.Fatalf("metadata not refreshed: seen=%v subject=%q", summary.Seen, summary.Subject)
+	}
+	got, err := s.GetMessage(summary.ID)
+	if err != nil {
+		t.Fatalf("GetMessage: %v", err)
+	}
+	if got.BodyText != "hello body" || !got.BodyLoaded {
+		t.Fatalf("body clobbered: text=%q loaded=%v", got.BodyText, got.BodyLoaded)
+	}
+
+	if err := s.UpdateMessageBody(got.ID, "new body", "<p>new</p>", "new body", true, 42); err != nil {
+		t.Fatalf("UpdateMessageBody: %v", err)
+	}
+	refreshed, err := s.GetMessage(got.ID)
+	if err != nil {
+		t.Fatalf("GetMessage: %v", err)
+	}
+	if refreshed.BodyText != "new body" || refreshed.BodyHTML != "<p>new</p>" || refreshed.Size != 42 || !refreshed.HasAttachments {
+		t.Fatalf("body not updated: %+v", refreshed)
+	}
+}
+
+func TestListAndSearchMessages(t *testing.T) {
+	s := newTestStore(t)
+	alice := createAccount(t, s, "alice@example.com")
+	aliceBox := createMailbox(t, s, alice, "INBOX")
+	bob := createAccount(t, s, "bob@example.com")
+	bobBox := createMailbox(t, s, bob, "INBOX")
+
+	add := func(acctID, boxID int64, uid uint32, subject, body string, date int64, seen bool) {
+		t.Helper()
+		m := testMessage(acctID, boxID, uid, subject)
+		m.Date = date
+		m.Seen = seen
+		m.BodyLoaded = true
+		m.BodyText = body
+		m.Snippet = body
+		if err := s.UpsertMessage(m); err != nil {
+			t.Fatalf("UpsertMessage(%s): %v", subject, err)
+		}
+	}
+	add(alice, aliceBox, 1, "Invoice 2026", "please pay", 100, false)
+	add(alice, aliceBox, 2, "Weekly report", "status update", 300, true)
+	add(alice, aliceBox, 3, "100% done", "project finished", 200, false)
+	add(bob, bobBox, 1, "Invoice from Bob", "billing", 400, false)
+
+	list, err := s.ListMessages(aliceBox, ListOptions{})
+	if err != nil {
+		t.Fatalf("ListMessages: %v", err)
+	}
+	var subjects []string
+	for _, m := range list {
+		subjects = append(subjects, m.Subject)
+	}
+	if strings.Join(subjects, "|") != "Weekly report|100% done|Invoice 2026" {
+		t.Fatalf("message order = %v", subjects)
+	}
+
+	unseen, err := s.ListMessages(aliceBox, ListOptions{UnseenOnly: true})
+	if err != nil {
+		t.Fatalf("ListMessages unseen: %v", err)
+	}
+	if len(unseen) != 2 {
+		t.Fatalf("unseen messages = %d, want 2", len(unseen))
+	}
+
+	// LIKE wildcards in the query must be treated literally.
+	pct, err := s.ListMessages(aliceBox, ListOptions{Query: "0%"})
+	if err != nil {
+		t.Fatalf("ListMessages query: %v", err)
+	}
+	if len(pct) != 1 || pct[0].Subject != "100% done" {
+		t.Fatalf("literal %% search = %+v", pct)
+	}
+
+	hits, err := s.SearchMessages(alice, "invoice", 10)
+	if err != nil {
+		t.Fatalf("SearchMessages: %v", err)
+	}
+	if len(hits) != 1 || hits[0].Subject != "Invoice 2026" {
+		t.Fatalf("account search hits = %+v", hits)
+	}
+	if hits[0].Mailbox != "INBOX" {
+		t.Fatalf("search result mailbox = %q, want INBOX", hits[0].Mailbox)
+	}
+
+	all, err := s.SearchMessages(0, "invoice", 10)
+	if err != nil {
+		t.Fatalf("SearchMessages all: %v", err)
+	}
+	if len(all) != 2 {
+		t.Fatalf("global search hits = %d, want 2", len(all))
+	}
+}
+
+func TestSetFlagsUpdatesUnreadCount(t *testing.T) {
+	s := newTestStore(t)
+	acctID := createAccount(t, s, "alice@example.com")
+	mbID := createMailbox(t, s, acctID, "INBOX")
+	if err := s.UpsertMessage(testMessage(acctID, mbID, 1, "hi")); err != nil {
+		t.Fatalf("UpsertMessage: %v", err)
+	}
+	if err := s.UpdateMailboxCounts(mbID, 1, 1); err != nil {
+		t.Fatalf("UpdateMailboxCounts: %v", err)
+	}
+	m := getByUID(t, s, mbID, 1)
+
+	yes := true
+	got, err := s.SetFlags(m.ID, &yes, nil)
+	if err != nil {
+		t.Fatalf("SetFlags seen: %v", err)
+	}
+	if !got.Seen {
+		t.Fatal("message not marked seen")
+	}
+	mb, _ := s.GetMailbox(mbID)
+	if mb.Unread != 0 {
+		t.Fatalf("unread after mark read = %d, want 0", mb.Unread)
+	}
+
+	// Repeating the same flag must not touch the counter.
+	if _, err := s.SetFlags(m.ID, &yes, nil); err != nil {
+		t.Fatalf("SetFlags seen again: %v", err)
+	}
+	if mb, _ := s.GetMailbox(mbID); mb.Unread != 0 {
+		t.Fatalf("unread after repeat = %d, want 0", mb.Unread)
+	}
+
+	no := false
+	if _, err := s.SetFlags(m.ID, &no, nil); err != nil {
+		t.Fatalf("SetFlags unseen: %v", err)
+	}
+	if mb, _ := s.GetMailbox(mbID); mb.Unread != 1 {
+		t.Fatalf("unread after mark unread = %d, want 1", mb.Unread)
+	}
+
+	got, err = s.SetFlags(m.ID, nil, &yes)
+	if err != nil {
+		t.Fatalf("SetFlags flagged: %v", err)
+	}
+	if !got.Flagged {
+		t.Fatal("message not flagged")
+	}
+	found := false
+	for _, f := range got.Flags {
+		if strings.EqualFold(f, `\Flagged`) {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("flags = %v, want \\Flagged", got.Flags)
+	}
+
+	if _, err := s.SetFlags(99999, &yes, nil); err != ErrNotFound {
+		t.Fatalf("SetFlags missing error = %v, want ErrNotFound", err)
+	}
+}
+
+func TestTokens(t *testing.T) {
+	s := newTestStore(t)
+
+	token, tok, err := s.CreateToken("ci")
+	if err != nil {
+		t.Fatalf("CreateToken: %v", err)
+	}
+	if !strings.HasPrefix(token, "pigeon_") {
+		t.Fatalf("token prefix = %q", token)
+	}
+	var stored string
+	if err := s.db.QueryRow(`SELECT token_hash FROM tokens WHERE id=?`, tok.ID).Scan(&stored); err != nil {
+		t.Fatalf("query token_hash: %v", err)
+	}
+	if stored == token {
+		t.Fatal("token stored in plaintext")
+	}
+
+	if !s.ValidateToken(token) {
+		t.Fatal("ValidateToken(valid) = false")
+	}
+	if s.ValidateToken("pigeon_wrong") || s.ValidateToken("") {
+		t.Fatal("ValidateToken accepted invalid token")
+	}
+
+	list, err := s.ListTokens()
+	if err != nil {
+		t.Fatalf("ListTokens: %v", err)
+	}
+	if len(list) != 1 || list[0].Name != "ci" {
+		t.Fatalf("ListTokens = %+v", list)
+	}
+	if list[0].LastUsedAt == 0 {
+		t.Fatal("last_used_at not updated after validation")
+	}
+
+	if err := s.RevokeToken(tok.ID); err != nil {
+		t.Fatalf("RevokeToken: %v", err)
+	}
+	if s.ValidateToken(token) {
+		t.Fatal("revoked token still valid")
+	}
+	if err := s.RevokeToken(tok.ID); err != ErrNotFound {
+		t.Fatalf("second RevokeToken error = %v, want ErrNotFound", err)
+	}
+}
+
+func TestEnsureInitialToken(t *testing.T) {
+	s := newTestStore(t)
+	token, created, err := s.EnsureInitialToken()
+	if err != nil {
+		t.Fatalf("EnsureInitialToken: %v", err)
+	}
+	if !created || token == "" {
+		t.Fatalf("first EnsureInitialToken created=%v token=%q", created, token)
+	}
+	if !s.ValidateToken(token) {
+		t.Fatal("initial token invalid")
+	}
+	token2, created2, err := s.EnsureInitialToken()
+	if err != nil {
+		t.Fatalf("second EnsureInitialToken: %v", err)
+	}
+	if created2 || token2 != "" {
+		t.Fatalf("second EnsureInitialToken created=%v token=%q", created2, token2)
+	}
+}
+
+func TestResetMailboxAndMaxUID(t *testing.T) {
+	s := newTestStore(t)
+	acctID := createAccount(t, s, "alice@example.com")
+	mbID := createMailbox(t, s, acctID, "INBOX")
+	for _, uid := range []uint32{3, 7} {
+		if err := s.UpsertMessage(testMessage(acctID, mbID, uid, "msg")); err != nil {
+			t.Fatalf("UpsertMessage: %v", err)
+		}
+	}
+	if uid, err := s.MaxUID(mbID); err != nil || uid != 7 {
+		t.Fatalf("MaxUID = %d, %v; want 7", uid, err)
+	}
+	if err := s.ResetMailboxMessages(mbID); err != nil {
+		t.Fatalf("ResetMailboxMessages: %v", err)
+	}
+	if uid, _ := s.MaxUID(mbID); uid != 0 {
+		t.Fatalf("MaxUID after reset = %d, want 0", uid)
+	}
+	list, err := s.ListMessages(mbID, ListOptions{})
+	if err != nil {
+		t.Fatalf("ListMessages: %v", err)
+	}
+	if len(list) != 0 {
+		t.Fatalf("messages after reset = %d, want 0", len(list))
+	}
+}

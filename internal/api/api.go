@@ -1,0 +1,523 @@
+// Package api exposes Pigeon's REST API, the MCP endpoint and the embedded
+// web UI.
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/mail"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/mars-base/pigeon/internal/detect"
+	"github.com/mars-base/pigeon/internal/mailer"
+	"github.com/mars-base/pigeon/internal/mcpsrv"
+	"github.com/mars-base/pigeon/internal/store"
+)
+
+type Server struct {
+	Store   *store.Store
+	Mailer  *mailer.Service
+	Log     *slog.Logger
+	Version string
+	Web     fs.FS
+}
+
+func New(st *store.Store, m *mailer.Service, log *slog.Logger, version string, web fs.FS) *Server {
+	return &Server{Store: st, Mailer: m, Log: log, Version: version, Web: web}
+}
+
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+
+	mux.HandleFunc("GET /api/health", s.handleHealth)
+	mux.HandleFunc("GET /api/meta", s.auth(s.handleMeta))
+
+	mux.HandleFunc("GET /api/accounts", s.auth(s.handleListAccounts))
+	mux.HandleFunc("POST /api/accounts", s.auth(s.handleCreateAccount))
+	mux.HandleFunc("PUT /api/accounts/{id}", s.auth(s.handleUpdateAccount))
+	mux.HandleFunc("DELETE /api/accounts/{id}", s.auth(s.handleDeleteAccount))
+	mux.HandleFunc("POST /api/accounts/{id}/sync", s.auth(s.handleSync))
+	mux.HandleFunc("GET /api/accounts/{id}/mailboxes", s.auth(s.handleListMailboxes))
+	mux.HandleFunc("POST /api/accounts/{id}/send", s.auth(s.handleSend))
+
+	mux.HandleFunc("GET /api/mailboxes/{id}/messages", s.auth(s.handleListMessages))
+	mux.HandleFunc("GET /api/messages/{id}", s.auth(s.handleGetMessage))
+	mux.HandleFunc("POST /api/messages/{id}/flags", s.auth(s.handleSetFlags))
+	mux.HandleFunc("GET /api/search", s.auth(s.handleSearch))
+
+	mux.HandleFunc("GET /api/tokens", s.auth(s.handleListTokens))
+	mux.HandleFunc("POST /api/tokens", s.auth(s.handleCreateToken))
+	mux.HandleFunc("DELETE /api/tokens/{id}", s.auth(s.handleDeleteToken))
+
+	mux.HandleFunc("GET /api/detect", s.auth(s.handleDetect))
+
+	mcpHandler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server {
+		return mcpsrv.New(s.Store, s.Mailer, s.Version)
+	}, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, Logger: s.Log})
+	mux.Handle("GET /mcp", s.authHandler(mcpHandler))
+	mux.Handle("POST /mcp", s.authHandler(mcpHandler))
+	mux.Handle("DELETE /mcp", s.authHandler(mcpHandler))
+
+	mux.Handle("GET /", http.FileServerFS(s.Web))
+
+	return s.cors(s.logRequests(mux))
+}
+
+// ---- middleware ----
+
+func isLoopback(r *http.Request) bool {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+// auth allows loopback requests and otherwise requires a bearer token.
+func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if isLoopback(r) {
+			next(w, r)
+			return
+		}
+		token := bearerToken(r)
+		if token != "" && s.Store.ValidateToken(token) {
+			next(w, r)
+			return
+		}
+		writeError(w, http.StatusUnauthorized, "unauthorized: pass a valid API token as a bearer token")
+	}
+}
+
+func (s *Server) authHandler(next http.Handler) http.HandlerFunc {
+	return s.auth(next.ServeHTTP)
+}
+
+func bearerToken(r *http.Request) string {
+	auth := r.Header.Get("Authorization")
+	if v, ok := strings.CutPrefix(auth, "Bearer "); ok {
+		return strings.TrimSpace(v)
+	}
+	return ""
+}
+
+func (s *Server) cors(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusWriter) WriteHeader(code int) {
+	w.status = code
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (s *Server) logRequests(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/api/") && r.URL.Path != "/mcp" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		start := time.Now()
+		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
+		next.ServeHTTP(sw, r)
+		s.Log.Info("http", "method", r.Method, "path", r.URL.Path, "status", sw.status,
+			"dur", time.Since(start).Round(time.Millisecond))
+	})
+}
+
+// ---- helpers ----
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func writeError(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	if err := json.NewDecoder(r.Body).Decode(v); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
+		return false
+	}
+	return true
+}
+
+func pathID(r *http.Request, name string) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue(name), 10, 64)
+	return id, err == nil && id > 0
+}
+
+// ---- meta ----
+
+func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "version": s.Version})
+}
+
+func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"version":   s.Version,
+		"loopback":  isLoopback(r),
+		"connected": true,
+	})
+}
+
+// ---- accounts ----
+
+type accountRequest struct {
+	store.Account
+	Password string `json:"password"`
+}
+
+func normalizeAccount(a *store.Account) {
+	if a.Name == "" {
+		a.Name = a.Email
+	}
+	if a.Username == "" {
+		a.Username = a.Email
+	}
+	if a.IMAPPort == 0 {
+		a.IMAPPort = 993
+	}
+	if a.IMAPSecurity == "" {
+		a.IMAPSecurity = "tls"
+	}
+	if a.SMTPPort == 0 {
+		a.SMTPPort = 465
+	}
+	if a.SMTPSecurity == "" {
+		a.SMTPSecurity = "tls"
+	}
+	if a.SentMailbox == "" {
+		a.SentMailbox = "Sent"
+	}
+}
+
+func validateAccount(a *store.Account) error {
+	if _, err := mail.ParseAddress(a.Email); err != nil {
+		return fmt.Errorf("invalid email address %q", a.Email)
+	}
+	if a.IMAPHost == "" || a.SMTPHost == "" {
+		return errors.New("imapHost and smtpHost are required")
+	}
+	if a.IMAPPort < 1 || a.IMAPPort > 65535 || a.SMTPPort < 1 || a.SMTPPort > 65535 {
+		return errors.New("ports must be between 1 and 65535")
+	}
+	for _, sec := range []string{a.IMAPSecurity, a.SMTPSecurity} {
+		switch sec {
+		case "tls", "starttls", "none":
+		default:
+			return fmt.Errorf("invalid security mode %q (want tls, starttls or none)", sec)
+		}
+	}
+	return nil
+}
+
+func (s *Server) handleListAccounts(w http.ResponseWriter, r *http.Request) {
+	accounts, err := s.Store.ListAccounts()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, accounts)
+}
+
+func (s *Server) handleCreateAccount(w http.ResponseWriter, r *http.Request) {
+	var req accountRequest
+	if !readJSON(w, r, &req) {
+		return
+	}
+	normalizeAccount(&req.Account)
+	if err := validateAccount(&req.Account); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if req.Password == "" {
+		writeError(w, http.StatusBadRequest, "password is required")
+		return
+	}
+	if _, err := s.Store.CreateAccount(&req.Account, req.Password); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, req.Account)
+}
+
+func (s *Server) handleUpdateAccount(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r, "id")
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid account id")
+		return
+	}
+	var req accountRequest
+	if !readJSON(w, r, &req) {
+		return
+	}
+	req.Account.ID = id
+	normalizeAccount(&req.Account)
+	if err := validateAccount(&req.Account); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	var password *string
+	if req.Password != "" {
+		password = &req.Password
+	}
+	if err := s.Store.UpdateAccount(&req.Account, password); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	saved, err := s.Store.GetAccount(id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, saved)
+}
+
+func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r, "id")
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid account id")
+		return
+	}
+	if err := s.Store.DeleteAccount(id); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "account not found")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleSync(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r, "id")
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid account id")
+		return
+	}
+	var req struct {
+		Mailbox string `json:"mailbox"`
+	}
+	if r.ContentLength != 0 && !readJSON(w, r, &req) {
+		return
+	}
+	res, err := s.Mailer.SyncAccount(id, req.Mailbox)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) handleListMailboxes(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r, "id")
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid account id")
+		return
+	}
+	mailboxes, err := s.Store.ListMailboxes(id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, mailboxes)
+}
+
+func (s *Server) handleSend(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r, "id")
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid account id")
+		return
+	}
+	var req mailer.SendRequest
+	if !readJSON(w, r, &req) {
+		return
+	}
+	res, err := s.Mailer.Send(r.Context(), id, req)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+// ---- messages ----
+
+func (s *Server) handleListMessages(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r, "id")
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid mailbox id")
+		return
+	}
+	q := r.URL.Query()
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	offset, _ := strconv.Atoi(q.Get("offset"))
+	opts := store.ListOptions{
+		Limit:      limit,
+		Offset:     offset,
+		Query:      q.Get("q"),
+		UnseenOnly: q.Get("unseen") == "1" || q.Get("unseen") == "true",
+	}
+	messages, err := s.Store.ListMessages(id, opts)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, messages)
+}
+
+func (s *Server) handleGetMessage(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r, "id")
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid message id")
+		return
+	}
+	msg, err := s.Store.GetMessage(id)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "message not found")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if !msg.BodyLoaded {
+		if err := s.Mailer.EnsureBody(msg); err != nil {
+			s.Log.Warn("fetch message body", "id", id, "error", err)
+			msg.BodyError = err.Error()
+		} else if refreshed, err := s.Store.GetMessage(id); err == nil {
+			msg = refreshed
+		}
+	}
+	writeJSON(w, http.StatusOK, msg)
+}
+
+func (s *Server) handleSetFlags(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r, "id")
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid message id")
+		return
+	}
+	var req struct {
+		Seen    *bool `json:"seen"`
+		Flagged *bool `json:"flagged"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.Seen == nil && req.Flagged == nil {
+		writeError(w, http.StatusBadRequest, "nothing to update: pass seen and/or flagged")
+		return
+	}
+	msg, err := s.Mailer.SetFlags(id, req.Seen, req.Flagged)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "message not found")
+			return
+		}
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, msg)
+}
+
+func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	query := strings.TrimSpace(q.Get("q"))
+	if query == "" {
+		writeError(w, http.StatusBadRequest, "q is required")
+		return
+	}
+	accountID, _ := strconv.ParseInt(q.Get("account"), 10, 64)
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	messages, err := s.Store.SearchMessages(accountID, query, limit)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, messages)
+}
+
+// ---- tokens ----
+
+func (s *Server) handleListTokens(w http.ResponseWriter, r *http.Request) {
+	tokens, err := s.Store.ListTokens()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, tokens)
+}
+
+func (s *Server) handleCreateToken(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name string `json:"name"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	token, tok, err := s.Store.CreateToken(req.Name)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"token": token, "id": tok.ID, "name": tok.Name})
+}
+
+func (s *Server) handleDeleteToken(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if err := s.Store.RevokeToken(id); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "token not found")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// ---- provider detection ----
+
+func (s *Server) handleDetect(w http.ResponseWriter, r *http.Request) {
+	email := strings.TrimSpace(r.URL.Query().Get("email"))
+	if email == "" {
+		writeError(w, http.StatusBadRequest, "email is required")
+		return
+	}
+	res, err := detect.Detect(r.Context(), email)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}

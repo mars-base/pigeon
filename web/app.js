@@ -1,0 +1,1 @@
+// placeholder — replaced by the full UI application

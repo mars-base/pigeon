@@ -1,0 +1,825 @@
+// Package store persists accounts, mailboxes, messages and API tokens in SQLite.
+// Account passwords are encrypted at rest with a key stored next to the
+// database (AES-256-GCM).
+package store
+
+import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	_ "modernc.org/sqlite"
+)
+
+var ErrNotFound = errors.New("not found")
+
+type Address struct {
+	Name    string `json:"name"`
+	Address string `json:"address"`
+}
+
+func (a Address) String() string {
+	if a.Name == "" {
+		return a.Address
+	}
+	return fmt.Sprintf("%s <%s>", a.Name, a.Address)
+}
+
+type Account struct {
+	ID           int64  `json:"id"`
+	Name         string `json:"name"`
+	Email        string `json:"email"`
+	Username     string `json:"username"`
+	IMAPHost     string `json:"imapHost"`
+	IMAPPort     int    `json:"imapPort"`
+	IMAPSecurity string `json:"imapSecurity"`
+	SMTPHost     string `json:"smtpHost"`
+	SMTPPort     int    `json:"smtpPort"`
+	SMTPSecurity string `json:"smtpSecurity"`
+	SentMailbox  string `json:"sentMailbox"`
+	CreatedAt    int64  `json:"createdAt"`
+	Unread       int    `json:"unread"`
+}
+
+type Mailbox struct {
+	ID          int64    `json:"id"`
+	AccountID   int64    `json:"accountId"`
+	Name        string   `json:"name"`
+	Path        string   `json:"path"`
+	Delimiter   string   `json:"delimiter"`
+	Attrs       []string `json:"attrs"`
+	UIDValidity int64    `json:"uidValidity"`
+	UIDNext     int64    `json:"uidNext"`
+	Total       int      `json:"total"`
+	Unread      int      `json:"unread"`
+	LastSyncAt  int64    `json:"lastSyncAt"`
+}
+
+type Message struct {
+	ID             int64     `json:"id"`
+	AccountID      int64     `json:"accountId"`
+	MailboxID      int64     `json:"mailboxId"`
+	Mailbox        string    `json:"mailbox"`
+	UID            uint32    `json:"uid"`
+	MessageID      string    `json:"messageId"`
+	Subject        string    `json:"subject"`
+	From           []Address `json:"from"`
+	To             []Address `json:"to"`
+	Cc             []Address `json:"cc"`
+	Date           int64     `json:"date"`
+	Snippet        string    `json:"snippet"`
+	BodyText       string    `json:"bodyText,omitempty"`
+	BodyHTML       string    `json:"bodyHtml,omitempty"`
+	Flags          []string  `json:"flags"`
+	Seen           bool      `json:"seen"`
+	Flagged        bool      `json:"flagged"`
+	Answered       bool      `json:"answered"`
+	HasAttachments bool      `json:"hasAttachments"`
+	Size           int64     `json:"size"`
+	BodyLoaded     bool      `json:"bodyLoaded"`
+	BodyError      string    `json:"bodyError,omitempty"` // transient, set when a body fetch failed
+}
+
+type Token struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	CreatedAt  int64  `json:"createdAt"`
+	LastUsedAt int64  `json:"lastUsedAt"`
+}
+
+type ListOptions struct {
+	Limit      int
+	Offset     int
+	Query      string
+	UnseenOnly bool
+}
+
+type Store struct {
+	db  *sql.DB
+	key []byte
+}
+
+const schema = `
+CREATE TABLE IF NOT EXISTS accounts (
+	id            INTEGER PRIMARY KEY AUTOINCREMENT,
+	name          TEXT NOT NULL,
+	email         TEXT NOT NULL,
+	username      TEXT NOT NULL,
+	password_enc  BLOB NOT NULL,
+	imap_host     TEXT NOT NULL,
+	imap_port     INTEGER NOT NULL DEFAULT 993,
+	imap_security TEXT NOT NULL DEFAULT 'tls',
+	smtp_host     TEXT NOT NULL,
+	smtp_port     INTEGER NOT NULL DEFAULT 465,
+	smtp_security TEXT NOT NULL DEFAULT 'tls',
+	sent_mailbox  TEXT NOT NULL DEFAULT 'Sent',
+	created_at    INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS mailboxes (
+	id            INTEGER PRIMARY KEY AUTOINCREMENT,
+	account_id    INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+	name          TEXT NOT NULL,
+	path          TEXT NOT NULL,
+	delimiter     TEXT NOT NULL DEFAULT '/',
+	attrs         TEXT NOT NULL DEFAULT '[]',
+	uid_validity  INTEGER NOT NULL DEFAULT 0,
+	uid_next      INTEGER NOT NULL DEFAULT 0,
+	total         INTEGER NOT NULL DEFAULT 0,
+	unread        INTEGER NOT NULL DEFAULT 0,
+	last_sync_at  INTEGER NOT NULL DEFAULT 0,
+	UNIQUE(account_id, path)
+);
+
+CREATE TABLE IF NOT EXISTS messages (
+	id              INTEGER PRIMARY KEY AUTOINCREMENT,
+	account_id      INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+	mailbox_id      INTEGER NOT NULL REFERENCES mailboxes(id) ON DELETE CASCADE,
+	uid             INTEGER NOT NULL,
+	message_id      TEXT NOT NULL DEFAULT '',
+	subject         TEXT NOT NULL DEFAULT '',
+	from_json       TEXT NOT NULL DEFAULT '[]',
+	to_json         TEXT NOT NULL DEFAULT '[]',
+	cc_json         TEXT NOT NULL DEFAULT '[]',
+	date            INTEGER NOT NULL DEFAULT 0,
+	snippet         TEXT NOT NULL DEFAULT '',
+	body_text       TEXT NOT NULL DEFAULT '',
+	body_html       TEXT NOT NULL DEFAULT '',
+	flags           TEXT NOT NULL DEFAULT '[]',
+	seen            INTEGER NOT NULL DEFAULT 0,
+	flagged         INTEGER NOT NULL DEFAULT 0,
+	answered        INTEGER NOT NULL DEFAULT 0,
+	has_attachments INTEGER NOT NULL DEFAULT 0,
+	size            INTEGER NOT NULL DEFAULT 0,
+	body_loaded     INTEGER NOT NULL DEFAULT 0,
+	created_at      INTEGER NOT NULL DEFAULT 0,
+	UNIQUE(mailbox_id, uid)
+);
+CREATE INDEX IF NOT EXISTS idx_messages_mailbox_date ON messages(mailbox_id, date DESC);
+CREATE INDEX IF NOT EXISTS idx_messages_account ON messages(account_id);
+
+CREATE TABLE IF NOT EXISTS tokens (
+	id           TEXT PRIMARY KEY,
+	name         TEXT NOT NULL,
+	token_hash   TEXT NOT NULL,
+	created_at   INTEGER NOT NULL,
+	last_used_at INTEGER NOT NULL DEFAULT 0
+);
+`
+
+func Open(dir string) (*Store, error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	key, err := loadOrCreateKey(filepath.Join(dir, "secret.key"))
+	if err != nil {
+		return nil, err
+	}
+	dsn := "file:" + filepath.ToSlash(filepath.Join(dir, "pigeon.db")) +
+		"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	if _, err := db.Exec(schema); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return &Store{db: db, key: key}, nil
+}
+
+func (s *Store) Close() error { return s.db.Close() }
+
+func loadOrCreateKey(path string) ([]byte, error) {
+	key, err := os.ReadFile(path)
+	if err == nil {
+		if len(key) != 32 {
+			return nil, fmt.Errorf("secret key %s has %d bytes, want 32", path, len(key))
+		}
+		return key, nil
+	}
+	if !os.IsNotExist(err) {
+		return nil, err
+	}
+	key = make([]byte, 32)
+	if _, err := rand.Read(key); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(path, key, 0o600); err != nil {
+		return nil, err
+	}
+	return key, nil
+}
+
+func (s *Store) encrypt(plain string) ([]byte, error) {
+	block, err := aes.NewCipher(s.key)
+	if err != nil {
+		return nil, err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, err
+	}
+	nonce := make([]byte, gcm.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		return nil, err
+	}
+	return gcm.Seal(nonce, nonce, []byte(plain), nil), nil
+}
+
+func (s *Store) decrypt(data []byte) (string, error) {
+	block, err := aes.NewCipher(s.key)
+	if err != nil {
+		return "", err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return "", err
+	}
+	if len(data) < gcm.NonceSize() {
+		return "", errors.New("ciphertext too short")
+	}
+	plain, err := gcm.Open(nil, data[:gcm.NonceSize()], data[gcm.NonceSize():], nil)
+	if err != nil {
+		return "", err
+	}
+	return string(plain), nil
+}
+
+// ---- accounts ----
+
+func (s *Store) CreateAccount(a *Account, password string) (int64, error) {
+	enc, err := s.encrypt(password)
+	if err != nil {
+		return 0, err
+	}
+	now := time.Now().Unix()
+	res, err := s.db.Exec(`
+		INSERT INTO accounts (name, email, username, password_enc, imap_host, imap_port, imap_security,
+			smtp_host, smtp_port, smtp_security, sent_mailbox, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		a.Name, a.Email, a.Username, enc, a.IMAPHost, a.IMAPPort, a.IMAPSecurity,
+		a.SMTPHost, a.SMTPPort, a.SMTPSecurity, a.SentMailbox, now)
+	if err != nil {
+		return 0, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	a.ID = id
+	a.CreatedAt = now
+	return id, nil
+}
+
+func (s *Store) UpdateAccount(a *Account, password *string) error {
+	if password != nil {
+		enc, err := s.encrypt(*password)
+		if err != nil {
+			return err
+		}
+		_, err = s.db.Exec(`
+			UPDATE accounts SET name=?, email=?, username=?, password_enc=?, imap_host=?, imap_port=?,
+				imap_security=?, smtp_host=?, smtp_port=?, smtp_security=?, sent_mailbox=?
+			WHERE id=?`,
+			a.Name, a.Email, a.Username, enc, a.IMAPHost, a.IMAPPort, a.IMAPSecurity,
+			a.SMTPHost, a.SMTPPort, a.SMTPSecurity, a.SentMailbox, a.ID)
+		return err
+	}
+	_, err := s.db.Exec(`
+		UPDATE accounts SET name=?, email=?, username=?, imap_host=?, imap_port=?,
+			imap_security=?, smtp_host=?, smtp_port=?, smtp_security=?, sent_mailbox=?
+		WHERE id=?`,
+		a.Name, a.Email, a.Username, a.IMAPHost, a.IMAPPort, a.IMAPSecurity,
+		a.SMTPHost, a.SMTPPort, a.SMTPSecurity, a.SentMailbox, a.ID)
+	return err
+}
+
+func (s *Store) DeleteAccount(id int64) error {
+	res, err := s.db.Exec(`DELETE FROM accounts WHERE id=?`, id)
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+const accountColumns = `a.id, a.name, a.email, a.username, a.imap_host, a.imap_port, a.imap_security,
+	a.smtp_host, a.smtp_port, a.smtp_security, a.sent_mailbox, a.created_at,
+	COALESCE((SELECT SUM(unread) FROM mailboxes WHERE account_id = a.id), 0)`
+
+func scanAccount(sc interface{ Scan(...any) error }) (*Account, error) {
+	var a Account
+	err := sc.Scan(&a.ID, &a.Name, &a.Email, &a.Username, &a.IMAPHost, &a.IMAPPort, &a.IMAPSecurity,
+		&a.SMTPHost, &a.SMTPPort, &a.SMTPSecurity, &a.SentMailbox, &a.CreatedAt, &a.Unread)
+	if err != nil {
+		return nil, err
+	}
+	return &a, nil
+}
+
+func (s *Store) ListAccounts() ([]Account, error) {
+	rows, err := s.db.Query(`SELECT ` + accountColumns + ` FROM accounts a ORDER BY a.id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Account{}
+	for rows.Next() {
+		a, err := scanAccount(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *a)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) GetAccount(id int64) (*Account, error) {
+	a, err := scanAccount(s.db.QueryRow(`SELECT `+accountColumns+` FROM accounts a WHERE a.id=?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return a, err
+}
+
+// AccountPassword returns the decrypted password of an account.
+func (s *Store) AccountPassword(id int64) (string, error) {
+	var enc []byte
+	err := s.db.QueryRow(`SELECT password_enc FROM accounts WHERE id=?`, id).Scan(&enc)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	return s.decrypt(enc)
+}
+
+// ---- mailboxes ----
+
+// UpsertMailbox inserts or refreshes a mailbox and returns its ID.
+func (s *Store) UpsertMailbox(m *Mailbox) (int64, error) {
+	attrs, err := json.Marshal(nonNil(m.Attrs))
+	if err != nil {
+		return 0, err
+	}
+	var id int64
+	err = s.db.QueryRow(`
+		INSERT INTO mailboxes (account_id, name, path, delimiter, attrs)
+		VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT(account_id, path) DO UPDATE SET
+			name=excluded.name, delimiter=excluded.delimiter, attrs=excluded.attrs
+		RETURNING id`,
+		m.AccountID, m.Name, m.Path, m.Delimiter, string(attrs)).Scan(&id)
+	if err != nil {
+		return 0, err
+	}
+	m.ID = id
+	return id, nil
+}
+
+func (s *Store) UpdateMailboxCounts(id int64, total, unread int) error {
+	_, err := s.db.Exec(`UPDATE mailboxes SET total=?, unread=? WHERE id=?`, total, unread, id)
+	return err
+}
+
+func (s *Store) UpdateMailboxSyncState(id int64, uidValidity, uidNext int64, syncedAt int64) error {
+	_, err := s.db.Exec(`UPDATE mailboxes SET uid_validity=?, uid_next=?, last_sync_at=? WHERE id=?`,
+		uidValidity, uidNext, syncedAt, id)
+	return err
+}
+
+func (s *Store) ListMailboxes(accountID int64) ([]Mailbox, error) {
+	rows, err := s.db.Query(`
+		SELECT id, account_id, name, path, delimiter, attrs, uid_validity, uid_next, total, unread, last_sync_at
+		FROM mailboxes WHERE account_id=?`, accountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Mailbox{}
+	for rows.Next() {
+		m, err := scanMailbox(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *m)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	sortMailboxes(out)
+	return out, nil
+}
+
+func (s *Store) GetMailbox(id int64) (*Mailbox, error) {
+	m, err := scanMailbox(s.db.QueryRow(`
+		SELECT id, account_id, name, path, delimiter, attrs, uid_validity, uid_next, total, unread, last_sync_at
+		FROM mailboxes WHERE id=?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return m, err
+}
+
+func (s *Store) GetMailboxByPath(accountID int64, path string) (*Mailbox, error) {
+	m, err := scanMailbox(s.db.QueryRow(`
+		SELECT id, account_id, name, path, delimiter, attrs, uid_validity, uid_next, total, unread, last_sync_at
+		FROM mailboxes WHERE account_id=? AND path=?`, accountID, path))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return m, err
+}
+
+func scanMailbox(sc interface{ Scan(...any) error }) (*Mailbox, error) {
+	var m Mailbox
+	var attrs string
+	err := sc.Scan(&m.ID, &m.AccountID, &m.Name, &m.Path, &m.Delimiter, &attrs,
+		&m.UIDValidity, &m.UIDNext, &m.Total, &m.Unread, &m.LastSyncAt)
+	if err != nil {
+		return nil, err
+	}
+	_ = json.Unmarshal([]byte(attrs), &m.Attrs)
+	if m.Attrs == nil {
+		m.Attrs = []string{}
+	}
+	return &m, nil
+}
+
+var mailboxAttrOrder = []string{"\\Inbox", "\\Flagged", "\\Sent", "\\Drafts", "\\Archive", "\\Junk", "\\Trash"}
+
+func sortMailboxes(ms []Mailbox) {
+	rank := func(m Mailbox) int {
+		if strings.EqualFold(m.Path, "INBOX") {
+			return 0
+		}
+		for i, attr := range mailboxAttrOrder {
+			if hasAttr(m.Attrs, attr) {
+				return i
+			}
+		}
+		return len(mailboxAttrOrder)
+	}
+	sort.SliceStable(ms, func(i, j int) bool {
+		ri, rj := rank(ms[i]), rank(ms[j])
+		if ri != rj {
+			return ri < rj
+		}
+		return strings.ToLower(ms[i].Name) < strings.ToLower(ms[j].Name)
+	})
+}
+
+func hasAttr(attrs []string, name string) bool {
+	for _, a := range attrs {
+		if strings.EqualFold(a, name) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Store) MaxUID(mailboxID int64) (uint32, error) {
+	var uid int64
+	err := s.db.QueryRow(`SELECT COALESCE(MAX(uid), 0) FROM messages WHERE mailbox_id=?`, mailboxID).Scan(&uid)
+	return uint32(uid), err
+}
+
+func (s *Store) ResetMailboxMessages(mailboxID int64) error {
+	_, err := s.db.Exec(`DELETE FROM messages WHERE mailbox_id=?`, mailboxID)
+	return err
+}
+
+// ---- messages ----
+
+func nonNil[T any](in []T) []T {
+	if in == nil {
+		return []T{}
+	}
+	return in
+}
+
+func marshalList[T any](in []T) string {
+	b, _ := json.Marshal(nonNil(in))
+	return string(b)
+}
+
+// UpsertMessage stores a message. When the message's body was loaded, body,
+// snippet and attachment fields are written; otherwise bodies already in the
+// database are preserved.
+func (s *Store) UpsertMessage(m *Message) error {
+	flags := marshalList(m.Flags)
+	date := m.Date
+	if date == 0 {
+		date = time.Now().Unix()
+	}
+	_, err := s.db.Exec(`
+		INSERT INTO messages (account_id, mailbox_id, uid, message_id, subject, from_json, to_json, cc_json,
+			date, snippet, body_text, body_html, flags, seen, flagged, answered, has_attachments, size,
+			body_loaded, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(mailbox_id, uid) DO UPDATE SET
+			message_id=excluded.message_id, subject=excluded.subject, from_json=excluded.from_json,
+			to_json=excluded.to_json, cc_json=excluded.cc_json, date=excluded.date, flags=excluded.flags,
+			seen=excluded.seen, flagged=excluded.flagged, answered=excluded.answered, size=excluded.size,
+			snippet=CASE WHEN excluded.body_loaded THEN excluded.snippet ELSE messages.snippet END,
+			body_text=CASE WHEN excluded.body_loaded THEN excluded.body_text ELSE messages.body_text END,
+			body_html=CASE WHEN excluded.body_loaded THEN excluded.body_html ELSE messages.body_html END,
+			has_attachments=CASE WHEN excluded.body_loaded THEN excluded.has_attachments ELSE messages.has_attachments END,
+			body_loaded=CASE WHEN excluded.body_loaded THEN 1 ELSE messages.body_loaded END`,
+		m.AccountID, m.MailboxID, m.UID, m.MessageID, m.Subject, marshalList(m.From), marshalList(m.To),
+		marshalList(m.Cc), date, m.Snippet, m.BodyText, m.BodyHTML, flags, boolInt(m.Seen), boolInt(m.Flagged),
+		boolInt(m.Answered), boolInt(m.HasAttachments), m.Size, boolInt(m.BodyLoaded), time.Now().Unix())
+	return err
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+const messageColumns = `m.id, m.account_id, m.mailbox_id, m.uid, m.message_id, m.subject,
+	m.from_json, m.to_json, m.cc_json, m.date, m.snippet, m.flags, m.seen, m.flagged, m.answered,
+	m.has_attachments, m.size, m.body_loaded`
+
+func scanMessage(sc interface{ Scan(...any) error }, withBody bool) (*Message, error) {
+	var m Message
+	var from, to, cc, flags string
+	dest := []any{&m.ID, &m.AccountID, &m.MailboxID, &m.UID, &m.MessageID, &m.Subject,
+		&from, &to, &cc, &m.Date, &m.Snippet, &flags, &m.Seen, &m.Flagged, &m.Answered,
+		&m.HasAttachments, &m.Size, &m.BodyLoaded}
+	var bodyText, bodyHTML, mailboxPath sql.NullString
+	if withBody {
+		dest = append(dest, &bodyText, &bodyHTML, &mailboxPath)
+	}
+	if err := sc.Scan(dest...); err != nil {
+		return nil, err
+	}
+	_ = json.Unmarshal([]byte(from), &m.From)
+	_ = json.Unmarshal([]byte(to), &m.To)
+	_ = json.Unmarshal([]byte(cc), &m.Cc)
+	_ = json.Unmarshal([]byte(flags), &m.Flags)
+	m.From = nonNil(m.From)
+	m.To = nonNil(m.To)
+	m.Cc = nonNil(m.Cc)
+	m.Flags = nonNil(m.Flags)
+	if withBody {
+		m.BodyText = bodyText.String
+		m.BodyHTML = bodyHTML.String
+		m.Mailbox = mailboxPath.String
+	}
+	return &m, nil
+}
+
+func (s *Store) GetMessage(id int64) (*Message, error) {
+	row := s.db.QueryRow(`SELECT `+messageColumns+`, m.body_text, m.body_html, mb.path
+		FROM messages m JOIN mailboxes mb ON mb.id = m.mailbox_id WHERE m.id=?`, id)
+	m, err := scanMessage(row, true)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return m, err
+}
+
+// UpdateMessageBody stores a fetched body and returns the refreshed message.
+func (s *Store) UpdateMessageBody(id int64, bodyText, bodyHTML, snippet string, hasAttachments bool, size int64) error {
+	_, err := s.db.Exec(`
+		UPDATE messages SET body_text=?, body_html=?, snippet=?, has_attachments=?, size=?, body_loaded=1
+		WHERE id=?`,
+		bodyText, bodyHTML, snippet, boolInt(hasAttachments), size, id)
+	return err
+}
+
+func escapeLike(s string) string {
+	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	return r.Replace(s)
+}
+
+func (s *Store) ListMessages(mailboxID int64, opts ListOptions) ([]Message, error) {
+	limit := opts.Limit
+	if limit <= 0 {
+		limit = 50
+	}
+	if limit > 200 {
+		limit = 200
+	}
+	where := []string{"m.mailbox_id = ?"}
+	args := []any{mailboxID}
+	if q := strings.TrimSpace(opts.Query); q != "" {
+		pattern := "%" + escapeLike(q) + "%"
+		where = append(where, `(m.subject LIKE ? ESCAPE '\' OR m.snippet LIKE ? ESCAPE '\' OR m.body_text LIKE ? ESCAPE '\')`)
+		args = append(args, pattern, pattern, pattern)
+	}
+	if opts.UnseenOnly {
+		where = append(where, "m.seen = 0")
+	}
+	query := `SELECT ` + messageColumns + ` FROM messages m WHERE ` + strings.Join(where, " AND ") +
+		` ORDER BY m.date DESC, m.id DESC LIMIT ? OFFSET ?`
+	args = append(args, limit, opts.Offset)
+	rows, err := s.db.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Message{}
+	for rows.Next() {
+		m, err := scanMessage(rows, false)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *m)
+	}
+	return out, rows.Err()
+}
+
+// SearchMessages searches across every mailbox of an account, or all accounts
+// when accountID is 0.
+func (s *Store) SearchMessages(accountID int64, query string, limit int) ([]Message, error) {
+	query = strings.TrimSpace(query)
+	if query == "" {
+		return []Message{}, nil
+	}
+	if limit <= 0 {
+		limit = 20
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	pattern := "%" + escapeLike(query) + "%"
+	rows, err := s.db.Query(`
+		SELECT m.id, m.account_id, m.mailbox_id, mb.path, m.uid, m.message_id, m.subject, m.from_json,
+			m.date, m.snippet, m.seen, m.flagged, m.has_attachments, m.size
+		FROM messages m JOIN mailboxes mb ON mb.id = m.mailbox_id
+		WHERE (? = 0 OR m.account_id = ?)
+			AND (m.subject LIKE ? ESCAPE '\' OR m.snippet LIKE ? ESCAPE '\' OR m.body_text LIKE ? ESCAPE '\')
+		ORDER BY m.date DESC LIMIT ?`,
+		accountID, accountID, pattern, pattern, pattern, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Message{}
+	for rows.Next() {
+		var m Message
+		var from string
+		if err := rows.Scan(&m.ID, &m.AccountID, &m.MailboxID, &m.Mailbox, &m.UID, &m.MessageID,
+			&m.Subject, &from, &m.Date, &m.Snippet, &m.Seen, &m.Flagged, &m.HasAttachments, &m.Size); err != nil {
+			return nil, err
+		}
+		_ = json.Unmarshal([]byte(from), &m.From)
+		m.From = nonNil(m.From)
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+// SetFlags updates read/flagged state locally, adjusting the mailbox unread
+// counter. The caller is responsible for syncing the change to the IMAP server.
+func (s *Store) SetFlags(id int64, seen, flagged *bool) (*Message, error) {
+	m, err := s.GetMessage(id)
+	if err != nil {
+		return nil, err
+	}
+	wasSeen := m.Seen
+	if seen != nil {
+		m.Seen = *seen
+	}
+	if flagged != nil {
+		m.Flagged = *flagged
+	}
+	flags := []string{}
+	for _, f := range m.Flags {
+		if strings.EqualFold(f, `\Seen`) || strings.EqualFold(f, `\Flagged`) {
+			continue
+		}
+		flags = append(flags, f)
+	}
+	if m.Seen {
+		flags = append(flags, `\Seen`)
+	}
+	if m.Flagged {
+		flags = append(flags, `\Flagged`)
+	}
+	_, err = s.db.Exec(`UPDATE messages SET flags=?, seen=?, flagged=? WHERE id=?`,
+		marshalList(flags), boolInt(m.Seen), boolInt(m.Flagged), id)
+	if err != nil {
+		return nil, err
+	}
+	if seen != nil && wasSeen != m.Seen {
+		delta := 1
+		if m.Seen {
+			delta = -1
+		}
+		_, _ = s.db.Exec(`
+			UPDATE mailboxes SET unread = MAX(0, unread + ?) WHERE id = ?`, delta, m.MailboxID)
+	}
+	m.Flags = flags
+	return m, nil
+}
+
+// ---- tokens ----
+
+func hashToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+
+func randomHex(n int) string {
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return hex.EncodeToString(b)
+}
+
+func (s *Store) CreateToken(name string) (string, *Token, error) {
+	if strings.TrimSpace(name) == "" {
+		name = "api"
+	}
+	token := "pigeon_" + randomHex(24)
+	id := randomHex(8)
+	now := time.Now().Unix()
+	_, err := s.db.Exec(`INSERT INTO tokens (id, name, token_hash, created_at) VALUES (?, ?, ?, ?)`,
+		id, name, hashToken(token), now)
+	if err != nil {
+		return "", nil, err
+	}
+	return token, &Token{ID: id, Name: name, CreatedAt: now}, nil
+}
+
+// EnsureInitialToken creates a token named "initial" when none exist. It
+// returns the plaintext token only when it created one.
+func (s *Store) EnsureInitialToken() (string, bool, error) {
+	var n int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM tokens`).Scan(&n); err != nil {
+		return "", false, err
+	}
+	if n > 0 {
+		return "", false, nil
+	}
+	token, _, err := s.CreateToken("initial")
+	if err != nil {
+		return "", false, err
+	}
+	return token, true, nil
+}
+
+func (s *Store) ListTokens() ([]Token, error) {
+	rows, err := s.db.Query(`SELECT id, name, created_at, last_used_at FROM tokens ORDER BY created_at`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Token{}
+	for rows.Next() {
+		var t Token
+		if err := rows.Scan(&t.ID, &t.Name, &t.CreatedAt, &t.LastUsedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) RevokeToken(id string) error {
+	res, err := s.db.Exec(`DELETE FROM tokens WHERE id=?`, id)
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Store) ValidateToken(token string) bool {
+	if token == "" {
+		return false
+	}
+	var id string
+	err := s.db.QueryRow(`SELECT id FROM tokens WHERE token_hash=?`, hashToken(token)).Scan(&id)
+	if err != nil {
+		return false
+	}
+	_, _ = s.db.Exec(`UPDATE tokens SET last_used_at=? WHERE id=?`, time.Now().Unix(), id)
+	return true
+}

@@ -1,0 +1,14 @@
+# binaries
+/pigeon
+/dist/
+
+# local reference checkouts and scratch work
+/tmp/
+
+# local data (when running with --data ./data)
+/data/
+.env
+
+# editor / OS noise
+.DS_Store
+*.swp

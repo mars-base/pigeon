@@ -1,0 +1,337 @@
+package api
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/mars-base/pigeon/internal/mailer"
+	"github.com/mars-base/pigeon/internal/store"
+)
+
+const loopbackAddr = "127.0.0.1:54321"
+
+const remoteAddr = "198.51.100.7:40000"
+
+func newTestHandler(t *testing.T) (*Server, http.Handler) {
+	t.Helper()
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() { st.Close() })
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	webFS := fstest.MapFS{"index.html": &fstest.MapFile{Data: []byte("<html>ok</html>")}}
+	s := New(st, mailer.New(st, log), log, "test-version", webFS)
+	return s, s.Handler()
+}
+
+func request(t *testing.T, h http.Handler, method, path string, body any, remote, token string) *httptest.ResponseRecorder {
+	t.Helper()
+	var rd io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			t.Fatalf("marshal body: %v", err)
+		}
+		rd = bytes.NewReader(b)
+	}
+	req := httptest.NewRequest(method, path, rd)
+	req.RemoteAddr = remote
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func decode[T any](t *testing.T, rec *httptest.ResponseRecorder) T {
+	t.Helper()
+	var v T
+	if err := json.Unmarshal(rec.Body.Bytes(), &v); err != nil {
+		t.Fatalf("decode %q: %v", rec.Body.String(), err)
+	}
+	return v
+}
+
+func TestHealthIsPublic(t *testing.T) {
+	_, h := newTestHandler(t)
+	rec := request(t, h, http.MethodGet, "/api/health", nil, remoteAddr, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	got := decode[map[string]any](t, rec)
+	if got["ok"] != true || got["version"] != "test-version" {
+		t.Fatalf("health = %v", got)
+	}
+}
+
+func TestAuth(t *testing.T) {
+	s, h := newTestHandler(t)
+
+	rec := request(t, h, http.MethodGet, "/api/accounts", nil, remoteAddr, "")
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("remote without token status = %d, want 401", rec.Code)
+	}
+
+	rec = request(t, h, http.MethodGet, "/api/accounts", nil, loopbackAddr, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("loopback without token status = %d, want 200", rec.Code)
+	}
+
+	token, _, err := s.Store.CreateToken("test")
+	if err != nil {
+		t.Fatalf("CreateToken: %v", err)
+	}
+	rec = request(t, h, http.MethodGet, "/api/accounts", nil, remoteAddr, token)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("remote with token status = %d, want 200", rec.Code)
+	}
+	rec = request(t, h, http.MethodGet, "/api/accounts", nil, remoteAddr, "pigeon_bogus")
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("remote with bad token status = %d, want 401", rec.Code)
+	}
+
+	rec = request(t, h, http.MethodOptions, "/api/accounts", nil, remoteAddr, "")
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("preflight status = %d, want 204", rec.Code)
+	}
+	if rec.Header().Get("Access-Control-Allow-Origin") != "*" {
+		t.Fatalf("missing CORS header")
+	}
+}
+
+func TestMCPInitializeOverHTTP(t *testing.T) {
+	_, h := newTestHandler(t)
+	body := map[string]any{
+		"jsonrpc": "2.0",
+		"id":      1,
+		"method":  "initialize",
+		"params": map[string]any{
+			"protocolVersion": "2025-06-18",
+			"capabilities":    map[string]any{},
+			"clientInfo":      map[string]any{"name": "test", "version": "0"},
+		},
+	}
+	b, _ := json.Marshal(body)
+	req := httptest.NewRequest(http.MethodPost, "/mcp", bytes.NewReader(b))
+	req.RemoteAddr = loopbackAddr
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("MCP initialize status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "pigeon") {
+		t.Fatalf("MCP initialize response missing server name: %s", rec.Body.String())
+	}
+}
+
+func TestAccountCRUD(t *testing.T) {
+	_, h := newTestHandler(t)
+
+	payload := map[string]any{
+		"email":    "alice@example.com",
+		"password": "secret-pw",
+		"imapHost": "imap.example.com",
+		"smtpHost": "smtp.example.com",
+	}
+	rec := request(t, h, http.MethodPost, "/api/accounts", payload, loopbackAddr, "")
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	created := decode[store.Account](t, rec)
+	if created.ID == 0 || created.Name != "alice@example.com" {
+		t.Fatalf("created account = %+v", created)
+	}
+	if created.IMAPPort != 993 || created.SMTPPort != 465 || created.IMAPSecurity != "tls" {
+		t.Fatalf("defaults not applied: %+v", created)
+	}
+
+	rec = request(t, h, http.MethodGet, "/api/accounts", nil, loopbackAddr, "")
+	accounts := decode[[]store.Account](t, rec)
+	if len(accounts) != 1 || accounts[0].ID != created.ID {
+		t.Fatalf("accounts = %+v", accounts)
+	}
+
+	update := map[string]any{
+		"email":        "alice@example.com",
+		"name":         "Alice",
+		"username":     "alice@example.com",
+		"imapHost":     "imap.example.com",
+		"imapPort":     993,
+		"imapSecurity": "tls",
+		"smtpHost":     "smtp.example.com",
+		"smtpPort":     465,
+		"smtpSecurity": "tls",
+	}
+	rec = request(t, h, http.MethodPut, "/api/accounts/"+itoa(created.ID), update, loopbackAddr, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("update status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	updated := decode[store.Account](t, rec)
+	if updated.Name != "Alice" {
+		t.Fatalf("updated name = %q", updated.Name)
+	}
+
+	invalid := map[string]any{"email": "not-an-email"}
+	rec = request(t, h, http.MethodPost, "/api/accounts", invalid, loopbackAddr, "")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid create status = %d, want 400", rec.Code)
+	}
+
+	rec = request(t, h, http.MethodDelete, "/api/accounts/"+itoa(created.ID), nil, loopbackAddr, "")
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("delete status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	rec = request(t, h, http.MethodDelete, "/api/accounts/"+itoa(created.ID), nil, loopbackAddr, "")
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("second delete status = %d, want 404", rec.Code)
+	}
+}
+
+func TestMessagesAndSearch(t *testing.T) {
+	s, h := newTestHandler(t)
+
+	acctID, err := s.Store.CreateAccount(&store.Account{
+		Name: "Alice", Email: "alice@example.com", Username: "alice@example.com",
+		IMAPHost: "imap.example.com", IMAPPort: 993, IMAPSecurity: "tls",
+		SMTPHost: "smtp.example.com", SMTPPort: 465, SMTPSecurity: "tls", SentMailbox: "Sent",
+	}, "pw")
+	if err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	boxID, err := s.Store.UpsertMailbox(&store.Mailbox{AccountID: acctID, Name: "INBOX", Path: "INBOX"})
+	if err != nil {
+		t.Fatalf("UpsertMailbox: %v", err)
+	}
+	if err := s.Store.UpdateMailboxCounts(boxID, 1, 1); err != nil {
+		t.Fatalf("UpdateMailboxCounts: %v", err)
+	}
+	if err := s.Store.UpsertMessage(&store.Message{
+		AccountID: acctID, MailboxID: boxID, UID: 1,
+		Subject: "Hello Pigeon", From: []store.Address{{Name: "Bob", Address: "bob@example.com"}},
+		To:   []store.Address{{Address: "alice@example.com"}},
+		Date: 1700000000, Snippet: "welcome to pigeon", BodyText: "welcome to pigeon, full text here",
+		BodyLoaded: true,
+	}); err != nil {
+		t.Fatalf("UpsertMessage: %v", err)
+	}
+	msgs, _ := s.Store.ListMessages(boxID, store.ListOptions{})
+	if len(msgs) != 1 {
+		t.Fatalf("seeded messages = %d", len(msgs))
+	}
+	msgID := msgs[0].ID
+
+	rec := request(t, h, http.MethodGet, "/api/mailboxes/"+itoa(boxID)+"/messages?limit=10", nil, loopbackAddr, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list messages status = %d", rec.Code)
+	}
+	if got := decode[[]store.Message](t, rec); len(got) != 1 || got[0].Subject != "Hello Pigeon" {
+		t.Fatalf("messages = %+v", got)
+	}
+
+	rec = request(t, h, http.MethodGet, "/api/messages/"+itoa(msgID), nil, loopbackAddr, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("get message status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	full := decode[store.Message](t, rec)
+	if full.BodyText != "welcome to pigeon, full text here" || full.Mailbox != "INBOX" {
+		t.Fatalf("message = %+v", full)
+	}
+
+	rec = request(t, h, http.MethodGet, "/api/search?q=pigeon", nil, loopbackAddr, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("search status = %d", rec.Code)
+	}
+	if hits := decode[[]store.Message](t, rec); len(hits) != 1 || hits[0].ID != msgID {
+		t.Fatalf("search hits = %+v", hits)
+	}
+
+	rec = request(t, h, http.MethodGet, "/api/search?q=", nil, loopbackAddr, "")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("empty search status = %d, want 400", rec.Code)
+	}
+}
+
+func TestTokenAPI(t *testing.T) {
+	_, h := newTestHandler(t)
+
+	rec := request(t, h, http.MethodPost, "/api/tokens", map[string]any{"name": "cli"}, loopbackAddr, "")
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create token status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	created := decode[struct {
+		Token string `json:"token"`
+		ID    string `json:"id"`
+		Name  string `json:"name"`
+	}](t, rec)
+	if !strings.HasPrefix(created.Token, "pigeon_") || created.Name != "cli" {
+		t.Fatalf("created token = %+v", created)
+	}
+
+	rec = request(t, h, http.MethodGet, "/api/tokens", nil, loopbackAddr, "")
+	if got := decode[[]store.Token](t, rec); len(got) != 1 || got[0].ID != created.ID {
+		t.Fatalf("tokens = %+v", got)
+	}
+
+	rec = request(t, h, http.MethodDelete, "/api/tokens/"+created.ID, nil, loopbackAddr, "")
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("delete token status = %d", rec.Code)
+	}
+	rec = request(t, h, http.MethodDelete, "/api/tokens/"+created.ID, nil, loopbackAddr, "")
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("second delete status = %d, want 404", rec.Code)
+	}
+}
+
+func TestDetect(t *testing.T) {
+	_, h := newTestHandler(t)
+	rec := request(t, h, http.MethodGet, "/api/detect?email=someone@gmail.com", nil, loopbackAddr, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("detect status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	type detectResp struct {
+		Provider string `json:"provider"`
+		IMAP     struct {
+			Host string `json:"host"`
+			Port int    `json:"port"`
+		} `json:"imap"`
+		SMTP struct {
+			Host string `json:"host"`
+		} `json:"smtp"`
+	}
+	got := decode[detectResp](t, rec)
+	if got.IMAP.Host == "" || got.SMTP.Host == "" {
+		t.Fatalf("detect = %+v, want imap/smtp hosts", got)
+	}
+
+	rec = request(t, h, http.MethodGet, "/api/detect", nil, loopbackAddr, "")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("detect without email status = %d, want 400", rec.Code)
+	}
+}
+
+func TestStaticFilesServed(t *testing.T) {
+	_, h := newTestHandler(t)
+	rec := request(t, h, http.MethodGet, "/", nil, loopbackAddr, "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "ok") {
+		t.Fatalf("GET / status = %d body = %q", rec.Code, rec.Body.String())
+	}
+}
+
+func itoa(n int64) string {
+	return strconv.FormatInt(n, 10)
+}
