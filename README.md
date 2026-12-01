@@ -217,7 +217,7 @@ site/             文档站点（Hugo + OINK，中英双语）
 ## 开发
 
 ```bash
-make install  # 安装到 GOBIN（约等于 go install）
+make install  # 装到 /usr/local/bin；无写权限时回退 ~/.local/bin
 make test     # 单元测试
 make vet      # go vet
 make run      # 构建并启动
