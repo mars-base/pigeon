@@ -24,7 +24,7 @@ is designed to be called by scripts, terminal users and AI agents.
 | --- | --- |
 | `/api/*` | REST API (this guide) |
 | `/mcp` | MCP over Streamable HTTP |
-| `/` | Embedded web UI (placeholder while under development) |
+| `/` | Embedded web UI (mailbox login and message reader) |
 
 ## Conventions
 

@@ -103,6 +103,7 @@ type ListOptions struct {
 	Offset     int
 	Query      string
 	UnseenOnly bool
+	Since      int64 // Unix seconds; only messages with date >= Since when > 0
 }
 
 type Store struct {
@@ -630,6 +631,10 @@ func (s *Store) ListMessages(mailboxID int64, opts ListOptions) ([]Message, erro
 	}
 	if opts.UnseenOnly {
 		where = append(where, "m.seen = 0")
+	}
+	if opts.Since > 0 {
+		where = append(where, "m.date >= ?")
+		args = append(args, opts.Since)
 	}
 	query := `SELECT ` + messageColumns + ` FROM messages m WHERE ` + strings.Join(where, " AND ") +
 		` ORDER BY m.date DESC, m.id DESC LIMIT ? OFFSET ?`

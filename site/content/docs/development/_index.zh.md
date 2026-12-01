@@ -16,7 +16,7 @@ menus:
 
 - Go 1.27 或更新版本（服务器与 CLI）
 - Hugo Extended 0.168+（构建本文档站点）
-- Node.js 20+：仅开发计划中的 Web UI 时需要（当前不需要）
+- 无需 Node.js 工具链：Web UI 为原生 HTML/CSS/JS，构建时直接嵌入
 
 ## 仓库结构
 
@@ -27,7 +27,7 @@ internal/detect   服务商自动探测
 internal/mailer   IMAP 同步与 SMTP 发信
 internal/api      REST API、鉴权与静态资源
 internal/mcpsrv   MCP 工具
-web               内嵌 UI 资源（占位）
+web               内嵌 Web UI（原生 JS，无需构建）
 site              本文档站点（Hugo）
 tmp               本地参考仓库（已 git 忽略）
 ```
@@ -72,12 +72,24 @@ make docs-build               # 静态构建到 site/public
 用 `make test`（或 `go test ./...`）运行全部测试。测试会自建临时数据目录，
 不会触碰 `~/.config/pigeon`。
 
-## Web UI 状态
+## Web UI
 
-Web UI 开发暂停中，设计稿在 `tmp/ui-draft/`（已 git 忽略）。计划架构为
-React + Vite + Tailwind 前端，像其他客户端一样调用 REST API，构建产物通过
-`web/embed.go` 嵌入，保持二进制自包含。将来的桌面 GUI 复用同一套 API，
-不重复实现后端逻辑。在此之前 `web/index.html` 是占位落地页。
+Web UI 是零依赖的原生 JS 单页应用（`web/index.html`、`app.js`、`style.css`），
+通过 `web/embed.go` 嵌入二进制，无需 Node.js 构建步骤。它是纯粹的 REST API
+客户端：
+
+- **邮箱登录** — 邮箱 + 密码弹框调用 `GET /api/detect` 自动填充 IMAP/SMTP，
+  然后 `POST /api/accounts` 并执行首次 `POST /api/accounts/{id}/sync`；
+  同步失败会自动回滚该账号。
+- **收件箱浏览** — 侧栏展示账号与邮箱；邮件列表只加载最近一周
+  （`GET .../messages?since=…`，每页 50 封）。
+- **阅读器** — 文本正文或沙箱 iframe 中的 HTML（默认拦截远程图片），星标
+  切换，打开邮件自动标为已读。
+- **远程访问** — 通过网络访问时，Token 弹框将 Bearer Token 保存在
+  `localStorage`。
+
+尚未实现：写信/回复、跨账号搜索、附件与设置页。将来的桌面 GUI 复用同一套
+API，不重复实现后端逻辑。
 
 ## Docker
 

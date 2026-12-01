@@ -58,6 +58,7 @@ Passwords aside, `bodyText`/`bodyHtml` are omitted when empty.
 | `offset` | `0` | Skip this many messages |
 | `q` | — | Case-insensitive substring match on subject, snippet or body text |
 | `unseen` | — | `1` or `true` returns only unread messages |
+| `since` | — | Unix seconds; only messages dated at or after this value |
 
 ```bash
 curl 'http://127.0.0.1:8787/api/mailboxes/1/messages?limit=20&offset=0'
@@ -115,5 +116,5 @@ returns the updated message.
 | `502` | IMAP update failed; nothing changed locally |
 
 Reading mail through the API never marks it as read automatically — clients
-should call this endpoint explicitly (the future web UI will do so when a
+should call this endpoint explicitly (the built-in web UI does so when a
 message is opened). MCP read tools follow the same rule.

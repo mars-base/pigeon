@@ -16,7 +16,8 @@ menus:
 
 - Go 1.27 or newer for the server and CLI
 - Hugo Extended 0.168+ to build this documentation site
-- Node.js 20+ only if you work on the planned web UI (not required today)
+- No Node.js toolchain is needed: the web UI is plain HTML/CSS/JS embedded at
+  build time
 
 ## Repository layout
 
@@ -27,7 +28,7 @@ internal/detect   provider autodetection
 internal/mailer   IMAP sync and SMTP sending
 internal/api      REST API, auth and static files
 internal/mcpsrv   MCP tools
-web               embedded UI assets (placeholder)
+web               embedded web UI (vanilla JS, no build step)
 site              this Hugo documentation site
 tmp               local reference checkouts (git-ignored)
 ```
@@ -75,14 +76,24 @@ no mocks:
 Run everything with `make test` (or `go test ./...`). Tests create their own
 temp data directories, so they never touch `~/.config/pigeon`.
 
-## Web UI status
+## Web UI
 
-The web UI is paused. The design draft lives in `tmp/ui-draft/` (git-ignored).
-The planned architecture is a React + Vite + Tailwind front end that talks to
-the REST API like any other client and is embedded through `web/embed.go`, so
-the binary stays self-contained. A future desktop GUI would reuse the same
-API — no separate backend logic. Until then `web/index.html` is a placeholder
-landing page.
+The web UI is a dependency-free vanilla JS single-page app (`web/index.html`,
+`app.js`, `style.css`) embedded through `web/embed.go`, so the binary stays
+self-contained with no Node.js build step. It is a pure REST API client:
+
+- **Mailbox login** — an email + password dialog calls `GET /api/detect` to
+  fill IMAP/SMTP settings, then `POST /api/accounts` and the first
+  `POST /api/accounts/{id}/sync`. A failed sync rolls the account back.
+- **Inbox browsing** — accounts and mailboxes in the sidebar; the message list
+  loads only the most recent week (`GET .../messages?since=…`, 50 per page).
+- **Reader** — text bodies or sandboxed HTML iframes with remote images
+  blocked, star toggle, auto mark-as-read on open.
+- **Remote access** — a token dialog stores the bearer token in
+  `localStorage` when Pigeon is reached over the network.
+
+Still to come: compose/reply, cross-account search, attachments and settings.
+A future desktop GUI would reuse the same API — no separate backend logic.
 
 ## Docker
 

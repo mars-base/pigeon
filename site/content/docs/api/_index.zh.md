@@ -24,7 +24,7 @@ Web UI 和 CLI 能做的事情，都可以通过 JSON HTTP 接口完成。API �
 | --- | --- |
 | `/api/*` | REST API（本文档） |
 | `/mcp` | Streamable HTTP 方式的 MCP 端点 |
-| `/` | 内嵌 Web UI（开发中，当前为占位页） |
+| `/` | 内嵌 Web UI（邮箱登录与邮件阅读） |
 
 ## 通用约定
 

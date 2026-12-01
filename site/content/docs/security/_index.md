@@ -86,12 +86,13 @@ Recommended patterns, most to least conservative:
    authentication there, because Pigeon will trust the proxy's loopback
    connection.
 
-## What is not encrypted or sandboxed yet
+## What is not encrypted or sandboxed
 
-- The embedded web UI is under development. The placeholder page makes no API
-  calls.
-- When the web UI ships, HTML mail will be rendered in a sandboxed iframe with
-  remote images blocked by default. Until then, HTML bodies are only returned
-  by the API and MCP tools; render them in your own sandboxed viewer.
+- HTML mail in the web UI is rendered in a sandboxed iframe (no scripts, no
+  same-origin access) and remote images are blocked until you click "show
+  images" for that message.
+- When the web UI talks to a remote server it keeps the API token in browser
+  `localStorage`; anyone with access to that browser profile can read it.
+  Prefer dedicated tokens and revoke them when done.
 - There is no built-in rate limiting; rely on the proxy or network boundary
   for internet-facing deployments.

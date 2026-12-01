@@ -13,8 +13,8 @@ menus:
 ---
 
 Pigeon is one process and one binary. The web UI assets, REST API, MCP server
-and CLI all read the same local SQLite store. Any interface — the future web
-UI or a desktop GUI — is expected to be a **pure REST API client**, exactly
+and CLI all read the same local SQLite store. Every interface — the built-in
+web UI today and a desktop GUI later — is a **pure REST API client**, exactly
 like scripts and AI agents; the server has no UI-only endpoints or side
 channels.
 
@@ -29,7 +29,7 @@ channels.
 | `internal/api` | REST handlers, auth, MCP HTTP endpoint, static files |
 | `internal/mcpsrv` | The eight MCP tools (shared by stdio and HTTP) |
 | `internal/version` | Version string injected at link time |
-| `web` | Embedded single-page UI assets (placeholder for now) |
+| `web` | Embedded web UI: a dependency-free vanilla JS single-page app |
 
 ## Request paths
 

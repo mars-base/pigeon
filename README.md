@@ -8,8 +8,9 @@
 ## 特性
 
 - **开箱即用** — 一个二进制、一条命令，无需数据库和前端构建链；数据全部保存在本地 SQLite。
-- **Web UI（开发中）** — 三栏布局、明暗主题、实时搜索、快捷操作的界面正在开发中，
-  当前集成页面为占位页；REST API / MCP / CLI 已可完整使用。
+- **Web UI** — 浏览器打开即用：邮箱登录（自动识别服务商）、账号与邮箱导航、
+  最近 7 天的收件箱、邮件阅读（HTML 沙箱 + 默认拦截远程图片）、星标/已读、
+  明暗主题与移动端适配；写信与搜索开发中。
 - **自动配置邮箱** — 输入邮箱地址即可自动识别服务商（Gmail / Outlook / QQ / 163 …），
   由 Thunderbird ISPDB 预设 + MX 记录探测 + 常见命名猜测三级兜底。
 - **REST API** — JSON 接口，curl 友好，适合 AI Agent 或脚本调用。
@@ -29,7 +30,7 @@
 git clone https://github.com/mars-base/pigeon
 cd pigeon
 make build          # 生成 ./pigeon
-./pigeon serve      # 服务启动在 http://127.0.0.1:8787
+./pigeon serve      # 浏览器打开 http://127.0.0.1:8787 即可使用
 ```
 
 也可以直接 `go install github.com/mars-base/pigeon/cmd/pigeon@latest`。
@@ -45,7 +46,8 @@ docker run -d -p 8787:8787 -v pigeon-data:/data pigeon
 
 ### 添加账号
 
-通过 REST API 添加（Web UI 完成前的主要方式）：
+最简单的方式是浏览器打开 http://127.0.0.1:8787，在弹框中输入邮箱与密码——
+Pigeon 自动探测服务商配置、完成登录并加载最近一周邮件。也可以用 REST API 添加：
 
 ```bash
 # 先探测服务商配置（可选）
@@ -85,9 +87,10 @@ make docs-build               # 构建静态站点到 site/public
 
 ## Roadmap
 
-- [ ] **Web UI** — 三栏布局 / 明暗主题 / 写信与回复 / 搜索 / 设置页 / 快捷键 / 移动端适配
-  （HTML/CSS 设计稿已完成，交互逻辑开发中）
-- [ ] 附件下载与发送
+- [x] **Web UI 基础版** — 邮箱登录 / 账号与邮箱导航 / 最近 7 天收件箱 / 邮件阅读 /
+  星标与已读 / 明暗主题 / 移动端适配
+- [ ] **Web UI 进阶** — 写信与回复 / 搜索 / 设置页 / 附件 / 快捷键
+- [ ] 附件下载与发送（后端）
 - [ ] 后台定时同步
 
 ## REST API
@@ -206,7 +209,7 @@ internal/detect   服务商预设探测（ISPDB / MX / 猜测）
 internal/mailer   IMAP 同步、SMTP 发信、MIME 解析
 internal/api      REST API + 鉴权 + MCP HTTP 端点 + 静态资源
 internal/mcpsrv   MCP 工具定义（stdio 与 HTTP 共用）
-web/              内嵌静态页面（Web UI 开发中）
+web/              内嵌 Web UI（原生 JS 单页应用，无构建链）
 site/             文档站点（Hugo + OINK，中英双语）
 ```
 

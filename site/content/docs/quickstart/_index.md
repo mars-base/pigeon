@@ -14,9 +14,11 @@ menus:
 
 Get Pigeon running and pull your first messages in a few minutes.
 
-> **Note** — The built-in web UI is under development and currently serves a
-> placeholder page. Everything in this guide works today through the REST API,
-> the CLI and MCP.
+> **Note** — `pigeon serve` also serves the built-in web UI at the same
+> address: open http://127.0.0.1:8787, sign in with your email address and
+> password (an app password for QQ Mail / 163), and the most recent week of
+> messages loads automatically. The REST API, CLI and MCP remain fully
+> available.
 
 ## Requirements
 

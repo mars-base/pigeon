@@ -308,6 +308,14 @@ func TestListAndSearchMessages(t *testing.T) {
 		t.Fatalf("unseen messages = %d, want 2", len(unseen))
 	}
 
+	recent, err := s.ListMessages(aliceBox, ListOptions{Since: 250})
+	if err != nil {
+		t.Fatalf("ListMessages since: %v", err)
+	}
+	if len(recent) != 1 || recent[0].Subject != "Weekly report" {
+		t.Fatalf("since filter = %+v, want only \"Weekly report\"", recent)
+	}
+
 	// LIKE wildcards in the query must be treated literally.
 	pct, err := s.ListMessages(aliceBox, ListOptions{Query: "0%"})
 	if err != nil {

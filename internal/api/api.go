@@ -381,11 +381,13 @@ func (s *Server) handleListMessages(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	limit, _ := strconv.Atoi(q.Get("limit"))
 	offset, _ := strconv.Atoi(q.Get("offset"))
+	since, _ := strconv.ParseInt(q.Get("since"), 10, 64)
 	opts := store.ListOptions{
 		Limit:      limit,
 		Offset:     offset,
 		Query:      q.Get("q"),
 		UnseenOnly: q.Get("unseen") == "1" || q.Get("unseen") == "true",
+		Since:      since,
 	}
 	messages, err := s.Store.ListMessages(id, opts)
 	if err != nil {

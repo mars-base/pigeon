@@ -13,9 +13,9 @@ menus:
 ---
 
 Pigeon 是一个进程、一个二进制。Web UI 资源、REST API、MCP Server 与 CLI 共用
-同一份本地 SQLite 存储。所有界面——将来的 Web UI 或桌面 GUI——都应当是
-**纯粹的 REST API 客户端**，与脚本、AI Agent 完全一致；服务端没有 UI 专属的
-特殊接口或旁路。
+同一份本地 SQLite 存储。所有界面——包括现有的内置 Web UI 与将来的桌面 GUI——
+都是**纯粹的 REST API 客户端**，与脚本、AI Agent 完全一致；服务端没有 UI
+专属的特殊接口或旁路。
 
 ## 组件
 
@@ -28,7 +28,7 @@ Pigeon 是一个进程、一个二进制。Web UI 资源、REST API、MCP Server
 | `internal/api` | REST 处理器、鉴权、MCP HTTP 端点、静态资源 |
 | `internal/mcpsrv` | 8 个 MCP 工具（stdio 与 HTTP 共用） |
 | `internal/version` | 链接期注入的版本号 |
-| `web` | 内嵌的单页 UI 资源（当前为占位页） |
+| `web` | 内嵌 Web UI：零依赖的原生 JS 单页应用 |
 
 ## 请求路径
 
