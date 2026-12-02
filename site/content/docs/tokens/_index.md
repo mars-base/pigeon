@@ -1,13 +1,13 @@
 ---
 title: Tokens & Auth
 description: Create, list and revoke API tokens for remote clients and agents.
-weight: 80
+weight: 15
 icon: fa-solid fa-key
 menus:
   main:
     identifier: docs-tokens
     parent: docs
-    weight: 80
+    weight: 15
     params:
       icon: fa-solid fa-key
 ---

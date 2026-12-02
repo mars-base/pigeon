@@ -1,13 +1,13 @@
 ---
 title: CLI
 description: 在终端里启动服务、同步、查看摘要和管理 Token。
-weight: 100
+weight: 17
 icon: fa-solid fa-terminal
 menus:
   main:
     identifier: docs-cli
     parent: docs
-    weight: 100
+    weight: 17
     params:
       icon: fa-solid fa-terminal
 ---

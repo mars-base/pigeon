@@ -22,6 +22,8 @@ Start with the quick start, then jump to the guide for the feature you need.
 The REST API guides are split by business area.
 
 - [Quick Start](quickstart/) — Install, run and add your first account
+- [Tokens & Auth](tokens/) — Manage API tokens for remote access
+- [CLI](cli/) — `pigeon digest` and other commands
 - [Supported Providers](providers/) — Mailbox providers recognised out of the box
 - [REST API Basics](api/) — Base URL, authentication, errors and conventions
 - [Accounts & Autodetection](accounts/) — Create accounts and detect provider settings
@@ -29,9 +31,7 @@ The REST API guides are split by business area.
 - [Messages & Flags](messages/) — Read mail, fetch bodies and change flags
 - [Search](search/) — Search the local cache across accounts
 - [Sending Mail](send/) — Send over SMTP and archive to the Sent mailbox
-- [Tokens & Auth](tokens/) — Manage API tokens for remote access
 - [MCP Server](mcp/) — Connect AI clients over stdio or HTTP
-- [CLI](cli/) — `pigeon digest` and other commands
 - [Security & Deployment](security/) — Encryption, tokens and running remotely
 - [Architecture](architecture/) — Components, data flow and storage layout
 {.cards}

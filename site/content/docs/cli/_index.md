@@ -1,13 +1,13 @@
 ---
 title: CLI
 description: Serve, sync, digest and token management from the terminal.
-weight: 100
+weight: 17
 icon: fa-solid fa-terminal
 menus:
   main:
     identifier: docs-cli
     parent: docs
-    weight: 100
+    weight: 17
     params:
       icon: fa-solid fa-terminal
 ---

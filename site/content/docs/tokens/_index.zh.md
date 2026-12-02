@@ -1,13 +1,13 @@
 ---
 title: Token 与鉴权
 description: 为远程客户端与 Agent 创建、查看和吊销 API Token。
-weight: 80
+weight: 15
 icon: fa-solid fa-key
 menus:
   main:
     identifier: docs-tokens
     parent: docs
-    weight: 80
+    weight: 15
     params:
       icon: fa-solid fa-key
 ---
