@@ -1,6 +1,6 @@
 ---
 title: Architecture
-description: Components, data flow and the on-disk storage layout.
+description: Data flow, synchronization and the on-disk storage layout.
 weight: 120
 icon: fa-solid fa-diagram-project
 menus:
@@ -17,19 +17,6 @@ and CLI all read the same local SQLite store. Every interface — the built-in
 web UI today and a desktop GUI later — is a **pure REST API client**, exactly
 like scripts and AI agents; the server has no UI-only endpoints or side
 channels.
-
-## Components
-
-| Package | Responsibility |
-| --- | --- |
-| `cmd/pigeon` | CLI entry point: `serve`, `mcp`, `digest`, `token` |
-| `internal/store` | SQLite persistence, password encryption, token hashing |
-| `internal/detect` | Provider autodetection (ISPDB, MX, guess) |
-| `internal/mailer` | IMAP sync, SMTP sending, MIME parsing |
-| `internal/api` | REST handlers, auth, MCP HTTP endpoint, static files |
-| `internal/mcpsrv` | The eight MCP tools (shared by stdio and HTTP) |
-| `internal/version` | Version string injected at link time |
-| `web` | Embedded web UI: a dependency-free vanilla JS single-page app |
 
 ## Request paths
 
@@ -70,6 +57,12 @@ high concurrency.
 7. Parse envelopes and MIME, store messages, then update counts and
    `lastSyncAt`.
 
+Older mail beyond the cached window is backfilled on demand: “Load more” calls
+`POST /api/mailboxes/{id}/fetch-older`, which walks backwards day by day from
+the oldest cached message (envelopes only) and, when a silent week turns up
+nothing, probes everything earlier before declaring the mailbox exhausted. See
+[Mailboxes & Sync](../mailboxes/) for the details.
+
 Body parsing extracts `text/plain`, `text/html`, a snippet and an attachment
 flag. When a mail has only HTML, a plain-text version is derived so search and
 readers have text. Fetching always uses `BODY.PEEK`; opening an uncached body
@@ -91,6 +84,7 @@ The data directory contains:
 | `mailboxes` | Mailbox metadata, UID state and counts; cascades from accounts |
 | `messages` | Cached message metadata and bodies; cascades from mailboxes |
 | `tokens` | Token ID, name, SHA-256 hash and timestamps |
+| `settings` | Client preferences shared by all clients: language and refresh interval |
 
 Deleting an account cascades to its mailboxes and messages, but never touches
 the IMAP server.
@@ -118,6 +112,7 @@ the IMAP server.
 | --- | --- |
 | Initial sync window per mailbox | last 7 days |
 | Messages per incremental sync | 200 |
+| Messages per backfill call | 200 |
 | Message list page size | default 50, max 200 |
 | Search results | default 20, max 100 |
 | Text body stored | 256 KiB |

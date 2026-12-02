@@ -1,6 +1,6 @@
 ---
 title: 架构
-description: 组件、数据流与磁盘存储结构。
+description: 数据流、同步流程与磁盘存储结构。
 weight: 120
 icon: fa-solid fa-diagram-project
 menus:
@@ -16,19 +16,6 @@ Pigeon 是一个进程、一个二进制。Web UI 资源、REST API、MCP Server
 同一份本地 SQLite 存储。所有界面——包括现有的内置 Web UI 与将来的桌面 GUI——
 都是**纯粹的 REST API 客户端**，与脚本、AI Agent 完全一致；服务端没有 UI
 专属的特殊接口或旁路。
-
-## 组件
-
-| 包 | 职责 |
-| --- | --- |
-| `cmd/pigeon` | CLI 入口：`serve`、`mcp`、`digest`、`token` |
-| `internal/store` | SQLite 持久化、密码加密、Token 哈希 |
-| `internal/detect` | 服务商自动探测（ISPDB、MX、猜测） |
-| `internal/mailer` | IMAP 同步、SMTP 发信、MIME 解析 |
-| `internal/api` | REST 处理器、鉴权、MCP HTTP 端点、静态资源 |
-| `internal/mcpsrv` | 8 个 MCP 工具（stdio 与 HTTP 共用） |
-| `internal/version` | 链接期注入的版本号 |
-| `web` | 内嵌 Web UI：零依赖的原生 JS 单页应用 |
 
 ## 请求路径
 
@@ -62,6 +49,11 @@ detect ──► ISPDB / DNS MX
      从新到旧处理。批次不超过 200 封时一并保存正文。
 7. 解析信封与 MIME、写入邮件，然后更新计数与 `lastSyncAt`。
 
+缓存窗口之外的更早邮件按需回溯：前端「加载更多」调用
+`POST /api/mailboxes/{id}/fetch-older`，从本地最老的邮件开始逐天向前拉取
+（只取信封）；连续一周没有邮件时会一次性探测此前全部范围，确认确实没有更早
+邮件后才判定到底。细节见[邮箱与同步](../mailboxes/)。
+
 正文解析提取 `text/plain`、`text/html`、摘要与附件标记。只有 HTML 的邮件会
 推导出纯文本，保证搜索与阅读器有文本可用。拉取始终使用 `BODY.PEEK`；之后
 打开未缓存正文时执行单封只读拉取。
@@ -82,6 +74,7 @@ detect ──► ISPDB / DNS MX
 | `mailboxes` | 邮箱元数据、UID 状态与计数；随账号级联删除 |
 | `messages` | 缓存的邮件元数据与正文；随机箱级联删除 |
 | `tokens` | Token ID、名称、SHA-256 哈希与时间戳 |
+| `settings` | 所有客户端共享的偏好设置：语言、自动刷新间隔 |
 
 删除账号会级联删除其邮箱与缓存邮件，但绝不会改动 IMAP 服务器。
 
@@ -106,6 +99,7 @@ detect ──► ISPDB / DNS MX
 | --- | --- |
 | 每个邮箱首次同步的时间窗口 | 最近 7 天 |
 | 每次增量同步处理的邮件数 | 200 |
+| 每次回溯拉取的邮件数 | 200 |
 | 邮件列表每页数量 | 默认 50，最大 200 |
 | 搜索结果数 | 默认 20，最大 100 |
 | 存储的纯文本正文 | 256 KiB |
