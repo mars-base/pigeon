@@ -59,7 +59,8 @@ curl -X POST http://127.0.0.1:8787/api/accounts/1/sync
 curl 'http://127.0.0.1:8787/api/mailboxes/1/messages?limit=10'
 ```
 
-QQ / 163 等邮箱需要先在服务商后台开启 IMAP 并使用授权码作为密码。
+Gmail、QQ / 163 等邮箱不能直接用登录密码：Gmail 需开启两步验证并使用应用专用
+密码，QQ / 163 需先开启 IMAP 并使用授权码。
 
 ## 文档
 

@@ -151,6 +151,7 @@ Detection resolves in three steps:
 The endpoint performs DNS lookups for the MX step and can take a moment for
 unknown domains. An invalid address returns `400`.
 
-QQ Mail, 163 and several other Chinese providers require enabling IMAP in the
+Gmail requires two-step verification and an app-specific password. QQ Mail,
+163 and several other Chinese providers require enabling IMAP in the
 provider's web settings and using an app-specific password instead of the
 login password.

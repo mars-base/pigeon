@@ -22,6 +22,7 @@ Start with the quick start, then jump to the guide for the feature you need.
 The REST API guides are split by business area.
 
 - [Quick Start](quickstart/) — Install, run and add your first account
+- [Supported Providers](providers/) — Mailbox providers recognised out of the box
 - [REST API Basics](api/) — Base URL, authentication, errors and conventions
 - [Accounts & Autodetection](accounts/) — Create accounts and detect provider settings
 - [Mailboxes & Sync](mailboxes/) — Mailbox listing, counts and IMAP synchronization

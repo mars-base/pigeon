@@ -14,17 +14,6 @@ menus:
 
 Get Pigeon running and pull your first messages in a few minutes.
 
-> **Note** — `pigeon serve` also serves the built-in web UI at the same
-> address: open http://127.0.0.1:8787, sign in with your email address and
-> password (an app password for QQ Mail / 163), and the most recent week of
-> messages loads automatically. The REST API, CLI and MCP remain fully
-> available.
-
-## Requirements
-
-- A mail account with IMAP/SMTP access (QQ Mail, 163 and similar providers
-  require enabling IMAP and using an app-specific password)
-
 ## Install and run
 
 Install the `pigeon` binary and put it on your `PATH`, then start the server:
@@ -32,6 +21,8 @@ Install the `pigeon` binary and put it on your `PATH`, then start the server:
 ```bash
 pigeon serve      # http://127.0.0.1:8787
 ```
+
+## API Token
 
 On first start Pigeon creates `~/.config/pigeon`, generates an encryption key
 and prints an initial API token once:
@@ -41,77 +32,12 @@ level=INFO msg="created initial API token (shown once, keep it safe)" token=pige
 level=INFO msg="pigeon is listening" url=http://127.0.0.1:8787
 ```
 
-Keep that token: remote clients need it. Local requests from the loopback
-address do not require it.
+Keep the token — the web UI and remote clients ask for it (requests from the
+loopback address are exempt).
 
-## Add an account
+## Open the browser
 
-First, ask Pigeon to detect the provider settings:
-
-```bash
-curl 'http://127.0.0.1:8787/api/detect?email=someone@qq.com'
-```
-
-Then create the account with those settings (QQ Mail example):
-
-```bash
-curl -X POST http://127.0.0.1:8787/api/accounts \
-  -H 'Content-Type: application/json' \
-  -d '{
-    "email": "someone@qq.com",
-    "password": "app-password",
-    "imapHost": "imap.qq.com", "imapPort": 993, "imapSecurity": "tls",
-    "smtpHost": "smtp.qq.com", "smtpPort": 465, "smtpSecurity": "tls"
-  }'
-```
-
-Ports, security mode and the display name default to `993/465`, `tls` and the
-email address, so you can usually omit them. See
-[Accounts & Autodetection](../accounts/) for all fields.
-
-## Sync and read mail
-
-```bash
-# Fetch the mailbox list and new messages
-curl -X POST http://127.0.0.1:8787/api/accounts/1/sync
-
-# List the mailboxes and their unread counts
-curl http://127.0.0.1:8787/api/accounts/1/mailboxes
-
-# Recent messages in a mailbox (id from the previous response)
-curl 'http://127.0.0.1:8787/api/mailboxes/1/messages?limit=10'
-
-# Full message with body
-curl http://127.0.0.1:8787/api/messages/42
-```
-
-Or from the terminal, without curl:
-
-```bash
-pigeon digest --sync --limit 10
-```
-
-## Connect an AI client
-
-Point an MCP client at the stdio server:
-
-```json
-{
-  "mcpServers": {
-    "pigeon": {
-      "command": "pigeon",
-      "args": ["mcp"]
-    }
-  }
-}
-```
-
-Or use the HTTP endpoint exposed by `pigeon serve` at
-`http://127.0.0.1:8787/mcp` with a bearer token. See [MCP Server](../mcp/).
-
-## Next steps
-
-- [REST API basics](../api/) — authentication, errors and endpoint map
-- [Mailboxes & sync](../mailboxes/) — how incremental sync works
-- [MCP Server](../mcp/) — the eight built-in mail tools
-- [CLI](../cli/) — digest flags and token management
+Visit http://127.0.0.1:8787, paste the API token when prompted, then add your
+email account with its password (an app-specific password for Gmail, QQ Mail
+and 163). Pigeon detects the provider settings and loads the most recent week
+of mail.
