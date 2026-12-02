@@ -213,4 +213,4 @@ site/             文档站点（Hugo + OINK，中英双语）
 
 ## License
 
-[MIT](LICENSE)
+[Apache-2.0](LICENSE)
