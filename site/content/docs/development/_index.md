@@ -85,7 +85,11 @@ self-contained with no Node.js build step. It is a pure REST API client:
 
 - **Mailbox login** — an email + password dialog calls `GET /api/detect` to
   fill IMAP/SMTP settings, then `POST /api/accounts` and the first
-  `POST /api/accounts/{id}/sync`. A failed sync rolls the account back.
+  `POST /api/accounts/{id}/sync`. A failed sync rolls the account back. The
+  dialog hints at provider-specific credentials: Gmail links to Google's App
+  Passwords page (best opened with Chrome on the phone if your passkey or
+  2-Step Verification lives there), and NetEase / Tencent providers open their
+  webmail so an authorization code can be created.
 - **Inbox browsing** — accounts and mailboxes in the sidebar; account groups
   are collapsed by default and expand on click. The message list shows all
   locally cached messages newest-first, 50 per page. The cache starts at 7 days

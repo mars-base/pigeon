@@ -90,7 +90,7 @@ const I18N = {
     'auth.intro': 'Remote access requires an API token. Create one on the server with <code>pigeon token create</code>, or use the initial token from the startup log.',
     'auth.connect': 'Connect',
     'setup.title': 'Sign in to your mailbox',
-    'setup.intro': 'Enter your email address and password (use an app password for QQ / 163 etc.). Pigeon detects the provider and performs the first sync via the REST API.',
+    'setup.intro': 'Enter your email address and password (Gmail needs an app password; QQ / 163 etc. need an authorization code). Pigeon detects the provider and performs the first sync via the REST API.',
     'setup.email': 'Email address',
     'setup.password': 'Password / app password',
     'setup.passwordPh': 'Mailbox password or app password',
@@ -123,6 +123,12 @@ const I18N = {
     'setup.webmailOpened': 'Opened {link} in a new tab',
     'setup.webmailNeeded': 'Need an app password? Open {link}',
     'setup.webmailHint': ' — after signing in, enable IMAP under “Settings → POP3/SMTP/IMAP”, create an app password and paste it into the password field above.',
+    'setup.gmailHint': 'Gmail requires an app password (16 characters shown as 4 groups of 4 with spaces in between; the spaces are optional when pasting). If your passkey is on an iPhone, or {twofa} is already enabled, open {link} in Chrome on your phone to create one, then paste it into the Pigeon password field above.',
+    'setup.gmailLink': 'Google App Passwords',
+    'setup.gmail2faLink': '2-Step Verification',
+    'setup.copyLink': 'Copy link',
+    'setup.copied': 'Link copied',
+    'setup.copyFailed': 'Copy failed',
     'webmail.netease': 'NetEase Mail',
     'webmail.qq': 'QQ Mail',
     'webmail.foxmail': 'Foxmail',
@@ -210,7 +216,7 @@ const I18N = {
     'auth.intro': '远程访问需要 API Token。可在服务器上运行 <code>pigeon token create</code> 生成，或从启动日志中获取初始 Token。',
     'auth.connect': '连接',
     'setup.title': '登录邮箱',
-    'setup.intro': '输入邮箱地址与密码（QQ / 163 等需使用授权码），Pigeon 会自动识别服务商并通过 API 完成首次同步。',
+    'setup.intro': '输入邮箱地址与密码（Gmail 需应用专用密码；QQ / 163 等需授权码），Pigeon 会自动识别服务商并通过 API 完成首次同步。',
     'setup.email': '邮箱地址',
     'setup.password': '密码 / 授权码',
     'setup.passwordPh': '邮箱密码或服务商授权码',
@@ -243,6 +249,12 @@ const I18N = {
     'setup.webmailOpened': '已在新标签页打开 {link}',
     'setup.webmailNeeded': '需要授权码？打开 {link}',
     'setup.webmailHint': '：登录后在“设置 → POP3/SMTP/IMAP”开启服务并生成授权码，填到上方的密码框。',
+    'setup.gmailHint': 'Gmail 需使用应用专用密码（16 位字符，显示为 4 组 4 位、中间带空格，粘贴时带不带空格均可）。如果你的通行密钥在 iPhone 上，或已经开启了{twofa}，最好在手机上用 Chrome 打开 {link} 创建，然后复制到上方的 Pigeon 密码框。',
+    'setup.gmailLink': 'Google 应用专用密码',
+    'setup.gmail2faLink': '两步验证',
+    'setup.copyLink': '复制链接',
+    'setup.copied': '链接已复制',
+    'setup.copyFailed': '复制失败',
     'webmail.netease': '网易邮箱',
     'webmail.qq': 'QQ 邮箱',
     'webmail.foxmail': 'Foxmail 邮箱',
@@ -282,6 +294,8 @@ const ICON_PATHS = {
   shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
   eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
   eyeOff: '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
+  copy: '<rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
 };
 
 function icon(name, size = 18, filled = false) {
@@ -459,6 +473,7 @@ const state = {
   detectSeq: 0,
   detectedFor: '',
   webmailOpenedFor: '',
+  webmailFor: '',
 };
 
 // ---------- theme & toast ----------
@@ -1038,6 +1053,7 @@ function hideSetup() {
   $('setup-advanced').open = false;
   state.detectedFor = '';
   state.webmailOpenedFor = '';
+  state.webmailFor = '';
   $('setup-password').type = 'password';
   renderPwToggle();
   for (const id of ['setup-imap-host', 'setup-imap-port', 'setup-imap-sec', 'setup-smtp-host', 'setup-smtp-port', 'setup-smtp-sec']) {
@@ -1099,19 +1115,70 @@ const WEBMAIL = {
   'foxmail.com': ['webmail.foxmail', 'https://mail.qq.com/'],
 };
 
+const GMAIL_DOMAINS = new Set(['gmail.com', 'googlemail.com']);
+
 // NetEase and Tencent reject plain account passwords over standard IMAP;
 // open their webmail once per dialog so users can enable IMAP and create an
-// app-specific password.
+// app-specific password. Gmail needs an app password too, but it is created
+// in Google account settings, so only link there.
+async function copyToClipboard(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch { /* fall back to execCommand below */ }
+  }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { /* ignore */ }
+  ta.remove();
+  return ok;
+}
+
 function maybeOpenWebmail(email) {
   const hint = $('setup-webmail');
   const at = email.lastIndexOf('@');
-  const info = at < 0 ? null : WEBMAIL[email.slice(at + 1).toLowerCase()];
-  if (!info) {
+  const domain = at < 0 ? '' : email.slice(at + 1).toLowerCase();
+  const info = WEBMAIL[domain];
+  if (!domain || (!GMAIL_DOMAINS.has(domain) && !info)) {
     hint.hidden = true;
+    state.webmailFor = '';
+    return;
+  }
+  // Blurring the email field fires this again; re-rendering would swap the
+  // copy button out mid-click.
+  if (state.webmailFor === email) return;
+  state.webmailFor = email;
+  if (GMAIL_DOMAINS.has(domain)) {
+    const appPwUrl = 'https://myaccount.google.com/apppasswords';
+    const twofa = `<a href="https://myaccount.google.com/signinoptions/two-step-verification" target="_blank" rel="noopener">${esc(t('setup.gmail2faLink'))}</a>`;
+    const link = `<a href="${appPwUrl}" target="_blank" rel="noopener">${esc(t('setup.gmailLink'))}</a>`;
+    hint.innerHTML = t('setup.gmailHint', { link, twofa }) +
+      `<span class="copy-url-row"><a class="copy-url" href="${appPwUrl}" target="_blank" rel="noopener">${esc(appPwUrl)}</a>` +
+      `<button type="button" class="copy-url-btn" aria-label="${esc(t('setup.copyLink'))}" title="${esc(t('setup.copyLink'))}">${icon('copy', 15)}</button></span>`;
+    hint.hidden = false;
+    hint.querySelector('.copy-url-btn').addEventListener('click', async (ev) => {
+      const btn = ev.currentTarget;
+      const ok = await copyToClipboard(appPwUrl);
+      if (ok) {
+        btn.classList.add('copied');
+        btn.innerHTML = icon('check', 15);
+        setTimeout(() => {
+          btn.classList.remove('copied');
+          btn.innerHTML = icon('copy', 15);
+        }, 1500);
+      }
+      toast(t(ok ? 'setup.copied' : 'setup.copyFailed'), ok ? 'success' : 'error');
+    });
     return;
   }
   const [nameKey, url] = info;
-  const domain = email.slice(at + 1).toLowerCase();
   const link = `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(t('webmail.link', { name: t(nameKey) }))}</a>`;
   let openedNow = false;
   if (state.webmailOpenedFor !== domain) {
