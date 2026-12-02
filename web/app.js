@@ -31,6 +31,20 @@ const I18N = {
     'list.failed': 'Failed to load',
     'list.moreFailed': 'Failed to load more: {error}',
     'list.counts': '{total} messages · {unread} unread',
+    'folder.inbox': 'Inbox',
+    'folder.sent': 'Sent',
+    'folder.drafts': 'Drafts',
+    'folder.trash': 'Trash',
+    'folder.junk': 'Junk',
+    'folder.archive': 'Archive',
+    'folder.all': 'All mail',
+    'folder.starred': 'Starred',
+    'folder.important': 'Important',
+    'folder.ads': 'Advertising',
+    'folder.promotions': 'Promotions',
+    'folder.subscriptions': 'Subscriptions',
+    'folder.virus': 'Virus mail',
+    'folder.virusFolder': 'Virus folder',
     'msg.noSender': '(unknown sender)',
     'msg.noSubject': '(no subject)',
     'msg.attachment': 'Attachment',
@@ -137,6 +151,20 @@ const I18N = {
     'list.failed': '加载失败',
     'list.moreFailed': '加载更多失败：{error}',
     'list.counts': '{total} 封 · {unread} 封未读',
+    'folder.inbox': '收件箱',
+    'folder.sent': '已发送',
+    'folder.drafts': '草稿箱',
+    'folder.trash': '已删除',
+    'folder.junk': '垃圾邮件',
+    'folder.archive': '归档',
+    'folder.all': '所有邮件',
+    'folder.starred': '星标',
+    'folder.important': '重要',
+    'folder.ads': '广告邮件',
+    'folder.promotions': '推广邮件',
+    'folder.subscriptions': '订阅邮件',
+    'folder.virus': '病毒邮件',
+    'folder.virusFolder': '病毒文件夹',
     'msg.noSender': '(未知发件人)',
     'msg.noSubject': '(无主题)',
     'msg.attachment': '附件',
@@ -264,6 +292,86 @@ function icon(name, size = 18, filled = false) {
 
 // ---------- formatting ----------
 
+const FOLDER_ATTR_KEYS = {
+  '\\sent': 'folder.sent',
+  '\\drafts': 'folder.drafts',
+  '\\trash': 'folder.trash',
+  '\\junk': 'folder.junk',
+  '\\archive': 'folder.archive',
+  '\\all': 'folder.all',
+  '\\flagged': 'folder.starred',
+  '\\important': 'folder.important',
+};
+
+const FOLDER_NAME_KEYS = {
+  'inbox': 'folder.inbox',
+  '收件箱': 'folder.inbox',
+  'sent': 'folder.sent',
+  'sent items': 'folder.sent',
+  'sent messages': 'folder.sent',
+  'sent mail': 'folder.sent',
+  '已发送': 'folder.sent',
+  '已发送邮件': 'folder.sent',
+  'drafts': 'folder.drafts',
+  'draft': 'folder.drafts',
+  '草稿箱': 'folder.drafts',
+  '草稿': 'folder.drafts',
+  'trash': 'folder.trash',
+  'deleted': 'folder.trash',
+  'deleted items': 'folder.trash',
+  'deleted messages': 'folder.trash',
+  'bin': 'folder.trash',
+  '已删除': 'folder.trash',
+  '已删除邮件': 'folder.trash',
+  '垃圾桶': 'folder.trash',
+  'junk': 'folder.junk',
+  'junk email': 'folder.junk',
+  'junk mail': 'folder.junk',
+  'bulk mail': 'folder.junk',
+  'spam': 'folder.junk',
+  '垃圾邮件': 'folder.junk',
+  '垃圾箱': 'folder.junk',
+  'archive': 'folder.archive',
+  'archives': 'folder.archive',
+  '归档': 'folder.archive',
+  'all mail': 'folder.all',
+  'all': 'folder.all',
+  '所有邮件': 'folder.all',
+  'starred': 'folder.starred',
+  'flagged': 'folder.starred',
+  '星标': 'folder.starred',
+  '星标邮件': 'folder.starred',
+  'important': 'folder.important',
+  '重要': 'folder.important',
+  '重要邮件': 'folder.important',
+  '[gmail]/sent mail': 'folder.sent',
+  '[gmail]/drafts': 'folder.drafts',
+  '[gmail]/spam': 'folder.junk',
+  '[gmail]/trash': 'folder.trash',
+  '[gmail]/all mail': 'folder.all',
+  '[gmail]/starred': 'folder.starred',
+  '[gmail]/important': 'folder.important',
+  '广告邮件': 'folder.ads',
+  '推广邮件': 'folder.promotions',
+  '订阅邮件': 'folder.subscriptions',
+  '病毒邮件': 'folder.virus',
+  '病毒文件夹': 'folder.virusFolder',
+};
+
+function folderKey(mb) {
+  for (const a of (mb.attrs || []).map((x) => x.toLowerCase())) {
+    if (FOLDER_ATTR_KEYS[a]) return FOLDER_ATTR_KEYS[a];
+  }
+  if (isInbox(mb)) return 'folder.inbox';
+  return FOLDER_NAME_KEYS[(mb.name || mb.path || '').trim().toLowerCase()] || '';
+}
+
+// Display-only localization: server paths stay untouched for API calls.
+function mailboxLabel(mb) {
+  const key = folderKey(mb);
+  return key ? t(key) : (mb.name || mb.path || '');
+}
+
 function fmtSize(n) {
   if (!n) return '0 B';
   if (n > 1048576) return (n / 1048576).toFixed(1) + ' MB';
@@ -389,6 +497,7 @@ function applyLang() {
   renderPwToggle();
   if (!$('setup-submit').disabled) $('setup-submit').textContent = t('setup.submit');
   renderSidebar();
+  if (state.sel) $('mailbox-title').textContent = mailboxLabel(state.sel.mailbox);
   updateMailboxSub();
   updateAccountSyncInfo();
   if (state.sel && !state.loading) renderMessages();
@@ -465,6 +574,8 @@ function mailboxIcon(mb) {
   if (attrs.includes('\\drafts')) return 'file';
   if (attrs.includes('\\trash')) return 'trash';
   if (attrs.includes('\\junk')) return 'alert';
+  if (attrs.includes('\\flagged')) return 'star';
+  if (attrs.includes('\\all')) return 'mail';
   if (isInbox(mb)) return 'inbox';
   return 'folder';
 }
@@ -490,7 +601,7 @@ function renderSidebar() {
       const active = state.sel && state.sel.accountId === acc.id && state.sel.mailbox.id === mb.id;
       return `<li class="mailbox${active ? ' active' : ''}" data-account="${acc.id}" data-mailbox="${mb.id}">
         <span class="mb-icon">${icon(mailboxIcon(mb), 16)}</span>
-        <span class="mb-name" title="${esc(mb.path)}">${esc(mb.name || mb.path)}</span>
+        <span class="mb-name" title="${esc(mb.path)}">${esc(mailboxLabel(mb))}</span>
         ${mb.unread > 0 ? `<span class="badge">${mb.unread}</span>` : ''}
       </li>`;
     }).join('');
@@ -580,7 +691,7 @@ async function selectMailbox(accountId, mailbox) {
   document.body.classList.remove('reading');
   closeReader();
   renderSidebar();
-  $('mailbox-title').textContent = mailbox.name || mailbox.path;
+  $('mailbox-title').textContent = mailboxLabel(mailbox);
   updateMailboxSub();
   state.messages = [];
   state.listSeq++;
@@ -718,7 +829,7 @@ function renderReader(msg) {
     ${banners.join('')}
     <div class="reader-body">${body}</div>
     <div class="reader-foot">
-      <span class="chip">${icon(mailboxIcon({ path: msg.mailbox, attrs: [] }), 12)} ${esc(msg.mailbox || '')}</span>
+      <span class="chip">${icon(mailboxIcon({ path: msg.mailbox, attrs: [] }), 12)} ${esc(mailboxLabel({ name: msg.mailbox, path: msg.mailbox, attrs: [] }))}</span>
       <span class="chip">${fmtSize(msg.size)}</span>
       ${msg.hasAttachments ? `<span class="chip">${icon('paperclip', 12)} ${esc(t('msg.hasAttachment'))}</span>` : ''}
     </div>`;
