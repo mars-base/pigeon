@@ -16,7 +16,17 @@ Get Pigeon running and pull your first messages in a few minutes.
 
 ## Install and run
 
-Install the `pigeon` binary and put it on your `PATH`, then start the server:
+One-line install on Linux (detects x86_64 / aarch64, downloads the latest
+release into `/usr/local/bin` or `~/.local/bin`):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/mars-base/pigeon/main/scripts/install.sh | bash
+```
+
+Pin a version or directory with `bash -s -- --version v0.1.0 --prefix ~/.local/bin`.
+Or build from source: `make build && sudo install -m 0755 pigeon /usr/local/bin/`.
+
+Start the server:
 
 ```bash
 pigeon serve      # http://127.0.0.1:8787

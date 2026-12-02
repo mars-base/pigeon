@@ -16,7 +16,17 @@ menus:
 
 ## 安装与启动
 
-安装 `pigeon` 二进制并加入 `PATH`，然后启动服务：
+Linux 下一键安装（自动识别 x86_64 / aarch64，下载最新 release 并放入
+`/usr/local/bin` 或 `~/.local/bin`）：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/mars-base/pigeon/main/scripts/install.sh | bash
+```
+
+指定版本或安装目录：`bash -s -- --version v0.1.0 --prefix ~/.local/bin`。
+也可以从源码构建：`make build && sudo install -m 0755 pigeon /usr/local/bin/`。
+
+启动服务：
 
 ```bash
 pigeon serve      # http://127.0.0.1:8787
