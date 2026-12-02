@@ -83,6 +83,7 @@ The data directory contains:
 | --- | --- |
 | `pigeon.db` (+ `-wal`, `-shm`) | SQLite database in WAL mode |
 | `secret.key` | AES-256-GCM key for account passwords, mode `0600` |
+| `logs/pigeon-YYYY-MM-DD.log` | Daily log files, one per local date; logs are also mirrored to stderr |
 
 | Table | Contents |
 | --- | --- |

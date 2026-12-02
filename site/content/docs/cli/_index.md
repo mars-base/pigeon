@@ -93,6 +93,10 @@ The same operations are available over the REST API; see
 Flags take precedence over environment variables, which take precedence over
 defaults.
 
+`serve`, `mcp` and `digest --sync` also write their logs to
+`<data-dir>/logs/pigeon-YYYY-MM-DD.log` — one file per local date, alongside
+stderr output.
+
 To run a second instance alongside the default one, override the address (and
 optionally the data directory):
 

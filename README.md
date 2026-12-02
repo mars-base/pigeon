@@ -231,6 +231,7 @@ site/             文档站点（Hugo + OINK，中英双语）
   未缓存正文在打开邮件时按需拉取。
 - 增量同步基于 UID，`UIDVALIDITY` 变化时自动重建缓存。
 - 邮件密码使用随机 `secret.key`（0600）AES-256-GCM 加密；请随数据目录一起备份。
+- 运行日志同时写入数据目录的 `logs/pigeon-YYYY-MM-DD.log`，按本地日期自动分文件。
 
 ## 开发
 

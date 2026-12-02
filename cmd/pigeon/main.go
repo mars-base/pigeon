@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	iofs "io/fs"
 	"log/slog"
 	"net/http"
@@ -90,12 +91,27 @@ func defaultDataDir() string {
 	return filepath.Join(home, ".config", "pigeon")
 }
 
-func newLogger() *slog.Logger {
+func newLogger(w io.Writer) *slog.Logger {
 	level := slog.LevelInfo
 	if os.Getenv("PIGEON_DEBUG") != "" {
 		level = slog.LevelDebug
 	}
-	return slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
+	return slog.New(slog.NewTextHandler(w, &slog.HandlerOptions{Level: level}))
+}
+
+// openLogger logs to stderr and to <dataDir>/logs/pigeon-YYYY-MM-DD.log.
+// The returned closer is safe to call even when the log file could not be
+// opened.
+func openLogger(dataDir string) (*slog.Logger, func()) {
+	logDir := filepath.Join(dataDir, "logs")
+	lw, err := newDailyLogWriter(logDir)
+	if err != nil {
+		log := newLogger(os.Stderr)
+		log.Warn("could not open log directory, logging to stderr only", "dir", logDir, "error", err)
+		return log, func() {}
+	}
+	log := newLogger(io.MultiWriter(os.Stderr, lw))
+	return log, func() { _ = lw.Close() }
 }
 
 func fatal(msg string, args ...any) {
@@ -122,9 +138,11 @@ func serveCmd(args []string) {
 	webDir := fs.String("web", "", "serve the web UI from this directory with live reload (development)")
 	fs.Parse(args)
 
-	log := newLogger()
 	st := openStore(*data)
 	defer st.Close()
+
+	log, closeLog := openLogger(*data)
+	defer closeLog()
 
 	if token, created, err := st.EnsureInitialToken(); err != nil {
 		log.Warn("could not create initial API token", "error", err)
@@ -157,7 +175,8 @@ func serveCmd(args []string) {
 	defer stop()
 
 	go func() {
-		log.Info("pigeon is listening", "url", urlFor(*addr), "data", *data, "version", version.Version)
+		log.Info("pigeon is listening", "url", urlFor(*addr), "data", *data,
+			"logs", filepath.Join(*data, "logs"), "version", version.Version)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Error("http server", "error", err)
 			stop()
@@ -185,7 +204,8 @@ func mcpCmd(args []string) {
 
 	st := openStore(*data)
 	defer st.Close()
-	log := newLogger()
+	log, closeLog := openLogger(*data)
+	defer closeLog()
 	server := mcpsrv.New(st, mailer.New(st, log), version.Version)
 	if err := server.Run(context.Background(), &mcp.StdioTransport{}); err != nil {
 		fmt.Fprintln(os.Stderr, "pigeon mcp:", err)
@@ -290,7 +310,8 @@ func digestCmd(args []string) {
 	}
 
 	if *syncFirst {
-		log := newLogger()
+		log, closeLog := openLogger(*data)
+		defer closeLog()
 		if _, err := mailer.New(st, log).SyncAccount(acct.ID, *mailboxRef); err != nil {
 			fmt.Fprintln(os.Stderr, "sync failed, showing cached mail:", err)
 		}

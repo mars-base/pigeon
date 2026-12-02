@@ -77,6 +77,13 @@ no mocks:
 Run everything with `make test` (or `go test ./...`). Tests create their own
 temp data directories, so they never touch `~/.config/pigeon`.
 
+## Logs
+
+`serve`, `mcp` and `digest --sync` write structured logs to stderr and to
+`<data-dir>/logs/pigeon-YYYY-MM-DD.log`, one file per local date. Every API
+request is logged with method, path, status and duration. Set `PIGEON_DEBUG=1`
+to include debug-level entries such as IMAP connection details.
+
 ## Web UI
 
 The web UI is a dependency-free vanilla JS single-page app (`web/index.html`,

@@ -73,6 +73,13 @@ make docs-build               # 静态构建到 site/public
 用 `make test`（或 `go test ./...`）运行全部测试。测试会自建临时数据目录，
 不会触碰 `~/.config/pigeon`。
 
+## 日志
+
+`serve`、`mcp` 与 `digest --sync` 将结构化日志同时输出到 stderr 与
+`<数据目录>/logs/pigeon-YYYY-MM-DD.log`（按本地日期每天一个文件）。每个 API
+请求都会记录方法、路径、状态码与耗时；设置 `PIGEON_DEBUG=1` 可额外输出
+调试级日志（如 IMAP 连接细节）。
+
 ## Web UI
 
 Web UI 是零依赖的原生 JS 单页应用（`web/index.html`、`app.js`、`style.css`），

@@ -90,6 +90,10 @@ pigeon token delete <id>           # 吊销
 
 优先级：命令行参数 > 环境变量 > 默认值。
 
+`serve`、`mcp` 与 `digest --sync` 的日志还会写入
+`<数据目录>/logs/pigeon-YYYY-MM-DD.log`——按本地日期每天一个文件，同时输出
+到终端。
+
 要与默认实例并行再起一个实例，用环境变量换端口（也可同时指定独立数据目录）：
 
 ```bash
