@@ -61,6 +61,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/accounts/{id}/send", s.auth(s.handleSend))
 
 	mux.HandleFunc("GET /api/mailboxes/{id}/messages", s.auth(s.handleListMessages))
+	mux.HandleFunc("POST /api/mailboxes/{id}/fetch-older", s.auth(s.handleFetchOlder))
 	mux.HandleFunc("GET /api/messages/{id}", s.auth(s.handleGetMessage))
 	mux.HandleFunc("POST /api/messages/{id}/flags", s.auth(s.handleSetFlags))
 	mux.HandleFunc("GET /api/search", s.auth(s.handleSearch))
@@ -418,6 +419,33 @@ func (s *Server) handleSync(w http.ResponseWriter, r *http.Request) {
 	res, err := s.Mailer.SyncAccount(id, req.Mailbox)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) handleFetchOlder(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r, "id")
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid mailbox id")
+		return
+	}
+	var req struct {
+		Limit int `json:"limit"`
+	}
+	if r.ContentLength != 0 && !readJSON(w, r, &req) {
+		return
+	}
+	res, err := s.Mailer.FetchOlder(id, req.Limit)
+	if err != nil {
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			writeError(w, http.StatusNotFound, "mailbox not found")
+		case errors.Is(err, mailer.ErrUIDValidityChanged):
+			writeError(w, http.StatusConflict, err.Error())
+		default:
+			writeError(w, http.StatusBadGateway, err.Error())
+		}
 		return
 	}
 	writeJSON(w, http.StatusOK, res)

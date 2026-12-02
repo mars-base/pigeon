@@ -12,8 +12,10 @@ import (
 	"log/slog"
 	"net"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -27,6 +29,7 @@ import (
 
 const (
 	initialFetchDays = 7   // first sync fetches mail received within this window
+	olderWalkDays    = 7   // backfill steps back day by day, this many days per call
 	maxIncremental   = 200 // upper bound of messages handled per incremental sync
 	bodyFetchLimit   = 200 // batches up to this size also fetch bodies
 	maxTextBytes     = 256 << 10
@@ -34,9 +37,17 @@ const (
 	maxSnippetRunes  = 180
 )
 
+// ErrUIDValidityChanged reports that the server reset the mailbox UID space,
+// so the local cache is stale and a regular sync is required first.
+var ErrUIDValidityChanged = errors.New("mailbox uidvalidity changed; run a sync first")
+
 type Service struct {
 	Store *store.Store
 	Log   *slog.Logger
+
+	// syncMu serializes sync and backfill runs so a UIDVALIDITY reset never
+	// races with rows written from the previous UID generation.
+	syncMu sync.Mutex
 }
 
 func New(st *store.Store, log *slog.Logger) *Service {
@@ -90,6 +101,8 @@ func (s *Service) connect(acct *store.Account) (*imapclient.Client, error) {
 // SyncAccount refreshes the mailbox list and fetches new messages for one
 // mailbox (INBOX when mailboxPath is empty).
 func (s *Service) SyncAccount(accountID int64, mailboxPath string) (*SyncResult, error) {
+	s.syncMu.Lock()
+	defer s.syncMu.Unlock()
 	acct, err := s.Store.GetAccount(accountID)
 	if err != nil {
 		return nil, err
@@ -279,6 +292,178 @@ func (s *Service) fetchNew(c *imapclient.Client, acct *store.Account, mb *store.
 		count++
 	}
 	return count, nil
+}
+
+// FetchOlderResult describes one backfill batch.
+type FetchOlderResult struct {
+	Mailbox     string `json:"mailbox"`
+	NewMessages int    `json:"newMessages"`
+	HasOlder    bool   `json:"hasOlder"`
+	Total       int    `json:"total"`
+	Unread      int    `json:"unread"`
+}
+
+// FetchOlder backfills the cache with mail older than the oldest cached
+// message. Each call walks back day by day from that anchor, collecting the
+// newest uncached envelopes up to limit per call. A silent week does not end
+// the mailbox: one search below the walked span then resumes the backfill
+// wherever older mail still exists, and only when that also comes back empty
+// is the beginning of the mailbox considered reached. Bodies are fetched
+// lazily when a message is opened.
+func (s *Service) FetchOlder(mailboxID int64, limit int) (*FetchOlderResult, error) {
+	if limit <= 0 || limit > maxIncremental {
+		limit = maxIncremental
+	}
+	mb, err := s.Store.GetMailbox(mailboxID)
+	if err != nil {
+		return nil, err
+	}
+	s.syncMu.Lock()
+	defer s.syncMu.Unlock()
+	acct, err := s.Store.GetAccount(mb.AccountID)
+	if err != nil {
+		return nil, err
+	}
+	c, err := s.connect(acct)
+	if err != nil {
+		return nil, err
+	}
+	defer c.Close()
+
+	sel, err := c.Select(mb.Path, &imap.SelectOptions{ReadOnly: true}).Wait()
+	if err != nil {
+		return nil, fmt.Errorf("imap select %s: %w", mb.Path, err)
+	}
+	if mb.UIDValidity != 0 && sel.UIDValidity != 0 && int64(sel.UIDValidity) != mb.UIDValidity {
+		return nil, ErrUIDValidityChanged
+	}
+
+	anchor, err := s.Store.OldestMessageDate(mb.ID)
+	if err != nil {
+		return nil, err
+	}
+	if anchor == 0 {
+		anchor = time.Now().Unix()
+	}
+	res := &FetchOlderResult{Mailbox: mb.Path}
+	// The anchor's own day comes first: an earlier batch may have been cut
+	// off by limit partway through it.
+	dayEnd := startOfDay(time.Unix(anchor, 0)).AddDate(0, 0, 1)
+	var batch []imap.UID
+	for range olderWalkDays {
+		dayStart := dayEnd.AddDate(0, 0, -1)
+		if batch, err = s.collectDay(c, mb.ID, dayStart, dayEnd, batch, limit); err != nil {
+			return nil, err
+		}
+		if len(batch) >= limit {
+			break
+		}
+		dayEnd = dayStart
+	}
+	if len(batch) == 0 {
+		// A silent week is no proof of the mailbox start, and older mail may
+		// still exist. Probe everything before the walked span in one search
+		// instead of stepping through a possibly unbounded gap day by day.
+		found, err := c.UIDSearch(&imap.SearchCriteria{Before: dayEnd}, nil).Wait()
+		if err != nil {
+			return nil, fmt.Errorf("imap search: %w", err)
+		}
+		if batch, err = s.newestUncached(mb.ID, found.AllUIDs(), limit); err != nil {
+			return nil, err
+		}
+	}
+	res.HasOlder = len(batch) > 0
+	if len(batch) > 0 {
+		slices.Sort(batch)
+		var set imap.UIDSet
+		set.AddNum(batch...)
+		bufs, err := c.Fetch(set, &imap.FetchOptions{
+			UID:          true,
+			Envelope:     true,
+			Flags:        true,
+			InternalDate: true,
+			RFC822Size:   true,
+		}).Collect()
+		if err != nil {
+			return nil, fmt.Errorf("imap fetch: %w", err)
+		}
+		for _, buf := range bufs {
+			msg := messageFromFetch(acct, mb.ID, buf, nil)
+			if err := s.Store.UpsertMessage(msg); err != nil {
+				s.Log.Warn("store message", "uid", msg.UID, "error", err)
+				continue
+			}
+			res.NewMessages++
+		}
+	}
+
+	if status, err := c.Status(mb.Path, &imap.StatusOptions{NumMessages: true, NumUnseen: true}).Wait(); err == nil {
+		if status.NumMessages != nil {
+			res.Total = int(*status.NumMessages)
+		}
+		if status.NumUnseen != nil {
+			res.Unread = int(*status.NumUnseen)
+		}
+		_ = s.Store.UpdateMailboxCounts(mb.ID, res.Total, res.Unread)
+	}
+	return res, nil
+}
+
+// collectDay searches one day window and appends the newest uncached UIDs that
+// still fit within limit.
+func (s *Service) collectDay(c *imapclient.Client, mailboxID int64, dayStart, dayEnd time.Time, batch []imap.UID, limit int) ([]imap.UID, error) {
+	found, err := c.UIDSearch(&imap.SearchCriteria{Since: dayStart, Before: dayEnd}, nil).Wait()
+	if err != nil {
+		return nil, fmt.Errorf("imap search: %w", err)
+	}
+	uids, err := s.newestUncached(mailboxID, found.AllUIDs(), limit-len(batch))
+	if err != nil {
+		return nil, err
+	}
+	return append(batch, uids...), nil
+}
+
+// newestUncached drops already-cached UIDs and keeps the newest limit of the
+// rest, so a day cut off by limit resumes where it stopped on the next call.
+func (s *Service) newestUncached(mailboxID int64, uids []imap.UID, limit int) ([]imap.UID, error) {
+	if len(uids) == 0 || limit <= 0 {
+		return nil, nil
+	}
+	low, high := uint32(uids[0]), uint32(uids[0])
+	for _, u := range uids[1:] {
+		low = min(low, uint32(u))
+		high = max(high, uint32(u))
+	}
+	cached, err := s.Store.MessageUIDsInRange(mailboxID, low, high)
+	if err != nil {
+		return nil, err
+	}
+	return newestUncachedUIDs(uids, cached, limit), nil
+}
+
+// newestUncachedUIDs filters out cached UIDs, sorts the rest by UID and keeps
+// the newest limit entries.
+func newestUncachedUIDs(uids []imap.UID, cached map[uint32]struct{}, limit int) []imap.UID {
+	if limit <= 0 {
+		return nil
+	}
+	out := make([]imap.UID, 0, len(uids))
+	for _, u := range uids {
+		if _, ok := cached[uint32(u)]; !ok {
+			out = append(out, u)
+		}
+	}
+	slices.Sort(out)
+	if len(out) > limit {
+		out = out[len(out)-limit:]
+	}
+	return out
+}
+
+// startOfDay returns midnight of t's calendar day in t's location.
+func startOfDay(t time.Time) time.Time {
+	y, m, d := t.Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, t.Location())
 }
 
 func messageFromFetch(acct *store.Account, mailboxID int64, buf *imapclient.FetchMessageBuffer, raw []byte) *store.Message {

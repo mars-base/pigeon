@@ -520,6 +520,32 @@ func (s *Store) MaxUID(mailboxID int64) (uint32, error) {
 	return uint32(uid), err
 }
 
+// OldestMessageDate returns the date of the oldest cached message, or 0 when
+// the mailbox has no cached messages.
+func (s *Store) OldestMessageDate(mailboxID int64) (int64, error) {
+	var date int64
+	err := s.db.QueryRow(`SELECT COALESCE(MIN(date), 0) FROM messages WHERE mailbox_id=?`, mailboxID).Scan(&date)
+	return date, err
+}
+
+// MessageUIDsInRange returns the set of cached UIDs of a mailbox in [low, high].
+func (s *Store) MessageUIDsInRange(mailboxID int64, low, high uint32) (map[uint32]struct{}, error) {
+	rows, err := s.db.Query(`SELECT uid FROM messages WHERE mailbox_id=? AND uid BETWEEN ? AND ?`, mailboxID, low, high)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	uids := make(map[uint32]struct{})
+	for rows.Next() {
+		var uid uint32
+		if err := rows.Scan(&uid); err != nil {
+			return nil, err
+		}
+		uids[uid] = struct{}{}
+	}
+	return uids, rows.Err()
+}
+
 func (s *Store) ResetMailboxMessages(mailboxID int64) error {
 	_, err := s.db.Exec(`DELETE FROM messages WHERE mailbox_id=?`, mailboxID)
 	return err

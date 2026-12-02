@@ -525,3 +525,51 @@ func TestSettingsDefaultsAndUpdate(t *testing.T) {
 		t.Fatalf("settings after update = %v", got)
 	}
 }
+
+func TestOldestMessageDate(t *testing.T) {
+	s := newTestStore(t)
+	acctID := createAccount(t, s, "alice@example.com")
+	mbID := createMailbox(t, s, acctID, "INBOX")
+
+	if date, err := s.OldestMessageDate(mbID); err != nil || date != 0 {
+		t.Fatalf("OldestMessageDate on empty mailbox = %d, %v; want 0", date, err)
+	}
+
+	for uid, date := range map[uint32]int64{1: 300, 2: 100, 3: 200} {
+		m := testMessage(acctID, mbID, uid, "msg")
+		m.Date = date
+		if err := s.UpsertMessage(m); err != nil {
+			t.Fatalf("UpsertMessage: %v", err)
+		}
+	}
+	if date, err := s.OldestMessageDate(mbID); err != nil || date != 100 {
+		t.Fatalf("OldestMessageDate = %d, %v; want 100", date, err)
+	}
+}
+
+func TestMessageUIDsInRange(t *testing.T) {
+	s := newTestStore(t)
+	acctID := createAccount(t, s, "alice@example.com")
+	mbID := createMailbox(t, s, acctID, "INBOX")
+
+	for _, uid := range []uint32{1, 3, 5, 7} {
+		if err := s.UpsertMessage(testMessage(acctID, mbID, uid, "msg")); err != nil {
+			t.Fatalf("UpsertMessage: %v", err)
+		}
+	}
+	uids, err := s.MessageUIDsInRange(mbID, 2, 6)
+	if err != nil {
+		t.Fatalf("MessageUIDsInRange: %v", err)
+	}
+	if len(uids) != 2 {
+		t.Fatalf("MessageUIDsInRange(2,6) = %v; want {3,5}", uids)
+	}
+	for _, want := range []uint32{3, 5} {
+		if _, ok := uids[want]; !ok {
+			t.Fatalf("MessageUIDsInRange(2,6) missing uid %d", want)
+		}
+	}
+	if uids, err := s.MessageUIDsInRange(mbID, 10, 20); err != nil || len(uids) != 0 {
+		t.Fatalf("MessageUIDsInRange(10,20) = %v, %v; want empty", uids, err)
+	}
+}

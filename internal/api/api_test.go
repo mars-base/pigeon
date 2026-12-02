@@ -376,3 +376,22 @@ func TestSettingsAPI(t *testing.T) {
 		t.Fatalf("settings after partial updates = %v", got)
 	}
 }
+
+func TestFetchOlder(t *testing.T) {
+	_, h := newTestHandler(t)
+
+	rec := request(t, h, http.MethodPost, "/api/mailboxes/abc/fetch-older", nil, loopbackAddr, "")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid id status = %d, want 400", rec.Code)
+	}
+
+	rec = request(t, h, http.MethodPost, "/api/mailboxes/999/fetch-older", nil, loopbackAddr, "")
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("missing mailbox status = %d, want 404; body=%s", rec.Code, rec.Body.String())
+	}
+
+	rec = request(t, h, http.MethodPost, "/api/mailboxes/999/fetch-older", "not-json", loopbackAddr, "")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("bad body status = %d, want 400; body=%s", rec.Code, rec.Body.String())
+	}
+}

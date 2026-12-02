@@ -119,3 +119,48 @@ you want fresh mail.
 
 Errors contacting or authenticating with the IMAP server return `502`; cached
 mail remains readable.
+
+## Fetching older mail
+
+`POST /api/mailboxes/{id}/fetch-older`
+
+```bash
+curl -X POST http://127.0.0.1:8787/api/mailboxes/1/fetch-older \
+  -H 'Content-Type: application/json' -d '{}'
+```
+
+The web UI calls this when you click **Load more** and the local cache is
+exhausted. It backfills mail older than the oldest cached message:
+
+- The mailbox is searched **day by day**, walking backwards from the oldest
+  cached message, collecting at most 200 uncached messages per call (override
+  with `{"limit": N}`, clamped to 200).
+- A quiet week does **not** mean the mailbox start. The walk keeps going
+  further back until it finds mail again, and only a history that is empty all
+  the way down reports `hasOlder: false` — hide the button then.
+- Only envelopes are stored; bodies are fetched lazily when a message is
+  opened.
+- Repeat calls keep rewinding day by day; each response reports whether older
+  mail remains.
+
+Response:
+
+```json
+{
+  "mailbox": "INBOX",
+  "newMessages": 200,
+  "hasOlder": true,
+  "total": 3176,
+  "unread": 1698
+}
+```
+
+| Field | Description |
+| --- | --- |
+| `mailbox` | Path that was backfilled |
+| `newMessages` | Messages stored locally by this call |
+| `hasOlder` | Whether more mail remains beyond what has been walked |
+| `total`, `unread` | Fresh counts for the mailbox |
+
+If the server reset the mailbox `UIDVALIDITY`, the call returns `409` — run a
+regular [sync](#synchronizing) first, which rebuilds the cache.

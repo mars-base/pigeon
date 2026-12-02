@@ -38,7 +38,14 @@ creation call.
 
 ## Create a token
 
-`POST /api/tokens`
+```bash
+pigeon token create --name agent   # token to stdout, id/name to stderr
+```
+
+`pigeon serve` also creates an initial token on first start and prints it in
+the log exactly once.
+
+The REST API is equivalent — `POST /api/tokens`:
 
 ```bash
 curl -X POST http://127.0.0.1:8787/api/tokens \
@@ -57,16 +64,11 @@ curl -X POST http://127.0.0.1:8787/api/tokens \
 Store the `token` value now — it cannot be retrieved again. If it is lost,
 revoke the token and create a new one.
 
-The CLI is equivalent and is handy when bootstrapping:
+## List tokens
 
 ```bash
-pigeon token create --name agent   # token to stdout, id/name to stderr
+pigeon token list
 ```
-
-`pigeon serve` also creates an initial token on first start and prints it in
-the log exactly once.
-
-## List tokens
 
 `GET /api/tokens` returns an array of token objects (never the secrets):
 
@@ -74,21 +76,17 @@ the log exactly once.
 curl http://127.0.0.1:8787/api/tokens
 ```
 
-```bash
-pigeon token list
-```
-
 ## Revoke a token
+
+```bash
+pigeon token delete 3f6a1c9e
+```
 
 `DELETE /api/tokens/{id}` returns `204`. Revocation is immediate; clients
 using that token start receiving `401`.
 
 ```bash
 curl -X DELETE http://127.0.0.1:8787/api/tokens/3f6a1c9e
-```
-
-```bash
-pigeon token delete 3f6a1c9e
 ```
 
 ## Using a token

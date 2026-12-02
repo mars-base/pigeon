@@ -28,6 +28,8 @@ const I18N = {
     'list.defaultTitle': 'Mail',
     'list.syncMailbox': 'Sync this mailbox',
     'list.loadMore': 'Load more',
+    'list.fetchingOlder': 'Fetching older mail…',
+    'list.olderStale': 'Mailbox cache was rebuilt — click Load more again.',
     'list.emptyTitle': 'No messages',
     'list.emptyHint': 'Click the sync button in the top right to fetch mail',
     'list.failed': 'Failed to load',
@@ -162,6 +164,8 @@ const I18N = {
     'list.defaultTitle': '邮件',
     'list.syncMailbox': '同步当前邮箱',
     'list.loadMore': '加载更多',
+    'list.fetchingOlder': '正在拉取更早邮件…',
+    'list.olderStale': '邮箱缓存已重建，请再次点击加载更多。',
     'list.emptyTitle': '没有邮件',
     'list.emptyHint': '点击右上角同步按钮拉取最新邮件',
     'list.failed': '加载失败',
@@ -491,6 +495,9 @@ const state = {
   messages: [],
   listSeq: 0,
   loading: false,
+  lastPageFull: false,  // the last fetched page was a full LIST_LIMIT page
+  fetchingOlder: false, // a fetch-older backfill request is in flight
+  olderState: new Map(), // mailboxId -> true/false: older mail known to exist or exhausted
   syncingAccounts: new Set(),
   current: null,
   readerSeq: 0,
@@ -745,24 +752,81 @@ async function selectMailbox(accountId, mailbox) {
 }
 
 async function loadMessages(append = false) {
-  if (!state.sel) return;
+  if (!state.sel) return null;
   const seq = ++state.listSeq;
   state.loading = true;
   const mb = state.sel.mailbox;
   const offset = append ? state.messages.length : 0;
   try {
     const data = await api(`/api/mailboxes/${mb.id}/messages?limit=${LIST_LIMIT}&offset=${offset}`);
-    if (seq !== state.listSeq) return;
-    if (append) state.messages.push(...data);
-    else state.messages = data;
+    if (seq !== state.listSeq) return null;
+    if (append) {
+      // Backfilled rows slot in according to their date, so an offset page
+      // can repeat earlier rows; drop the duplicates and keep date order.
+      const known = new Set(state.messages.map((m) => m.id));
+      for (const m of data) if (!known.has(m.id)) state.messages.push(m);
+      state.messages.sort((a, b) => (b.date - a.date) || (b.id - a.id));
+    } else {
+      state.messages = data;
+    }
+    state.lastPageFull = data.length >= LIST_LIMIT;
     renderMessages();
-    $('btn-more').hidden = data.length < LIST_LIMIT;
+    updateMoreButton();
+    return data;
   } catch (err) {
-    if (seq !== state.listSeq) return;
+    if (seq !== state.listSeq) return null;
     if (!append) $('message-list').innerHTML = emptyList(t('list.failed'), err.message);
     else toast(t('list.moreFailed', { error: err.message }), 'error');
+    return null;
   } finally {
     if (seq === state.listSeq) state.loading = false;
+  }
+}
+
+function updateMoreButton() {
+  const mb = state.sel && state.sel.mailbox;
+  const known = mb ? state.olderState.get(mb.id) : undefined;
+  const more = state.lastPageFull
+    || known === true
+    || (known === undefined && mb && (mb.total || 0) > state.messages.length);
+  const btn = $('btn-more');
+  btn.hidden = !more;
+  btn.disabled = state.fetchingOlder;
+  btn.textContent = state.fetchingOlder ? t('list.fetchingOlder') : t('list.loadMore');
+}
+
+async function loadMore() {
+  if (!state.sel || state.loading || state.fetchingOlder) return;
+  const sel = state.sel;
+  const page = await loadMessages(true);
+  if (page == null || state.sel !== sel) return;
+  if (page.length >= LIST_LIMIT) return; // more local rows to page through
+  const mb = sel.mailbox;
+  if (state.olderState.get(mb.id) === false) {
+    updateMoreButton();
+    return;
+  }
+  state.fetchingOlder = true;
+  updateMoreButton();
+  try {
+    const res = await api(`/api/mailboxes/${mb.id}/fetch-older`, { method: 'POST', body: {} });
+    if (state.sel !== sel) return;
+    state.olderState.set(mb.id, !!res.hasOlder);
+    if (typeof res.total === 'number') mb.total = res.total;
+    if (typeof res.unread === 'number') mb.unread = res.unread;
+    updateMailboxSub();
+    if (res.newMessages > 0) await loadMessages(true);
+  } catch (err) {
+    if (state.sel !== sel) return;
+    if (err.status === 409) {
+      state.olderState.delete(mb.id);
+      toast(t('list.olderStale'), 'error');
+    } else {
+      toast(t('list.moreFailed', { error: err.message }), 'error');
+    }
+  } finally {
+    state.fetchingOlder = false;
+    updateMoreButton();
   }
 }
 
@@ -945,7 +1009,7 @@ async function moveSelection(delta) {
   if (idx + delta >= state.messages.length) {
     if ($('btn-more').hidden || state.loading) return;
     const currentId = state.current.id;
-    await loadMessages(true);
+    await loadMore();
     idx = state.messages.findIndex((m) => m.id === currentId);
     if (idx < 0) return;
   }
@@ -1065,7 +1129,7 @@ async function autoSyncAccount(acc) {
   try {
     const res = await api(`/api/accounts/${acc.id}/sync`, { method: 'POST', body: { mailbox: target.path } });
     await refreshMailboxes(acc.id, { silent: true });
-    if (sel && state.sel === sel && !state.loading && state.messages.length <= LIST_LIMIT) {
+    if (sel && state.sel === sel && !state.loading && !state.fetchingOlder && state.messages.length <= LIST_LIMIT) {
       const mb = (state.mailboxes.get(acc.id) || []).find((m) => m.id === sel.mailbox.id);
       if (mb) sel.mailbox = mb;
       await loadMessages();
@@ -1462,7 +1526,7 @@ function bindStatic() {
   });
   $('settings-refresh').addEventListener('change', (ev) => setRefreshInterval(Number(ev.target.value)));
   $('btn-sync').addEventListener('click', (ev) => syncCurrent(ev.currentTarget));
-  $('btn-more').addEventListener('click', () => loadMessages(true));
+  $('btn-more').addEventListener('click', () => loadMore());
   $('btn-menu').addEventListener('click', () => document.body.classList.toggle('sidebar-open'));
   $('sidebar-scrim').addEventListener('click', () => document.body.classList.remove('sidebar-open'));
 

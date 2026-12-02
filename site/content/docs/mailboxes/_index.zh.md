@@ -110,3 +110,44 @@ curl -X POST http://127.0.0.1:8787/api/accounts/1/sync \
 执行 `pigeon digest --sync`，或使用 MCP 的 `sync_mailbox` 工具。
 
 连接或登录 IMAP 服务器失败返回 `502`；已缓存的邮件仍可正常读取。
+
+## 回溯更早的邮件
+
+`POST /api/mailboxes/{id}/fetch-older`
+
+```bash
+curl -X POST http://127.0.0.1:8787/api/mailboxes/1/fetch-older \
+  -H 'Content-Type: application/json' -d '{}'
+```
+
+Web UI 在点击「加载更多」且本地缓存已翻完时调用该接口，拉取比本地最老邮件
+更早的邮件：
+
+- 以本地最老邮件为锚点**逐天向前搜索**，单次调用最多取 200 封未缓存的邮件
+  （可用 `{"limit": N}` 指定，上限 200）。
+- 连续多天没有邮件**不代表**到底，搜索会继续向前直至重新找到邮件；只有确实
+  再无更早邮件时才返回 `hasOlder: false`——此时前端隐藏按钮。
+- 只保存信封；正文在打开邮件时按需拉取。
+- 反复调用会逐天持续回溯，每次响应都会告知是否还有更早的邮件。
+
+响应：
+
+```json
+{
+  "mailbox": "INBOX",
+  "newMessages": 200,
+  "hasOlder": true,
+  "total": 3176,
+  "unread": 1698
+}
+```
+
+| 字段 | 说明 |
+| --- | --- |
+| `mailbox` | 本次回溯的邮箱路径 |
+| `newMessages` | 本次调用写入本地的邮件数 |
+| `hasOlder` | 已探查范围之前是否还有邮件 |
+| `total`、`unread` | 该邮箱的最新计数 |
+
+若服务器重置了邮箱的 `UIDVALIDITY`，接口返回 `409`——请先执行常规
+[同步](#同步) 重建缓存。

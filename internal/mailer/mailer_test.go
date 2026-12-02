@@ -1,8 +1,12 @@
 package mailer
 
 import (
+	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/emersion/go-imap/v2"
 )
 
 func crlf(lines ...string) string {
@@ -89,5 +93,39 @@ func TestParseRawInvalid(t *testing.T) {
 	got := parseRaw([]byte("this is not a mime message"))
 	if got.Text != "" || got.HTML != "" || got.Snippet != "" || got.HasAttachments {
 		t.Fatalf("parseRaw(invalid) = %+v, want zero value", got)
+	}
+}
+
+func TestNewestUncachedUIDs(t *testing.T) {
+	cached := map[uint32]struct{}{7: {}, 9: {}}
+
+	got := newestUncachedUIDs([]imap.UID{5, 3, 9, 7, 1}, cached, 10)
+	if want := []imap.UID{1, 3, 5}; !slices.Equal(got, want) {
+		t.Fatalf("newestUncachedUIDs = %v; want %v", got, want)
+	}
+
+	// A limit smaller than the uncached set keeps the newest UIDs.
+	got = newestUncachedUIDs([]imap.UID{5, 3, 9, 7, 1}, cached, 2)
+	if want := []imap.UID{3, 5}; !slices.Equal(got, want) {
+		t.Fatalf("newestUncachedUIDs(limit=2) = %v; want %v", got, want)
+	}
+
+	if got := newestUncachedUIDs([]imap.UID{7, 9}, cached, 5); len(got) != 0 {
+		t.Fatalf("newestUncachedUIDs(all cached) = %v; want empty", got)
+	}
+	if got := newestUncachedUIDs(nil, cached, 5); len(got) != 0 {
+		t.Fatalf("newestUncachedUIDs(nil) = %v; want empty", got)
+	}
+	if got := newestUncachedUIDs([]imap.UID{1}, cached, 0); len(got) != 0 {
+		t.Fatalf("newestUncachedUIDs(limit=0) = %v; want empty", got)
+	}
+}
+
+func TestStartOfDay(t *testing.T) {
+	loc := time.UTC
+	got := startOfDay(time.Date(2026, 12, 2, 15, 30, 45, 0, loc))
+	want := time.Date(2026, 12, 2, 0, 0, 0, 0, loc)
+	if !got.Equal(want) {
+		t.Fatalf("startOfDay = %v; want %v", got, want)
 	}
 }

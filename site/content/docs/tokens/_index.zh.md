@@ -37,7 +37,13 @@ Token 本身以 `pigeon_` 开头，只会在创建接口中返回。
 
 ## 创建 Token
 
-`POST /api/tokens`
+```bash
+pigeon token create --name agent   # Token 输出到 stdout，id/name 到 stderr
+```
+
+`pigeon serve` 首次启动时也会自动创建初始 Token，并在日志中打印一次。
+
+REST API 等价——`POST /api/tokens`：
 
 ```bash
 curl -X POST http://127.0.0.1:8787/api/tokens \
@@ -55,15 +61,11 @@ curl -X POST http://127.0.0.1:8787/api/tokens \
 
 请立即保存 `token`——之后无法再次获取。丢失后只能吊销并新建。
 
-CLI 等价且适合初始化：
+## 查看 Token 列表
 
 ```bash
-pigeon token create --name agent   # Token 输出到 stdout，id/name 到 stderr
+pigeon token list
 ```
-
-`pigeon serve` 首次启动时也会自动创建初始 Token，并在日志中打印一次。
-
-## 查看 Token 列表
 
 `GET /api/tokens` 返回 Token 对象数组（不含密钥）：
 
@@ -71,21 +73,17 @@ pigeon token create --name agent   # Token 输出到 stdout，id/name 到 stderr
 curl http://127.0.0.1:8787/api/tokens
 ```
 
-```bash
-pigeon token list
-```
-
 ## 吊销 Token
+
+```bash
+pigeon token delete 3f6a1c9e
+```
 
 `DELETE /api/tokens/{id}` 返回 `204`。吊销立即生效，使用该 Token 的客户端
 会开始收到 `401`。
 
 ```bash
 curl -X DELETE http://127.0.0.1:8787/api/tokens/3f6a1c9e
-```
-
-```bash
-pigeon token delete 3f6a1c9e
 ```
 
 ## 使用 Token
