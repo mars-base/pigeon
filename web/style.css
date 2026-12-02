@@ -1250,6 +1250,13 @@ details.advanced .form { gap: 11px; }
   border-width: 2px;
 }
 #setup-error { margin: 0; }
+#setup-error ol { margin: 6px 0 4px; padding-left: 20px; display: grid; gap: 4px; }
+#setup-error p { margin: 4px 0 0; }
+#setup-error .setup-error-detail {
+  font-size: 12px;
+  opacity: .7;
+  word-break: break-all;
+}
 
 .mailbox-empty {
   padding: 6px 12px;

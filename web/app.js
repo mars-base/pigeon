@@ -126,10 +126,18 @@ const I18N = {
     'setup.loginFailed': 'Sign-in failed: {error}',
     'setup.webmailOpened': 'Opened {link} in a new tab',
     'setup.webmailNeeded': 'Need an app password? Open {link}',
-    'setup.webmailHint': ' — after signing in, enable IMAP under “Settings → POP3/SMTP/IMAP”, create an app password and paste it into the password field above.',
+    'webmail.hintNetease': ' — after signing in, click “Settings → IMAP/SMTP”, enable the service and generate the authorization code (NetEase calls it an “app password”), then copy it into the Pigeon password field above.',
+    'webmail.hintQQ': ' — after signing in, go to “Settings → Account”, enable the IMAP/SMTP service and generate the authorization code, then copy it into the Pigeon password field above.',
     'setup.gmailHint': 'Gmail requires an app password (16 characters shown as 4 groups of 4 with spaces in between; the spaces are optional when pasting). If your passkey is on an iPhone, or {twofa} is already enabled, open {link} in Chrome on your phone to create one, then paste it into the Pigeon password field above. Google Authenticator is the recommended way to set up {twofa}: add it from Security and sign-in in the account management page of YouTube or any Google app, then in Authenticator tap + and enter the setup key.',
     'setup.gmailLink': 'Google App Passwords',
     'setup.gmail2faLink': '2-Step Verification',
+    'setup.gmailFailTitle': 'Gmail sign-in failed.',
+    'setup.gmailFail2fa': 'Turn on {twofa} if it is not enabled yet.',
+    'setup.gmailFailAppPw': 'Create a 16-character app password here and copy it: {link}.',
+    'setup.gmailFailUse': 'Sign in again with that app password — your normal Google login password does not work for IMAP/SMTP.',
+    'setup.gmailFailMore': 'Still failing? Make sure IMAP is enabled in Gmail settings (Settings → Forwarding and POP/IMAP), and check the {docs}.',
+    'setup.gmailFailDocs': 'Gmail setup guide',
+    'setup.gmailFailDetail': 'Server response: {error}',
     'setup.copyLink': 'Copy link',
     'setup.copied': 'Link copied',
     'setup.copyFailed': 'Copy failed',
@@ -262,10 +270,18 @@ const I18N = {
     'setup.loginFailed': '登录失败：{error}',
     'setup.webmailOpened': '已在新标签页打开 {link}',
     'setup.webmailNeeded': '需要授权码？打开 {link}',
-    'setup.webmailHint': '：登录后在“设置 → POP3/SMTP/IMAP”开启服务并生成授权码，填到上方的密码框。',
+    'webmail.hintNetease': '：登录后点击右上角「设置 → IMAP/SMTP」，启用该服务并按提示生成授权码（网易称「专用密码」），复制后粘贴到上方的 Pigeon 密码框。',
+    'webmail.hintQQ': '：登录后进入「设置 → 账号」，开启 IMAP/SMTP 服务并按提示生成授权码，复制后粘贴到上方的 Pigeon 密码框。',
     'setup.gmailHint': 'Gmail 需使用应用专用密码（16 位字符，显示为 4 组 4 位、中间带空格，粘贴时带不带空格均可）。如果你的通行密钥在 iPhone 上，或已经开启了{twofa}，最好在手机上用 Chrome 打开 {link} 创建，然后复制到上方的 Pigeon 密码框。开启{twofa}推荐使用 Google Authenticator：在 YouTube 等 Google App 的账号管理页面进入「安全性与登录」（Security and sign-in）添加，然后在 Authenticator 中点 + 号输入密钥即可。',
     'setup.gmailLink': 'Google 应用专用密码',
     'setup.gmail2faLink': '两步验证',
+    'setup.gmailFailTitle': 'Gmail 登录失败。',
+    'setup.gmailFail2fa': '如果还没开启，先开启{twofa}。',
+    'setup.gmailFailAppPw': '在这里创建 16 位应用专用密码并复制：{link}。',
+    'setup.gmailFailUse': '用这串应用专用密码重新登录——Google 账号登录密码不能用于 IMAP/SMTP。',
+    'setup.gmailFailMore': '仍然失败？确认 Gmail 设置中已启用 IMAP（设置 → 转发和 POP/IMAP），并查看{docs}。',
+    'setup.gmailFailDocs': 'Gmail 设置指南',
+    'setup.gmailFailDetail': '服务器返回：{error}',
     'setup.copyLink': '复制链接',
     'setup.copied': '链接已复制',
     'setup.copyFailed': '复制失败',
@@ -1166,6 +1182,27 @@ function setupError(message) {
   el.textContent = message;
 }
 
+// Gmail rejects plain-password IMAP/SMTP logins; on failure show the exact
+// app-password recipe instead of only the raw IMAP error.
+function setupGmailError(raw) {
+  const el = $('setup-error');
+  const appPw = 'https://myaccount.google.com/apppasswords';
+  const twofaUrl = 'https://myaccount.google.com/signinoptions/two-step-verification';
+  const docs = `${state.lang === 'zh' ? 'https://pigeon.pages.dev/zh' : 'https://pigeon.pages.dev'}/docs/providers/#gmail`;
+  const twofa = `<a href="${twofaUrl}" target="_blank" rel="noopener">${esc(t('setup.gmail2faLink'))}</a>`;
+  const link = `<a href="${appPw}" target="_blank" rel="noopener">${esc(t('setup.gmailLink'))}</a>`;
+  const authish = /login|auth|credential|password/i.test(raw);
+  const steps = authish
+    ? `<ol><li>${t('setup.gmailFail2fa', { twofa })}</li>` +
+      `<li>${t('setup.gmailFailAppPw', { link })}</li>` +
+      `<li>${esc(t('setup.gmailFailUse'))}</li></ol>`
+    : '';
+  el.innerHTML = `<strong>${esc(t('setup.gmailFailTitle'))}</strong>${steps}` +
+    `<p>${t('setup.gmailFailMore', { docs: `<a href="${docs}" target="_blank" rel="noopener">${esc(t('setup.gmailFailDocs'))}</a>` })}</p>` +
+    `<p class="setup-error-detail">${esc(t('setup.gmailFailDetail', { error: raw }))}</p>`;
+  el.hidden = false;
+}
+
 function clearSetupError() {
   $('setup-error').hidden = true;
 }
@@ -1254,16 +1291,21 @@ async function runDetect(email) {
 }
 
 const WEBMAIL = {
-  '163.com': ['webmail.netease', 'https://mail.163.com/'],
-  '126.com': ['webmail.netease', 'https://mail.126.com/'],
-  'yeah.net': ['webmail.netease', 'https://mail.yeah.net/'],
-  '188.com': ['webmail.netease', 'https://mail.188.com/'],
-  'qq.com': ['webmail.qq', 'https://mail.qq.com/'],
-  'vip.qq.com': ['webmail.qq', 'https://mail.qq.com/'],
-  'foxmail.com': ['webmail.foxmail', 'https://mail.qq.com/'],
+  '163.com': ['webmail.netease', 'https://mail.163.com/', 'webmail.hintNetease'],
+  '126.com': ['webmail.netease', 'https://mail.126.com/', 'webmail.hintNetease'],
+  'yeah.net': ['webmail.netease', 'https://mail.yeah.net/', 'webmail.hintNetease'],
+  '188.com': ['webmail.netease', 'https://mail.188.com/', 'webmail.hintNetease'],
+  'qq.com': ['webmail.qq', 'https://mail.qq.com/', 'webmail.hintQQ'],
+  'vip.qq.com': ['webmail.qq', 'https://mail.qq.com/', 'webmail.hintQQ'],
+  'foxmail.com': ['webmail.foxmail', 'https://mail.qq.com/', 'webmail.hintQQ'],
 };
 
 const GMAIL_DOMAINS = new Set(['gmail.com', 'googlemail.com']);
+
+function emailDomain(email) {
+  const at = email.lastIndexOf('@');
+  return at < 0 ? '' : email.slice(at + 1).toLowerCase();
+}
 
 // NetEase and Tencent reject plain account passwords over standard IMAP;
 // open their webmail once per dialog so users can enable IMAP and create an
@@ -1291,8 +1333,7 @@ async function copyToClipboard(text) {
 
 function maybeOpenWebmail(email) {
   const hint = $('setup-webmail');
-  const at = email.lastIndexOf('@');
-  const domain = at < 0 ? '' : email.slice(at + 1).toLowerCase();
+  const domain = emailDomain(email);
   const info = WEBMAIL[domain];
   if (!domain || (!GMAIL_DOMAINS.has(domain) && !info)) {
     hint.hidden = true;
@@ -1326,7 +1367,7 @@ function maybeOpenWebmail(email) {
     });
     return;
   }
-  const [nameKey, url] = info;
+  const [nameKey, url, hintKey] = info;
   const link = `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(t('webmail.link', { name: t(nameKey) }))}</a>`;
   let openedNow = false;
   if (state.webmailOpenedFor !== domain) {
@@ -1336,7 +1377,7 @@ function maybeOpenWebmail(email) {
     if (win) { try { win.opener = null; } catch { /* cross-origin */ } }
   }
   hint.innerHTML = (openedNow ? t('setup.webmailOpened', { link }) : t('setup.webmailNeeded', { link })) +
-    esc(t('setup.webmailHint'));
+    esc(t(hintKey));
   hint.hidden = false;
 }
 
@@ -1407,6 +1448,7 @@ async function submitSetup(ev) {
     }
     setupBusy(false);
     if (err.status === 401) return;
+    if (GMAIL_DOMAINS.has(emailDomain(email))) return setupGmailError(err.message);
     return setupError(t('setup.loginFailed', { error: err.message }));
   }
   setupBusy(false);
@@ -1439,6 +1481,7 @@ async function submitAuth(ev) {
   localStorage.setItem('pigeon.token', token);
   try {
     await enterApp();
+    await loadSettings();
     $('auth-overlay').hidden = true;
     $('auth-token').value = '';
   } catch (err) {
