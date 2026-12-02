@@ -27,25 +27,13 @@
 
 ## 快速开始
 
-### 从源码构建
+### 安装与启动
+
+安装 `pigeon`（单一静态二进制，置于 `PATH`），然后启动服务：
 
 ```bash
-git clone https://github.com/mars-base/pigeon
-cd pigeon
-make build          # 生成 ./pigeon
-./pigeon serve      # 浏览器打开 http://127.0.0.1:8787 即可使用
+pigeon serve      # 浏览器打开 http://127.0.0.1:8787 即可使用
 ```
-
-也可以直接 `go install github.com/mars-base/pigeon/cmd/pigeon@latest`。
-
-### Docker
-
-```bash
-docker build -t pigeon .
-docker run -d -p 8787:8787 -v pigeon-data:/data pigeon
-```
-
-容器监听 `0.0.0.0`，非本机访问需要携带 API Token（首次启动日志会打印一次）。
 
 ### 添加账号
 
@@ -76,17 +64,7 @@ QQ / 163 等邮箱需要先在服务商后台开启 IMAP 并使用授权码作�
 ## 文档
 
 完整文档（项目介绍、快速开始、账号/邮箱/邮件/搜索/发信等按业务功能划分的
-REST API 参考、MCP、CLI、安全与架构）位于 `site/`，使用 Hugo + OINK 主题，
-中英双语。
-
-```bash
-make docs                     # 前台预览（默认 http://localhost:1313）
-scripts/serve-docs.sh start   # 后台启动，端口被占用时自动顺延（status/stop/log）
-make docs-build               # 构建静态站点到 site/public
-```
-
-`site/public` 可部署到任意静态托管（如 Cloudflare Pages，构建命令
-`hugo --source site`，输出目录 `site/public`）。
+REST API 参考、MCP、CLI、安全与架构）位于 `site/`，中英双语。
 
 ## Roadmap
 
@@ -232,17 +210,6 @@ site/             文档站点（Hugo + OINK，中英双语）
 - 增量同步基于 UID，`UIDVALIDITY` 变化时自动重建缓存。
 - 邮件密码使用随机 `secret.key`（0600）AES-256-GCM 加密；请随数据目录一起备份。
 - 运行日志同时写入数据目录的 `logs/pigeon-YYYY-MM-DD.log`，按本地日期自动分文件。
-
-## 开发
-
-```bash
-make install  # 优先 /usr/local/bin（需要时自动 sudo），不可行则回退 ~/.local/bin
-make test     # 单元测试
-make vet      # go vet
-make run      # 构建并启动
-make dev      # 开发模式：Web UI 从磁盘加载，改动自动刷新浏览器
-make docs     # 本地预览文档站点
-```
 
 ## License
 

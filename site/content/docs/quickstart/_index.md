@@ -1,6 +1,6 @@
 ---
 title: Quick Start
-description: Build Pigeon, start the server and add your first mail account.
+description: Install Pigeon, start the server and add your first mail account.
 weight: 10
 icon: fa-solid fa-rocket
 menus:
@@ -22,17 +22,15 @@ Get Pigeon running and pull your first messages in a few minutes.
 
 ## Requirements
 
-- Go 1.27 or newer to build from source
 - A mail account with IMAP/SMTP access (QQ Mail, 163 and similar providers
   require enabling IMAP and using an app-specific password)
 
-## Build and run
+## Install and run
+
+Install the `pigeon` binary and put it on your `PATH`, then start the server:
 
 ```bash
-git clone https://github.com/mars-base/pigeon
-cd pigeon
-make build          # produces ./pigeon
-./pigeon serve      # http://127.0.0.1:8787
+pigeon serve      # http://127.0.0.1:8787
 ```
 
 On first start Pigeon creates `~/.config/pigeon`, generates an encryption key
@@ -45,16 +43,6 @@ level=INFO msg="pigeon is listening" url=http://127.0.0.1:8787
 
 Keep that token: remote clients need it. Local requests from the loopback
 address do not require it.
-
-### Run with Docker
-
-```bash
-docker build -t pigeon .
-docker run -d --name pigeon -p 8787:8787 -v pigeon-data:/data pigeon
-```
-
-The container listens on `0.0.0.0`; requests arriving through the port mapping
-are not loopback, so the API token is required.
 
 ## Add an account
 
@@ -100,7 +88,7 @@ curl http://127.0.0.1:8787/api/messages/42
 Or from the terminal, without curl:
 
 ```bash
-./pigeon digest --sync --limit 10
+pigeon digest --sync --limit 10
 ```
 
 ## Connect an AI client

@@ -21,7 +21,7 @@ command-line digest.
 Start with the quick start, then jump to the guide for the feature you need.
 The REST API guides are split by business area.
 
-- [Quick Start](quickstart/) — Build, run and add your first account
+- [Quick Start](quickstart/) — Install, run and add your first account
 - [REST API Basics](api/) — Base URL, authentication, errors and conventions
 - [Accounts & Autodetection](accounts/) — Create accounts and detect provider settings
 - [Mailboxes & Sync](mailboxes/) — Mailbox listing, counts and IMAP synchronization
@@ -33,5 +33,4 @@ The REST API guides are split by business area.
 - [CLI](cli/) — `pigeon digest` and other commands
 - [Security & Deployment](security/) — Encryption, tokens and running remotely
 - [Architecture](architecture/) — Components, data flow and storage layout
-- [Development](development/) — Build, test and contribute
 {.cards}

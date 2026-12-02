@@ -1,6 +1,6 @@
 ---
 title: 快速开始
-description: 构建 Pigeon、启动服务并添加第一个邮箱账号。
+description: 安装 Pigeon、启动服务并添加第一个邮箱账号。
 weight: 10
 icon: fa-solid fa-rocket
 menus:
@@ -20,17 +20,15 @@ menus:
 
 ## 环境要求
 
-- Go 1.27 或更新版本（从源码构建）
 - 一个支持 IMAP/SMTP 的邮箱账号（QQ 邮箱、163 等需要先在服务商后台开启 IMAP，
   并使用授权码作为密码）
 
-## 构建与启动
+## 安装与启动
+
+安装 `pigeon` 二进制并加入 `PATH`，然后启动服务：
 
 ```bash
-git clone https://github.com/mars-base/pigeon
-cd pigeon
-make build          # 生成 ./pigeon
-./pigeon serve      # http://127.0.0.1:8787
+pigeon serve      # http://127.0.0.1:8787
 ```
 
 首次启动时 Pigeon 会创建 `~/.config/pigeon` 数据目录、生成加密密钥，并打印一次
@@ -42,15 +40,6 @@ level=INFO msg="pigeon is listening" url=http://127.0.0.1:8787
 ```
 
 请保存好这个 Token，远程客户端需要它；本机回环地址的请求无需鉴权。
-
-### 使用 Docker 运行
-
-```bash
-docker build -t pigeon .
-docker run -d --name pigeon -p 8787:8787 -v pigeon-data:/data pigeon
-```
-
-容器监听 `0.0.0.0`；经端口映射进来的请求不属于回环地址，因此必须携带 API Token。
 
 ## 添加账号
 
@@ -95,7 +84,7 @@ curl http://127.0.0.1:8787/api/messages/42
 也可以直接在终端查看摘要，无需 curl：
 
 ```bash
-./pigeon digest --sync --limit 10
+pigeon digest --sync --limit 10
 ```
 
 ## 接入 AI 客户端
