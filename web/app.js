@@ -8,6 +8,233 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ESCAPES[c]);
 const LIST_LIMIT = 50;
 const AUTO_REFRESH_MS = 30000;
 
+// ---------- i18n ----------
+
+const I18N = {
+  en: {
+    'common.cancel': 'Cancel',
+    'common.done': 'Done',
+    'common.colon': ': ',
+    'common.listSep': ', ',
+    'sidebar.accountsAria': 'Accounts and mailboxes',
+    'sidebar.menu': 'Menu',
+    'sidebar.theme': 'Toggle theme',
+    'sidebar.addAccount': 'Add account',
+    'sidebar.settings': 'Settings',
+    'sidebar.syncAccount': 'Sync this account',
+    'sidebar.emptyMailboxes': 'No mailboxes yet — click sync',
+    'list.defaultTitle': 'Mail',
+    'list.syncMailbox': 'Sync this mailbox',
+    'list.loadMore': 'Load more',
+    'list.emptyTitle': 'No messages',
+    'list.emptyHint': 'Click the sync button in the top right to fetch mail',
+    'list.failed': 'Failed to load',
+    'list.moreFailed': 'Failed to load more: {error}',
+    'list.counts': '{total} messages · {unread} unread',
+    'msg.noSender': '(unknown sender)',
+    'msg.noSubject': '(no subject)',
+    'msg.attachment': 'Attachment',
+    'msg.hasAttachment': 'Has attachments',
+    'msg.star': 'Star',
+    'reader.emptyTitle': 'Select a message',
+    'reader.emptyHint': 'Open a message from the list to read it.',
+    'reader.frameTitle': 'Message body',
+    'reader.backToList': 'Back to list',
+    'reader.to': 'To: {to}',
+    'reader.noBody': '(no body)',
+    'reader.bodyError': 'Failed to fetch the body: {error}',
+    'reader.imagesBlocked': 'Remote images are blocked for privacy',
+    'reader.showImages': 'Show images',
+    'reader.loading': 'Loading message…',
+    'reader.loadFailed': 'Failed to load: {error}',
+    'sync.syncing': 'Syncing…',
+    'sync.lastAt': 'Last synced {ago}',
+    'sync.never': 'Never synced',
+    'sync.lastAtTitle': 'Last synced: {time}',
+    'time.never': 'never',
+    'time.justNow': 'just now',
+    'time.minutesAgo': '{n} min ago',
+    'time.hoursAgo': '{n} h ago',
+    'time.daysAgo': '{n} d ago',
+    'toast.syncDone': 'Synced{detail}',
+    'toast.syncFailed': 'Sync failed: {error}',
+    'toast.newMail': 'Received {n} new messages',
+    'toast.newMailAccount': 'Received {n} new messages — {account}',
+    'toast.refreshFailed': 'Failed to refresh mailboxes: {error}',
+    'toast.starFailed': 'Action failed: {error}',
+    'toast.selectFirst': 'Select a mailbox first',
+    'toast.accountAdded': 'Account added — click sync to fetch mail',
+    'toast.loggedIn': 'Signed in as {email}',
+    'toast.listLoadFailed': 'Failed to load messages: {error}',
+    'parts.mailboxes': '{n} mailboxes',
+    'parts.newMessages': '{n} new messages',
+    'parts.total': '{n} total',
+    'error.network': 'Cannot reach the Pigeon service',
+    'error.authRequired': 'A valid API token is required',
+    'auth.invalidToken': 'Invalid token, please retry',
+    'auth.connectFailed': 'Connection failed',
+    'auth.intro': 'Remote access requires an API token. Create one on the server with <code>pigeon token create</code>, or use the initial token from the startup log.',
+    'auth.connect': 'Connect',
+    'setup.title': 'Sign in to your mailbox',
+    'setup.intro': 'Enter your email address and password (use an app password for QQ / 163 etc.). Pigeon detects the provider and performs the first sync via the REST API.',
+    'setup.email': 'Email address',
+    'setup.password': 'Password / app password',
+    'setup.passwordPh': 'Mailbox password or app password',
+    'setup.advanced': 'Server settings (skip if detected automatically)',
+    'setup.imapServer': 'IMAP server',
+    'setup.smtpServer': 'SMTP server',
+    'setup.imapSecurity': 'IMAP encryption',
+    'setup.smtpSecurity': 'SMTP encryption',
+    'setup.security.none': 'No encryption',
+    'setup.displayName': 'Display name (optional)',
+    'setup.displayNamePh': 'Defaults to the email address',
+    'setup.submit': 'Sign in',
+    'setup.showPassword': 'Show password',
+    'setup.hidePassword': 'Hide password',
+    'setup.emailRequired': 'Enter a valid email address',
+    'setup.passwordRequired': 'Enter your password or app password',
+    'setup.detectFailed': 'Could not auto-detect the provider — fill in the server settings below.',
+    'setup.detectFailedManual': 'Could not detect this provider — fill in the IMAP / SMTP servers under server settings.',
+    'setup.detecting': 'Detecting provider…',
+    'setup.detected': 'Detected: {provider}',
+    'setup.providerFallback': 'your provider',
+    'setup.guess': 'Unknown provider{provider} — guessed common settings. Check the server settings below.',
+    'setup.providerParen': ' ({provider})',
+    'setup.helpLink': 'App password / help',
+    'setup.busyDetect': 'Detecting…',
+    'setup.busyConnect': 'Connecting…',
+    'setup.busySync': 'Syncing mail…',
+    'setup.busy': 'Working…',
+    'setup.loginFailed': 'Sign-in failed: {error}',
+    'setup.webmailOpened': 'Opened {link} in a new tab',
+    'setup.webmailNeeded': 'Need an app password? Open {link}',
+    'setup.webmailHint': ' — after signing in, enable IMAP under “Settings → POP3/SMTP/IMAP”, create an app password and paste it into the password field above.',
+    'webmail.netease': 'NetEase Mail',
+    'webmail.qq': 'QQ Mail',
+    'webmail.foxmail': 'Foxmail',
+    'webmail.link': '{name} webmail',
+    'settings.title': 'Settings',
+    'settings.language': 'Display language',
+    'settings.languageHint': 'Applies to the web interface in this browser.',
+  },
+  zh: {
+    'common.cancel': '取消',
+    'common.done': '完成',
+    'common.colon': '：',
+    'common.listSep': '，',
+    'sidebar.accountsAria': '账号与邮箱',
+    'sidebar.menu': '菜单',
+    'sidebar.theme': '切换主题',
+    'sidebar.addAccount': '添加账号',
+    'sidebar.settings': '设置',
+    'sidebar.syncAccount': '同步此账号',
+    'sidebar.emptyMailboxes': '暂无邮箱，点击同步',
+    'list.defaultTitle': '邮件',
+    'list.syncMailbox': '同步当前邮箱',
+    'list.loadMore': '加载更多',
+    'list.emptyTitle': '没有邮件',
+    'list.emptyHint': '点击右上角同步按钮拉取最新邮件',
+    'list.failed': '加载失败',
+    'list.moreFailed': '加载更多失败：{error}',
+    'list.counts': '{total} 封 · {unread} 封未读',
+    'msg.noSender': '(未知发件人)',
+    'msg.noSubject': '(无主题)',
+    'msg.attachment': '附件',
+    'msg.hasAttachment': '含附件',
+    'msg.star': '星标',
+    'reader.emptyTitle': '选择一封邮件',
+    'reader.emptyHint': '从左侧列表中打开邮件阅读。',
+    'reader.frameTitle': '邮件正文',
+    'reader.backToList': '返回列表',
+    'reader.to': '收件人：{to}',
+    'reader.noBody': '(无正文)',
+    'reader.bodyError': '正文获取失败：{error}',
+    'reader.imagesBlocked': '为保护隐私，远程图片已拦截',
+    'reader.showImages': '显示图片',
+    'reader.loading': '正在加载邮件…',
+    'reader.loadFailed': '加载失败：{error}',
+    'sync.syncing': '同步中…',
+    'sync.lastAt': '上次同步 {ago}',
+    'sync.never': '尚未同步',
+    'sync.lastAtTitle': '上次同步：{time}',
+    'time.never': '从未',
+    'time.justNow': '刚刚',
+    'time.minutesAgo': '{n} 分钟前',
+    'time.hoursAgo': '{n} 小时前',
+    'time.daysAgo': '{n} 天前',
+    'toast.syncDone': '同步完成{detail}',
+    'toast.syncFailed': '同步失败：{error}',
+    'toast.newMail': '收到 {n} 封新邮件',
+    'toast.newMailAccount': '收到 {n} 封新邮件（{account}）',
+    'toast.refreshFailed': '刷新邮箱列表失败：{error}',
+    'toast.starFailed': '操作失败：{error}',
+    'toast.selectFirst': '请先选择一个邮箱',
+    'toast.accountAdded': '账号已添加，点击同步按钮获取邮件',
+    'toast.loggedIn': '已登录 {email}',
+    'toast.listLoadFailed': '加载邮件列表失败：{error}',
+    'parts.mailboxes': '{n} 个邮箱',
+    'parts.newMessages': '{n} 封新邮件',
+    'parts.total': '共 {n} 封',
+    'error.network': '无法连接到 Pigeon 服务',
+    'error.authRequired': '需要有效的 API Token 才能访问',
+    'auth.invalidToken': 'Token 无效，请重试',
+    'auth.connectFailed': '连接失败',
+    'auth.intro': '远程访问需要 API Token。可在服务器上运行 <code>pigeon token create</code> 生成，或从启动日志中获取初始 Token。',
+    'auth.connect': '连接',
+    'setup.title': '登录邮箱',
+    'setup.intro': '输入邮箱地址与密码（QQ / 163 等需使用授权码），Pigeon 会自动识别服务商并通过 API 完成首次同步。',
+    'setup.email': '邮箱地址',
+    'setup.password': '密码 / 授权码',
+    'setup.passwordPh': '邮箱密码或服务商授权码',
+    'setup.advanced': '服务器设置（自动识别可忽略）',
+    'setup.imapServer': 'IMAP 服务器',
+    'setup.smtpServer': 'SMTP 服务器',
+    'setup.imapSecurity': 'IMAP 加密方式',
+    'setup.smtpSecurity': 'SMTP 加密方式',
+    'setup.security.none': '无加密',
+    'setup.displayName': '显示名称（可选）',
+    'setup.displayNamePh': '默认使用邮箱地址',
+    'setup.submit': '登录',
+    'setup.showPassword': '显示密码',
+    'setup.hidePassword': '隐藏密码',
+    'setup.emailRequired': '请输入有效的邮箱地址',
+    'setup.passwordRequired': '请输入密码或授权码',
+    'setup.detectFailed': '未能自动识别服务商，可在下方“服务器设置”中手动填写',
+    'setup.detectFailedManual': '无法自动识别此邮箱的服务商，请在“服务器设置”中手动填写 IMAP / SMTP 地址',
+    'setup.detecting': '正在识别服务商…',
+    'setup.detected': '已识别：{provider}',
+    'setup.providerFallback': '服务商',
+    'setup.guess': '未收录该服务商{provider}，已按常见配置推测，请检查服务器设置',
+    'setup.providerParen': '（{provider}）',
+    'setup.helpLink': '获取授权码 / 帮助',
+    'setup.busyDetect': '识别服务商…',
+    'setup.busyConnect': '连接邮箱…',
+    'setup.busySync': '正在同步邮件…',
+    'setup.busy': '处理中…',
+    'setup.loginFailed': '登录失败：{error}',
+    'setup.webmailOpened': '已在新标签页打开 {link}',
+    'setup.webmailNeeded': '需要授权码？打开 {link}',
+    'setup.webmailHint': '：登录后在“设置 → POP3/SMTP/IMAP”开启服务并生成授权码，填到上方的密码框。',
+    'webmail.netease': '网易邮箱',
+    'webmail.qq': 'QQ 邮箱',
+    'webmail.foxmail': 'Foxmail 邮箱',
+    'webmail.link': '{name}网页版',
+    'settings.title': '设置',
+    'settings.language': '显示语言',
+    'settings.languageHint': '仅应用于当前浏览器中的 Web 界面。',
+  },
+};
+
+function t(key, vars) {
+  let s = (I18N[state.lang] && I18N[state.lang][key]) || I18N.en[key] || key;
+  if (vars) {
+    for (const k of Object.keys(vars)) s = s.split(`{${k}}`).join(String(vars[k]));
+  }
+  return s;
+}
+
+// ---------- icons ----------
+
 const ICON_PATHS = {
   mail: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
   inbox: '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
@@ -17,6 +244,7 @@ const ICON_PATHS = {
   alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
   folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
   refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+  chevron: '<path d="m6 9 6 6 6-6"/>',
   star: '<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
   moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
@@ -34,6 +262,8 @@ function icon(name, size = 18, filled = false) {
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="${fill}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 }
 
+// ---------- formatting ----------
+
 function fmtSize(n) {
   if (!n) return '0 B';
   if (n > 1048576) return (n / 1048576).toFixed(1) + ' MB';
@@ -47,7 +277,11 @@ function fmtDate(ts) {
   if (d.toDateString() === now.toDateString()) {
     return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
   }
-  if (d.getFullYear() === now.getFullYear()) return `${d.getMonth() + 1}月${d.getDate()}日`;
+  if (d.getFullYear() === now.getFullYear()) {
+    return state.lang === 'zh'
+      ? `${d.getMonth() + 1}月${d.getDate()}日`
+      : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  }
   return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
 }
 
@@ -58,12 +292,12 @@ function fmtFull(ts) {
 }
 
 function fmtAgo(ts) {
-  if (!ts) return '从未';
+  if (!ts) return t('time.never');
   const diff = Math.max(0, Math.floor(Date.now() / 1000 - ts));
-  if (diff < 60) return '刚刚';
-  if (diff < 3600) return `${Math.floor(diff / 60)} 分钟前`;
-  if (diff < 86400) return `${Math.floor(diff / 3600)} 小时前`;
-  return `${Math.floor(diff / 86400)} 天前`;
+  if (diff < 60) return t('time.justNow');
+  if (diff < 3600) return t('time.minutesAgo', { n: Math.floor(diff / 60) });
+  if (diff < 86400) return t('time.hoursAgo', { n: Math.floor(diff / 3600) });
+  return t('time.daysAgo', { n: Math.floor(diff / 86400) });
 }
 
 // ---------- API client ----------
@@ -84,7 +318,7 @@ async function api(path, { method = 'GET', body } = {}) {
   try {
     res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   } catch {
-    throw new ApiError(0, '无法连接到 Pigeon 服务');
+    throw new ApiError(0, t('error.network'));
   }
   if (res.status === 204) return null;
   const text = await res.text();
@@ -93,7 +327,7 @@ async function api(path, { method = 'GET', body } = {}) {
     try { data = JSON.parse(text); } catch { /* non-JSON body */ }
   }
   if (!res.ok) {
-    if (res.status === 401) showAuth('需要有效的 API Token 才能访问');
+    if (res.status === 401) showAuth(t('error.authRequired'));
     throw new ApiError(res.status, (data && data.error) || `HTTP ${res.status}`);
   }
   return data;
@@ -102,13 +336,15 @@ async function api(path, { method = 'GET', body } = {}) {
 // ---------- state ----------
 
 const state = {
+  lang: localStorage.getItem('pigeon.lang') === 'zh' ? 'zh' : 'en',
   accounts: [],
   mailboxes: new Map(), // accountId -> Mailbox[]
+  expandedAccounts: new Set(),
   sel: null,            // {accountId, mailbox}
   messages: [],
   listSeq: 0,
   loading: false,
-  syncing: 0,
+  syncingAccounts: new Set(),
   current: null,
   allowImages: false,
   setupFirstRun: false,
@@ -140,17 +376,37 @@ function toast(message, type = '') {
   setTimeout(() => el.remove(), 3500);
 }
 
+// ---------- i18n application ----------
+
+function applyLang() {
+  document.documentElement.lang = state.lang === 'zh' ? 'zh-CN' : 'en';
+  for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
+  for (const el of document.querySelectorAll('[data-i18n-html]')) el.innerHTML = t(el.dataset.i18nHtml);
+  for (const el of document.querySelectorAll('[data-i18n-ph]')) el.placeholder = t(el.dataset.i18nPh);
+  for (const el of document.querySelectorAll('[data-i18n-title]')) el.title = t(el.dataset.i18nTitle);
+  for (const el of document.querySelectorAll('[data-i18n-aria]')) el.setAttribute('aria-label', t(el.dataset.i18nAria));
+  $('settings-lang').value = state.lang;
+  renderPwToggle();
+  if (!$('setup-submit').disabled) $('setup-submit').textContent = t('setup.submit');
+  renderSidebar();
+  updateMailboxSub();
+  updateAccountSyncInfo();
+  if (state.sel && !state.loading) renderMessages();
+  if (state.current && state.current.subject !== undefined) renderReader(state.current);
+}
+
 // ---------- boot ----------
 
 async function boot() {
   initTheme();
+  applyLang();
   bindStatic();
   startAutoRefresh();
   try {
     await enterApp();
   } catch (err) {
     if (err.status === 401) showAuth('');
-    else toast(err.message || '加载失败', 'error');
+    else toast(err.message || t('list.failed'), 'error');
   }
 }
 
@@ -177,7 +433,6 @@ async function loadMailboxes() {
       if (err.status === 401) throw err;
     }
   }));
-  updateSyncStatus();
 }
 
 function isNoselect(mb) {
@@ -225,6 +480,12 @@ function renderSidebar() {
     const sorted = [...list].sort((a, b) => (isInbox(b) - isInbox(a)));
     const hue = (acc.id * 47) % 360;
     const initial = String(acc.name || acc.email || '?').trim().charAt(0).toUpperCase();
+    const syncing = state.syncingAccounts.has(acc.id);
+    const at = accountLastSync(acc.id);
+    const expanded = state.expandedAccounts.has(acc.id);
+    const meta = acc.name && acc.name !== acc.email
+      ? `<strong>${esc(acc.name)}</strong><small>${esc(acc.email)}</small>`
+      : `<strong>${esc(acc.email)}</strong>`;
     const items = sorted.map((mb) => {
       const active = state.sel && state.sel.accountId === acc.id && state.sel.mailbox.id === mb.id;
       return `<li class="mailbox${active ? ' active' : ''}" data-account="${acc.id}" data-mailbox="${mb.id}">
@@ -234,14 +495,22 @@ function renderSidebar() {
       </li>`;
     }).join('');
     return `<div class="account">
-      <div class="account-head">
+      <div class="account-head" data-account-toggle="${acc.id}" role="button" tabindex="0" aria-expanded="${expanded}">
         <span class="avatar" style="--hue:${hue}">${esc(initial)}</span>
-        <span class="account-meta"><strong>${esc(acc.name || acc.email)}</strong><small>${esc(acc.email)}</small></span>
-        <button class="account-sync icon-btn" data-account-sync="${acc.id}" title="同步此账号" aria-label="同步此账号">${icon('refresh', 15)}</button>
+        <span class="account-meta">${meta}</span>
+        <span class="account-chevron" aria-hidden="true">${icon('chevron', 15)}</span>
+        <button class="account-sync icon-btn${syncing ? ' spinning' : ''}" data-account-sync="${acc.id}" title="${esc(t('sidebar.syncAccount'))}" aria-label="${esc(t('sidebar.syncAccount'))}">${icon('refresh', 15)}</button>
       </div>
-      <ul class="mailbox-list">${items || '<li class="mailbox-empty">暂无邮箱，点击同步</li>'}</ul>
+      <p class="account-sync-status${syncing ? ' syncing' : ''}" data-sync-status="${acc.id}" title="${at ? esc(t('sync.lastAtTitle', { time: fmtFull(at) })) : ''}">${esc(accountSyncText(acc.id))}</p>
+      <ul class="mailbox-list"${expanded ? '' : ' hidden'}>${items || `<li class="mailbox-empty">${esc(t('sidebar.emptyMailboxes'))}</li>`}</ul>
     </div>`;
   }).join('');
+}
+
+function toggleAccount(accountId) {
+  if (state.expandedAccounts.has(accountId)) state.expandedAccounts.delete(accountId);
+  else state.expandedAccounts.add(accountId);
+  renderSidebar();
 }
 
 async function refreshMailboxes(accountId, { silent = false } = {}) {
@@ -249,7 +518,7 @@ async function refreshMailboxes(accountId, { silent = false } = {}) {
     state.mailboxes.set(accountId, await api(`/api/accounts/${accountId}/mailboxes`));
   } catch (err) {
     if (err.status === 401) return;
-    if (!silent) toast('刷新邮箱列表失败：' + err.message, 'error');
+    if (!silent) toast(t('toast.refreshFailed', { error: err.message }), 'error');
   }
   renderSidebar();
 }
@@ -267,32 +536,42 @@ function emptyList(title, hint) {
 function updateMailboxSub() {
   if (!state.sel) return;
   const mb = state.sel.mailbox;
-  $('mailbox-sub').textContent = `${mb.total || 0} 封 · ${mb.unread || 0} 封未读`;
+  $('mailbox-sub').textContent = t('list.counts', { total: mb.total || 0, unread: mb.unread || 0 });
 }
 
-function updateSyncStatus() {
-  const el = $('sync-status');
-  el.classList.toggle('syncing', state.syncing > 0);
+function accountLastSync(accountId) {
   let at = 0;
-  if (state.sel) {
-    at = state.sel.mailbox.lastSyncAt || 0;
-  } else {
-    for (const list of state.mailboxes.values()) {
-      for (const m of list) at = Math.max(at, m.lastSyncAt || 0);
-    }
+  for (const m of state.mailboxes.get(accountId) || []) at = Math.max(at, m.lastSyncAt || 0);
+  return at;
+}
+
+function accountSyncText(accountId) {
+  if (state.syncingAccounts.has(accountId)) return t('sync.syncing');
+  const at = accountLastSync(accountId);
+  return at ? t('sync.lastAt', { ago: fmtAgo(at) }) : t('sync.never');
+}
+
+function updateAccountSyncInfo() {
+  for (const acc of state.accounts) {
+    const syncing = state.syncingAccounts.has(acc.id);
+    document.querySelector(`[data-account-sync="${acc.id}"]`)?.classList.toggle('spinning', syncing);
+    const el = document.querySelector(`[data-sync-status="${acc.id}"]`);
+    if (!el) continue;
+    const at = accountLastSync(acc.id);
+    el.classList.toggle('syncing', syncing);
+    el.textContent = accountSyncText(acc.id);
+    el.title = at ? t('sync.lastAtTitle', { time: fmtFull(at) }) : '';
   }
-  el.textContent = state.syncing > 0 ? '同步中…' : at ? `上次同步 ${fmtAgo(at)}` : '尚未同步';
-  el.title = at ? `上次同步：${fmtFull(at)}` : '';
 }
 
-function syncBegin() {
-  state.syncing++;
-  updateSyncStatus();
+function syncBegin(accountId) {
+  state.syncingAccounts.add(accountId);
+  updateAccountSyncInfo();
 }
 
-function syncEnd() {
-  state.syncing = Math.max(0, state.syncing - 1);
-  updateSyncStatus();
+function syncEnd(accountId) {
+  state.syncingAccounts.delete(accountId);
+  updateAccountSyncInfo();
   updateMailboxSub();
 }
 
@@ -303,7 +582,6 @@ async function selectMailbox(accountId, mailbox) {
   renderSidebar();
   $('mailbox-title').textContent = mailbox.name || mailbox.path;
   updateMailboxSub();
-  updateSyncStatus();
   state.messages = [];
   state.listSeq++;
   $('message-list').innerHTML = skeletonRows(6);
@@ -326,8 +604,8 @@ async function loadMessages(append = false) {
     $('btn-more').hidden = data.length < LIST_LIMIT;
   } catch (err) {
     if (seq !== state.listSeq) return;
-    if (!append) $('message-list').innerHTML = emptyList('加载失败', err.message);
-    else toast('加载更多失败：' + err.message, 'error');
+    if (!append) $('message-list').innerHTML = emptyList(t('list.failed'), err.message);
+    else toast(t('list.moreFailed', { error: err.message }), 'error');
   } finally {
     if (seq === state.listSeq) state.loading = false;
   }
@@ -335,7 +613,7 @@ async function loadMessages(append = false) {
 
 function msgRow(m) {
   const from = (m.from && m.from[0]) || {};
-  const name = from.name || from.address || '(未知发件人)';
+  const name = from.name || from.address || t('msg.noSender');
   const initial = name.trim().charAt(0).toUpperCase();
   const hue = (m.id * 53) % 360;
   const active = state.current && state.current.id === m.id;
@@ -343,12 +621,12 @@ function msgRow(m) {
     <span class="avatar sm" style="--hue:${hue}">${esc(initial)}</span>
     <div class="msg-main">
       <div class="msg-top"><span class="msg-sender">${esc(name)}</span><time>${fmtDate(m.date)}</time></div>
-      <div class="msg-subject">${esc(m.subject || '(无主题)')}</div>
+      <div class="msg-subject">${esc(m.subject || t('msg.noSubject'))}</div>
       <div class="msg-snippet">${esc(m.snippet || '')}</div>
-      ${m.hasAttachments ? `<span class="msg-chip">${icon('paperclip', 11)} 附件</span>` : ''}
+      ${m.hasAttachments ? `<span class="msg-chip">${icon('paperclip', 11)} ${esc(t('msg.attachment'))}</span>` : ''}
     </div>
     <div class="msg-side">
-      <button class="msg-star" data-star="${m.id}" title="星标" aria-label="星标">${icon('star', 15, !!m.flagged)}</button>
+      <button class="msg-star" data-star="${m.id}" title="${esc(t('msg.star'))}" aria-label="${esc(t('msg.star'))}">${icon('star', 15, !!m.flagged)}</button>
       <span class="msg-dot"></span>
     </div>
   </div>`;
@@ -357,7 +635,7 @@ function msgRow(m) {
 function renderMessages() {
   const box = $('message-list');
   if (!state.messages.length) {
-    box.innerHTML = emptyList('没有邮件', '点击右上角同步按钮拉取最新邮件');
+    box.innerHTML = emptyList(t('list.emptyTitle'), t('list.emptyHint'));
     return;
   }
   box.innerHTML = state.messages.map(msgRow).join('');
@@ -374,7 +652,7 @@ async function toggleStar(id) {
     renderMessages();
     if (state.current && state.current.id === id) renderReader(state.current);
   } catch (err) {
-    toast('操作失败：' + err.message, 'error');
+    toast(t('toast.starFailed', { error: err.message }), 'error');
   }
 }
 
@@ -397,7 +675,7 @@ function htmlFrame(html) {
   const doc = '<!doctype html><html><head><meta charset="utf-8">' +
     `<meta http-equiv="Content-Security-Policy" content="${csp}">` +
     `<base target="_blank"><style>${style}</style></head><body>${html}</body></html>`;
-  return `<iframe sandbox="allow-popups allow-popups-to-escape-sandbox" title="邮件正文" srcdoc="${esc(doc)}"></iframe>`;
+  return `<iframe sandbox="allow-popups allow-popups-to-escape-sandbox" title="${esc(t('reader.frameTitle'))}" srcdoc="${esc(doc)}"></iframe>`;
 }
 
 function renderReader(msg) {
@@ -405,26 +683,26 @@ function renderReader(msg) {
   $('reader-empty').hidden = true;
   view.hidden = false;
   const from = (msg.from && msg.from[0]) || {};
-  const fromName = from.name || from.address || '(未知发件人)';
+  const fromName = from.name || from.address || t('msg.noSender');
   const to = (msg.to || []).map((a) => a.name || a.address).filter(Boolean).join(', ');
   const hue = (msg.id * 53) % 360;
   const initial = fromName.trim().charAt(0).toUpperCase();
   const hasHtml = !!msg.bodyHtml;
   const banners = [];
-  if (msg.bodyError) banners.push(`<div class="reader-banner error">正文获取失败：${esc(msg.bodyError)}</div>`);
+  if (msg.bodyError) banners.push(`<div class="reader-banner error">${t('reader.bodyError', { error: esc(msg.bodyError) })}</div>`);
   if (hasHtml && !state.allowImages) {
-    banners.push(`<div class="reader-banner">${icon('shield', 15)} 为保护隐私，远程图片已拦截<button class="link-btn" id="btn-show-images">显示图片</button></div>`);
+    banners.push(`<div class="reader-banner">${icon('shield', 15)} ${t('reader.imagesBlocked')}<button class="link-btn" id="btn-show-images">${t('reader.showImages')}</button></div>`);
   }
   const body = hasHtml
     ? htmlFrame(msg.bodyHtml)
-    : `<pre class="mail-text">${esc(msg.bodyText || '(无正文)')}</pre>`;
+    : `<pre class="mail-text">${esc(msg.bodyText || t('reader.noBody'))}</pre>`;
   view.innerHTML = `
     <div class="reader-head">
       <div class="reader-top">
-        <button class="icon-btn only-mobile" id="btn-reader-back" title="返回列表" aria-label="返回列表">${icon('back', 18)}</button>
-        <h2 class="reader-subject">${esc(msg.subject || '(无主题)')}</h2>
+        <button class="icon-btn only-mobile" id="btn-reader-back" title="${esc(t('reader.backToList'))}" aria-label="${esc(t('reader.backToList'))}">${icon('back', 18)}</button>
+        <h2 class="reader-subject">${esc(msg.subject || t('msg.noSubject'))}</h2>
         <div class="reader-actions">
-          <button class="icon-btn${msg.flagged ? ' active' : ''}" id="btn-reader-star" title="星标" aria-label="星标">${icon('star', 17, !!msg.flagged)}</button>
+          <button class="icon-btn${msg.flagged ? ' active' : ''}" id="btn-reader-star" title="${esc(t('msg.star'))}" aria-label="${esc(t('msg.star'))}">${icon('star', 17, !!msg.flagged)}</button>
         </div>
       </div>
       <div class="reader-meta">
@@ -432,7 +710,7 @@ function renderReader(msg) {
         <span class="reader-from">
           <strong>${esc(fromName)}</strong>
           ${from.address && from.name ? `<span class="addr">&lt;${esc(from.address)}&gt;</span>` : ''}
-          <div class="reader-to">收件人：${esc(to || '—')}</div>
+          <div class="reader-to">${t('reader.to', { to: esc(to || '—') })}</div>
         </span>
         <span class="reader-date">${fmtFull(msg.date)}</span>
       </div>
@@ -442,7 +720,7 @@ function renderReader(msg) {
     <div class="reader-foot">
       <span class="chip">${icon(mailboxIcon({ path: msg.mailbox, attrs: [] }), 12)} ${esc(msg.mailbox || '')}</span>
       <span class="chip">${fmtSize(msg.size)}</span>
-      ${msg.hasAttachments ? `<span class="chip">${icon('paperclip', 12)} 含附件</span>` : ''}
+      ${msg.hasAttachments ? `<span class="chip">${icon('paperclip', 12)} ${esc(t('msg.hasAttachment'))}</span>` : ''}
     </div>`;
   $('btn-reader-back')?.addEventListener('click', () => document.body.classList.remove('reading'));
   $('btn-reader-star')?.addEventListener('click', () => toggleStar(msg.id));
@@ -461,14 +739,14 @@ async function openMessage(id) {
   const view = $('reader-view');
   $('reader-empty').hidden = true;
   view.hidden = false;
-  view.innerHTML = '<div class="reader-loading"><span class="spinner"></span>正在加载邮件…</div>';
+  view.innerHTML = `<div class="reader-loading"><span class="spinner"></span>${esc(t('reader.loading'))}</div>`;
   try {
     const msg = await api(`/api/messages/${id}`);
     state.current = msg;
     renderReader(msg);
     if (!msg.seen) markSeen(msg);
   } catch (err) {
-    view.innerHTML = `<div class="reader-loading">加载失败：${esc(err.message)}</div>`;
+    view.innerHTML = `<div class="reader-loading">${t('reader.loadFailed', { error: esc(err.message) })}</div>`;
   }
 }
 
@@ -499,15 +777,22 @@ function adjustUnread(msg, delta) {
 
 // ---------- sync ----------
 
-async function syncAccount(accountId, btn) {
-  btn?.classList.add('spinning');
-  syncBegin();
+function syncSummary(res, keys) {
+  const parts = [];
+  for (const { field, key } of keys) {
+    if (res && res[field]) parts.push(t(key, { n: res[field] }));
+  }
+  return parts.length ? t('common.colon') + parts.join(t('common.listSep')) : '';
+}
+
+async function syncAccount(accountId) {
+  syncBegin(accountId);
   try {
     const res = await api(`/api/accounts/${accountId}/sync`, { method: 'POST', body: {} });
-    const parts = [];
-    if (res && res.mailboxes) parts.push(`${res.mailboxes} 个邮箱`);
-    if (res && res.newMessages) parts.push(`${res.newMessages} 封新邮件`);
-    toast('同步完成' + (parts.length ? '：' + parts.join('，') : ''), 'success');
+    toast(t('toast.syncDone', { detail: syncSummary(res, [
+      { field: 'mailboxes', key: 'parts.mailboxes' },
+      { field: 'newMessages', key: 'parts.newMessages' },
+    ]) }), 'success');
     await refreshMailboxes(accountId);
     if (state.sel && state.sel.accountId === accountId) {
       const mb = (state.mailboxes.get(accountId) || []).find((m) => m.id === state.sel.mailbox.id);
@@ -518,27 +803,26 @@ async function syncAccount(accountId, btn) {
       await loadMessages();
     }
   } catch (err) {
-    toast('同步失败：' + err.message, 'error');
+    toast(t('toast.syncFailed', { error: err.message }), 'error');
   } finally {
-    syncEnd();
-    btn?.classList.remove('spinning');
+    syncEnd(accountId);
   }
 }
 
 async function syncCurrent(btn) {
   if (!state.sel) {
-    toast('请先选择一个邮箱');
+    toast(t('toast.selectFirst'));
     return;
   }
   const { accountId, mailbox } = state.sel;
   btn?.classList.add('spinning');
-  syncBegin();
+  syncBegin(accountId);
   try {
     const res = await api(`/api/accounts/${accountId}/sync`, { method: 'POST', body: { mailbox: mailbox.path } });
-    const parts = [];
-    if (res && res.newMessages) parts.push(`${res.newMessages} 封新邮件`);
-    if (res && res.total) parts.push(`共 ${res.total} 封`);
-    toast('同步完成' + (parts.length ? '：' + parts.join('，') : ''), 'success');
+    toast(t('toast.syncDone', { detail: syncSummary(res, [
+      { field: 'newMessages', key: 'parts.newMessages' },
+      { field: 'total', key: 'parts.total' },
+    ]) }), 'success');
     await refreshMailboxes(accountId);
     const mb = (state.mailboxes.get(accountId) || []).find((m) => m.id === state.sel.mailbox.id);
     if (mb) {
@@ -547,9 +831,9 @@ async function syncCurrent(btn) {
     }
     await loadMessages();
   } catch (err) {
-    toast('同步失败：' + err.message, 'error');
+    toast(t('toast.syncFailed', { error: err.message }), 'error');
   } finally {
-    syncEnd();
+    syncEnd(accountId);
     btn?.classList.remove('spinning');
   }
 }
@@ -559,37 +843,48 @@ async function syncCurrent(btn) {
 let autoRefreshTimer = null;
 
 async function autoRefresh() {
-  if (state.syncing > 0 || document.hidden || !state.accounts.length) return;
-  if (!$('setup-overlay').hidden || !$('auth-overlay').hidden) return;
-  const sel = state.sel;
-  const target = sel ? { accountId: sel.accountId } : findInbox();
+  if (state.syncingAccounts.size > 0 || document.hidden || !state.accounts.length) return;
+  if (!$('setup-overlay').hidden || !$('settings-overlay').hidden || !$('auth-overlay').hidden) return;
+  for (const acc of state.accounts) {
+    if (state.syncingAccounts.size > 0) return;
+    await autoSyncAccount(acc);
+  }
+}
+
+async function autoSyncAccount(acc) {
+  const sel = state.sel && state.sel.accountId === acc.id ? state.sel : null;
+  const target = sel ? sel.mailbox : (state.mailboxes.get(acc.id) || []).find(isInbox);
   if (!target) return;
-  syncBegin();
+  syncBegin(acc.id);
   try {
-    const body = sel ? { mailbox: sel.mailbox.path } : {};
-    const res = await api(`/api/accounts/${target.accountId}/sync`, { method: 'POST', body });
-    await refreshMailboxes(target.accountId, { silent: true });
+    const res = await api(`/api/accounts/${acc.id}/sync`, { method: 'POST', body: { mailbox: target.path } });
+    await refreshMailboxes(acc.id, { silent: true });
     if (sel && state.sel === sel && !state.loading && state.messages.length <= LIST_LIMIT) {
-      const mb = (state.mailboxes.get(target.accountId) || []).find((m) => m.id === sel.mailbox.id);
+      const mb = (state.mailboxes.get(acc.id) || []).find((m) => m.id === sel.mailbox.id);
       if (mb) sel.mailbox = mb;
       await loadMessages();
     }
-    if (res && res.newMessages > 0) toast(`收到 ${res.newMessages} 封新邮件`, 'success');
+    if (res && res.newMessages > 0) {
+      const key = state.accounts.length > 1 ? 'toast.newMailAccount' : 'toast.newMail';
+      toast(t(key, { n: res.newMessages, account: acc.email }), 'success');
+    }
   } catch {
     // transient network or IMAP errors: retry on the next tick
   } finally {
-    syncEnd();
+    syncEnd(acc.id);
   }
 }
 
 function startAutoRefresh() {
   if (autoRefreshTimer) return;
   autoRefreshTimer = setInterval(autoRefresh, AUTO_REFRESH_MS);
-  setInterval(updateSyncStatus, AUTO_REFRESH_MS);
+  setInterval(updateAccountSyncInfo, AUTO_REFRESH_MS);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) autoRefresh();
   });
 }
+
+// ---------- account setup ----------
 
 function setupError(message) {
   const el = $('setup-error');
@@ -619,7 +914,7 @@ function renderPwToggle() {
   const btn = $('btn-toggle-password');
   const visible = $('setup-password').type === 'text';
   btn.innerHTML = icon(visible ? 'eyeOff' : 'eye', 17);
-  btn.title = visible ? '隐藏密码' : '显示密码';
+  btn.title = t(visible ? 'setup.hidePassword' : 'setup.showPassword');
   btn.setAttribute('aria-label', btn.title);
   btn.setAttribute('aria-pressed', String(visible));
 }
@@ -659,36 +954,38 @@ function autofillServers(res) {
 
 async function runDetect(email) {
   const seq = ++state.detectSeq;
-  setDetectHint('<span class="spinner"></span> 正在识别服务商…');
+  setDetectHint(`<span class="spinner"></span> ${esc(t('setup.detecting'))}`);
   try {
     const res = await api('/api/detect?email=' + encodeURIComponent(email));
     if (seq !== state.detectSeq) return null;
     state.detectedFor = email;
     autofillServers(res);
-    let text = `已识别：${esc(res.provider || '服务商')}`;
+    let text = esc(t('setup.detected', { provider: res.provider || t('setup.providerFallback') }));
     if (res.source === 'guess') {
-      text = `未收录该服务商，已按常见配置推测${res.provider ? '：' + esc(res.provider) : ''}，请检查服务器设置`;
+      text = esc(t('setup.guess', {
+        provider: res.provider ? t('setup.providerParen', { provider: res.provider }) : '',
+      }));
     }
     if (res.helpUrl) {
-      text += ` · <a href="${esc(res.helpUrl)}" target="_blank" rel="noopener">获取授权码 / 帮助</a>`;
+      text += ` · <a href="${esc(res.helpUrl)}" target="_blank" rel="noopener">${esc(t('setup.helpLink'))}</a>`;
     }
     setDetectHint(text);
     return res;
   } catch (err) {
     if (seq !== state.detectSeq || err.status === 401) return null;
-    setDetectHint('未能自动识别服务商，可在下方“服务器设置”中手动填写');
+    setDetectHint(esc(t('setup.detectFailed')));
     return null;
   }
 }
 
 const WEBMAIL = {
-  '163.com': ['网易邮箱', 'https://mail.163.com/'],
-  '126.com': ['网易邮箱', 'https://mail.126.com/'],
-  'yeah.net': ['网易邮箱', 'https://mail.yeah.net/'],
-  '188.com': ['网易邮箱', 'https://mail.188.com/'],
-  'qq.com': ['QQ 邮箱', 'https://mail.qq.com/'],
-  'vip.qq.com': ['QQ 邮箱', 'https://mail.qq.com/'],
-  'foxmail.com': ['Foxmail 邮箱', 'https://mail.qq.com/'],
+  '163.com': ['webmail.netease', 'https://mail.163.com/'],
+  '126.com': ['webmail.netease', 'https://mail.126.com/'],
+  'yeah.net': ['webmail.netease', 'https://mail.yeah.net/'],
+  '188.com': ['webmail.netease', 'https://mail.188.com/'],
+  'qq.com': ['webmail.qq', 'https://mail.qq.com/'],
+  'vip.qq.com': ['webmail.qq', 'https://mail.qq.com/'],
+  'foxmail.com': ['webmail.foxmail', 'https://mail.qq.com/'],
 };
 
 // NetEase and Tencent reject plain account passwords over standard IMAP;
@@ -702,9 +999,9 @@ function maybeOpenWebmail(email) {
     hint.hidden = true;
     return;
   }
-  const [name, url] = info;
+  const [nameKey, url] = info;
   const domain = email.slice(at + 1).toLowerCase();
-  const link = `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(name)}网页版</a>`;
+  const link = `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(t('webmail.link', { name: t(nameKey) }))}</a>`;
   let openedNow = false;
   if (state.webmailOpenedFor !== domain) {
     state.webmailOpenedFor = domain;
@@ -712,15 +1009,15 @@ function maybeOpenWebmail(email) {
     openedNow = !!win;
     if (win) { try { win.opener = null; } catch { /* cross-origin */ } }
   }
-  hint.innerHTML = (openedNow ? `已在新标签页打开 ${link}` : `需要授权码？打开 ${link}`) +
-    '：登录后在“设置 → POP3/SMTP/IMAP”开启服务并生成授权码，填到上方的密码框。';
+  hint.innerHTML = (openedNow ? t('setup.webmailOpened', { link }) : t('setup.webmailNeeded', { link })) +
+    esc(t('setup.webmailHint'));
   hint.hidden = false;
 }
 
 function setupBusy(busy, label) {
   const btn = $('setup-submit');
   btn.disabled = busy;
-  btn.innerHTML = busy ? `<span class="spinner" style="border-top-color:#fff"></span>${esc(label || '处理中…')}` : '登录';
+  btn.innerHTML = busy ? `<span class="spinner" style="border-top-color:#fff"></span>${esc(label || t('setup.busy'))}` : esc(t('setup.submit'));
 }
 
 async function afterLogin(accountId) {
@@ -730,9 +1027,11 @@ async function afterLogin(accountId) {
   $('app').hidden = false;
   renderSidebar();
   const list = state.mailboxes.get(accountId) || [];
+  state.expandedAccounts.add(accountId);
+  renderSidebar();
   const mb = list.find(isInbox) || list.find((m) => !isNoselect(m));
   if (mb) await selectMailbox(accountId, mb);
-  else toast('账号已添加，点击同步按钮获取邮件', 'success');
+  else toast(t('toast.accountAdded'), 'success');
 }
 
 async function submitSetup(ev) {
@@ -740,24 +1039,24 @@ async function submitSetup(ev) {
   clearSetupError();
   const email = $('setup-email').value.trim();
   const password = $('setup-password').value;
-  if (!email || !email.includes('@')) return setupError('请输入有效的邮箱地址');
-  if (!password) return setupError('请输入密码或授权码');
+  if (!email || !email.includes('@')) return setupError(t('setup.emailRequired'));
+  if (!password) return setupError(t('setup.passwordRequired'));
 
   let imapHost = $('setup-imap-host').value.trim();
   let smtpHost = $('setup-smtp-host').value.trim();
   if (!imapHost || !smtpHost) {
-    setupBusy(true, '识别服务商…');
+    setupBusy(true, t('setup.busyDetect'));
     await runDetect(email);
     setupBusy(false);
     imapHost = $('setup-imap-host').value.trim();
     smtpHost = $('setup-smtp-host').value.trim();
     if (!imapHost || !smtpHost) {
       $('setup-advanced').open = true;
-      return setupError('无法自动识别此邮箱的服务商，请在“服务器设置”中手动填写 IMAP / SMTP 地址');
+      return setupError(t('setup.detectFailedManual'));
     }
   }
 
-  setupBusy(true, '连接邮箱…');
+  setupBusy(true, t('setup.busyConnect'));
   let account = null;
   try {
     account = await api('/api/accounts', {
@@ -774,7 +1073,7 @@ async function submitSetup(ev) {
         smtpSecurity: $('setup-smtp-sec').value,
       },
     });
-    setupBusy(true, '正在同步邮件…');
+    setupBusy(true, t('setup.busySync'));
     await api(`/api/accounts/${account.id}/sync`, { method: 'POST', body: {} });
   } catch (err) {
     if (account) {
@@ -782,14 +1081,14 @@ async function submitSetup(ev) {
     }
     setupBusy(false);
     if (err.status === 401) return;
-    return setupError('登录失败：' + err.message);
+    return setupError(t('setup.loginFailed', { error: err.message }));
   }
   setupBusy(false);
-  toast(`已登录 ${email}`, 'success');
+  toast(t('toast.loggedIn', { email }), 'success');
   try {
     await afterLogin(account.id);
   } catch (err) {
-    if (err.status !== 401) toast('加载邮件列表失败：' + err.message, 'error');
+    if (err.status !== 401) toast(t('toast.listLoadFailed', { error: err.message }), 'error');
   }
 }
 
@@ -820,8 +1119,24 @@ async function submitAuth(ev) {
     localStorage.removeItem('pigeon.token');
     const el = $('auth-error');
     el.hidden = false;
-    el.textContent = err.status === 401 ? 'Token 无效，请重试' : (err.message || '连接失败');
+    el.textContent = err.status === 401 ? t('auth.invalidToken') : (err.message || t('auth.connectFailed'));
   }
+}
+
+// ---------- settings ----------
+
+function openSettings() {
+  $('settings-overlay').hidden = false;
+}
+
+function closeSettings() {
+  $('settings-overlay').hidden = true;
+}
+
+function changeLang(lang) {
+  state.lang = lang === 'zh' ? 'zh' : 'en';
+  localStorage.setItem('pigeon.lang', state.lang);
+  applyLang();
 }
 
 // ---------- wiring ----------
@@ -831,6 +1146,9 @@ function bindStatic() {
     applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
   });
   $('btn-add-account').addEventListener('click', () => showSetup({ first: false }));
+  $('btn-settings').addEventListener('click', openSettings);
+  $('settings-close').addEventListener('click', closeSettings);
+  $('settings-lang').addEventListener('change', (ev) => changeLang(ev.target.value));
   $('btn-sync').addEventListener('click', (ev) => syncCurrent(ev.currentTarget));
   $('btn-more').addEventListener('click', () => loadMessages(true));
   $('btn-menu').addEventListener('click', () => document.body.classList.toggle('sidebar-open'));
@@ -839,7 +1157,12 @@ function bindStatic() {
   $('accounts').addEventListener('click', (ev) => {
     const syncBtn = ev.target.closest('[data-account-sync]');
     if (syncBtn) {
-      syncAccount(Number(syncBtn.dataset.accountSync), syncBtn);
+      syncAccount(Number(syncBtn.dataset.accountSync));
+      return;
+    }
+    const head = ev.target.closest('[data-account-toggle]');
+    if (head) {
+      toggleAccount(Number(head.dataset.accountToggle));
       return;
     }
     const li = ev.target.closest('.mailbox');
@@ -848,6 +1171,14 @@ function bindStatic() {
     const mailbox = (state.mailboxes.get(accountId) || []).find((m) => m.id === Number(li.dataset.mailbox));
     if (mailbox) selectMailbox(accountId, mailbox);
     document.body.classList.remove('sidebar-open');
+  });
+
+  $('accounts').addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Enter' && ev.key !== ' ') return;
+    const head = ev.target.closest('[data-account-toggle]');
+    if (!head) return;
+    ev.preventDefault();
+    toggleAccount(Number(head.dataset.accountToggle));
   });
 
   $('message-list').addEventListener('click', (ev) => {

@@ -86,20 +86,26 @@ self-contained with no Node.js build step. It is a pure REST API client:
 - **Mailbox login** — an email + password dialog calls `GET /api/detect` to
   fill IMAP/SMTP settings, then `POST /api/accounts` and the first
   `POST /api/accounts/{id}/sync`. A failed sync rolls the account back.
-- **Inbox browsing** — accounts and mailboxes in the sidebar; the message list
-  shows all locally cached messages newest-first, 50 per page. The cache starts
-  at 7 days before the account's first sync and grows with every sync.
-- **Live receiving** — while the page is open, the selected mailbox syncs
-  every 30 seconds and the list and unread badges refresh; the sidebar shows
-  under the product name how long ago the last sync ran and a toast announces
-  newly arrived mail. Returning to the tab triggers an immediate refresh.
+- **Inbox browsing** — accounts and mailboxes in the sidebar; account groups
+  are collapsed by default and expand on click. The message list shows all
+  locally cached messages newest-first, 50 per page. The cache starts at 7 days
+  before the account's first sync and grows with every sync.
+- **Live receiving** — while the page is open, the open mailbox syncs every
+  30 seconds and every other account's inbox does as well; lists and unread
+  badges refresh, each account in the sidebar shows how long ago it last
+  synced, and a toast announces newly arrived mail. Returning to the tab
+  triggers an immediate refresh.
+- **Languages** — the interface ships in English (the default) and Chinese.
+  Pick the display language under Settings (the button below *Add account*);
+  the choice is stored per browser in `localStorage`.
 - **Reader** — text bodies or sandboxed HTML iframes with remote images
   blocked, star toggle, auto mark-as-read on open.
 - **Remote access** — a token dialog stores the bearer token in
   `localStorage` when Pigeon is reached over the network.
 
-Still to come: compose/reply, cross-account search, attachments and settings.
-A future desktop GUI would reuse the same API — no separate backend logic.
+Still to come: compose/reply, cross-account search, attachments and more
+settings. A future desktop GUI would reuse the same API — no separate backend
+logic.
 
 During development run `make dev` (or `pigeon serve --web web`): HTML, CSS and
 JS are served from `web/` with caching disabled, and open pages reload

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -15,16 +15,17 @@
         <img src="/favicon.svg" alt="" class="brand-logo">
         <div class="brand-text">
           <strong>Pigeon</strong>
-          <small id="sync-status" title=""></small>
+          <small>mail</small>
         </div>
       </div>
-      <button id="btn-theme" class="icon-btn" title="切换主题" aria-label="切换主题"></button>
+      <button id="btn-theme" class="icon-btn" title="Toggle theme" aria-label="Toggle theme" data-i18n-title="sidebar.theme" data-i18n-aria="sidebar.theme"></button>
     </header>
 
-    <nav id="accounts" class="accounts" aria-label="账号与邮箱"></nav>
+    <nav id="accounts" class="accounts" aria-label="Accounts" data-i18n-aria="sidebar.accountsAria"></nav>
 
     <footer class="side-foot">
-      <button id="btn-add-account" class="side-action">添加账号</button>
+      <button id="btn-add-account" class="side-action" data-i18n="sidebar.addAccount">Add account</button>
+      <button id="btn-settings" class="side-action" data-i18n="sidebar.settings">Settings</button>
     </footer>
   </aside>
 
@@ -32,27 +33,27 @@
 
   <section id="list-pane">
     <header class="list-head">
-      <button id="btn-menu" class="icon-btn only-mobile" title="菜单" aria-label="菜单"></button>
+      <button id="btn-menu" class="icon-btn only-mobile" title="Menu" aria-label="Menu" data-i18n-title="sidebar.menu" data-i18n-aria="sidebar.menu"></button>
       <div class="list-titles">
-        <h1 id="mailbox-title">邮件</h1>
+        <h1 id="mailbox-title">Mail</h1>
         <p id="mailbox-sub"></p>
       </div>
       <div class="list-tools">
-        <button id="btn-sync" class="icon-btn" title="同步当前邮箱" aria-label="同步当前邮箱"></button>
+        <button id="btn-sync" class="icon-btn" title="Sync this mailbox" aria-label="Sync this mailbox" data-i18n-title="list.syncMailbox" data-i18n-aria="list.syncMailbox"></button>
       </div>
     </header>
 
     <div id="message-list" class="message-list" role="list"></div>
     <div class="list-foot">
-      <button id="btn-more" class="ghost-btn" hidden>加载更多</button>
+      <button id="btn-more" class="ghost-btn" hidden data-i18n="list.loadMore">Load more</button>
     </div>
   </section>
 
   <section id="reader">
     <div id="reader-empty" class="reader-empty">
       <div class="empty-art"></div>
-      <h2>选择一封邮件</h2>
-      <p>从左侧列表中打开邮件阅读。</p>
+      <h2 data-i18n="reader.emptyTitle">Select a message</h2>
+      <p data-i18n="reader.emptyHint">Open a message from the list to read it.</p>
     </div>
     <div id="reader-view" hidden></div>
   </section>
@@ -62,55 +63,73 @@
   <div class="setup-card">
     <div class="setup-head">
       <img src="/favicon.svg" alt="" class="auth-logo">
-      <h1 id="setup-title">登录邮箱</h1>
-      <p>输入邮箱地址与密码（QQ / 163 等需使用授权码），Pigeon 会自动识别服务商并通过 API 完成首次同步。</p>
+      <h1 id="setup-title" data-i18n="setup.title">Sign in to your mailbox</h1>
+      <p data-i18n="setup.intro">Enter your email address and password (use an app password for QQ / 163 etc.). Pigeon detects the provider and performs the first sync via the REST API.</p>
     </div>
     <form id="setup-form" class="form" novalidate>
-      <label>邮箱地址
+      <label><span data-i18n="setup.email">Email address</span>
         <input id="setup-email" type="email" placeholder="you@example.com" autocomplete="username" spellcheck="false" required>
       </label>
-      <label>密码 / 授权码
+      <label><span data-i18n="setup.password">Password / app password</span>
         <div class="password-wrap">
-          <input id="setup-password" type="password" placeholder="邮箱密码或服务商授权码" autocomplete="current-password" required>
-          <button type="button" class="eye-btn" id="btn-toggle-password" title="显示密码" aria-label="显示密码" aria-pressed="false"></button>
+          <input id="setup-password" type="password" placeholder="Mailbox password or app password" autocomplete="current-password" required data-i18n-ph="setup.passwordPh">
+          <button type="button" class="eye-btn" id="btn-toggle-password" title="Show password" aria-label="Show password" aria-pressed="false"></button>
         </div>
       </label>
       <p id="setup-detect" class="hint" hidden></p>
       <p id="setup-webmail" class="hint" hidden></p>
       <details class="advanced" id="setup-advanced">
-        <summary>服务器设置（自动识别可忽略）</summary>
+        <summary data-i18n="setup.advanced">Server settings (skip if detected automatically)</summary>
         <div class="form">
-          <label>IMAP 服务器
+          <label><span data-i18n="setup.imapServer">IMAP server</span>
             <div class="row">
               <input id="setup-imap-host" placeholder="imap.example.com" spellcheck="false">
               <input id="setup-imap-port" type="number" placeholder="993" min="1" max="65535">
-              <select id="setup-imap-sec" aria-label="IMAP 加密方式">
+              <select id="setup-imap-sec" aria-label="IMAP encryption" data-i18n-aria="setup.imapSecurity">
                 <option value="tls">TLS</option>
                 <option value="starttls">STARTTLS</option>
-                <option value="none">无加密</option>
+                <option value="none" data-i18n="setup.security.none">No encryption</option>
               </select>
             </div>
           </label>
-          <label>SMTP 服务器
+          <label><span data-i18n="setup.smtpServer">SMTP server</span>
             <div class="row">
               <input id="setup-smtp-host" placeholder="smtp.example.com" spellcheck="false">
               <input id="setup-smtp-port" type="number" placeholder="465" min="1" max="65535">
-              <select id="setup-smtp-sec" aria-label="SMTP 加密方式">
+              <select id="setup-smtp-sec" aria-label="SMTP encryption" data-i18n-aria="setup.smtpSecurity">
                 <option value="tls">TLS</option>
                 <option value="starttls">STARTTLS</option>
-                <option value="none">无加密</option>
+                <option value="none" data-i18n="setup.security.none">No encryption</option>
               </select>
             </div>
           </label>
-          <label>显示名称（可选）
-            <input id="setup-name" placeholder="默认使用邮箱地址">
+          <label><span data-i18n="setup.displayName">Display name (optional)</span>
+            <input id="setup-name" placeholder="Defaults to the email address" data-i18n-ph="setup.displayNamePh">
           </label>
         </div>
       </details>
       <p id="setup-error" class="hint error" hidden></p>
-      <button type="submit" class="primary-btn" id="setup-submit">登录</button>
-      <button type="button" class="text-btn" id="setup-cancel" hidden>取消</button>
+      <button type="submit" class="primary-btn" id="setup-submit">Sign in</button>
+      <button type="button" class="text-btn" id="setup-cancel" hidden data-i18n="common.cancel">Cancel</button>
     </form>
+  </div>
+</div>
+
+<div id="settings-overlay" hidden>
+  <div class="setup-card settings-card">
+    <div class="setup-head">
+      <h1 data-i18n="settings.title">Settings</h1>
+    </div>
+    <div class="form">
+      <label><span data-i18n="settings.language">Display language</span>
+        <select id="settings-lang">
+          <option value="en">English</option>
+          <option value="zh">中文</option>
+        </select>
+      </label>
+      <p class="hint" data-i18n="settings.languageHint">Applies to the web interface in this browser.</p>
+    </div>
+    <button class="primary-btn" id="settings-close" data-i18n="common.done">Done</button>
   </div>
 </div>
 
@@ -118,10 +137,10 @@
   <div class="auth-card">
     <img src="/favicon.svg" alt="" class="auth-logo">
     <h1>Pigeon</h1>
-    <p class="auth-sub">远程访问需要 API Token。可在服务器上运行 <code>pigeon token create</code> 生成，或从启动日志中获取初始 Token。</p>
+    <p class="auth-sub" data-i18n-html="auth.intro">Remote access requires an API token. Create one on the server with <code>pigeon token create</code>, or use the initial token from the startup log.</p>
     <form id="auth-form">
       <input id="auth-token" type="password" placeholder="pigeon_…" autocomplete="off" spellcheck="false">
-      <button type="submit" class="primary-btn">连接</button>
+      <button type="submit" class="primary-btn" data-i18n="auth.connect">Connect</button>
     </form>
     <p id="auth-error" class="auth-error" hidden></p>
   </div>

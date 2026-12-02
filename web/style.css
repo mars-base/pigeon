@@ -165,8 +165,18 @@ code {
 .brand-text { display: flex; flex-direction: column; line-height: 1.2; }
 .brand-text strong { font-size: 17px; letter-spacing: 0.2px; }
 .brand-text small { color: var(--muted-2); font-size: 11px; }
-.brand-text small.syncing { color: var(--accent); }
-.brand-text small.syncing::before {
+
+.account-sync-status {
+  margin: -2px 0 4px;
+  padding: 0 8px 0 52px;
+  color: var(--muted-2);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.account-sync-status.syncing { color: var(--accent); }
+.account-sync-status.syncing::before {
   content: '';
   display: inline-block;
   width: 6px;
@@ -198,9 +208,18 @@ code {
   padding: 8px;
   border-radius: var(--radius-sm);
   text-align: left;
+  cursor: pointer;
   transition: background var(--dur);
 }
 .account-head:hover { background: var(--hover); }
+
+.account-chevron {
+  flex-shrink: 0;
+  display: inline-flex;
+  color: var(--muted-2);
+  transition: transform var(--dur);
+}
+.account-head[aria-expanded="true"] .account-chevron { transform: rotate(180deg); }
 
 .account-meta {
   flex: 1;
@@ -311,6 +330,7 @@ code {
 
 .side-foot {
   display: flex;
+  flex-direction: column;
   gap: 8px;
   padding: 12px 14px 16px;
   border-top: 1px solid var(--border);
@@ -1126,7 +1146,8 @@ details.advanced .form { gap: 11px; }
    Mailbox login (setup) overlay
    ============================================================ */
 
-#setup-overlay {
+#setup-overlay,
+#settings-overlay {
   position: fixed;
   inset: 0;
   z-index: 90;
@@ -1140,7 +1161,8 @@ details.advanced .form { gap: 11px; }
     radial-gradient(1000px 500px at 100% 110%, rgba(139, 92, 246, 0.25), transparent 55%),
     var(--bg);
 }
-#setup-overlay[hidden] { display: none; }
+#setup-overlay[hidden],
+#settings-overlay[hidden] { display: none; }
 
 .setup-card {
   width: min(520px, 100%);
@@ -1164,6 +1186,10 @@ details.advanced .form { gap: 11px; }
 .setup-card .form .row select { width: 112px; flex-shrink: 0; }
 .setup-card .primary-btn { height: 40px; margin-top: 4px; }
 .setup-card .text-btn { align-self: center; }
+
+.settings-card { width: min(420px, 100%); }
+.settings-card .setup-head { margin-bottom: 16px; }
+.settings-card .primary-btn { width: 100%; }
 
 #setup-detect { margin: 0; }
 #setup-detect .spinner {
