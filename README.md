@@ -208,7 +208,11 @@ pigeon token list                # 列出 Token
 ```
 
 环境变量：`PIGEON_ADDR`（默认 `127.0.0.1:8787`）、`PIGEON_DATA`（默认 `~/.config/pigeon`）、
-`PIGEON_DEBUG=1`。
+`PIGEON_DEBUG=1`。例如与默认实例并行起一个开发实例：
+
+```bash
+PIGEON_ADDR=127.0.0.1:8788 PIGEON_DATA=/tmp/pigeon-dev pigeon serve
+```
 
 ## 架构
 

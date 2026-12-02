@@ -89,3 +89,10 @@ pigeon token delete <id>           # 吊销
 | `PIGEON_DEBUG` | — | 任意非空值启用调试日志 |
 
 优先级：命令行参数 > 环境变量 > 默认值。
+
+要与默认实例并行再起一个实例，用环境变量换端口（也可同时指定独立数据目录）：
+
+```bash
+PIGEON_ADDR=127.0.0.1:8788 pigeon serve
+PIGEON_ADDR=127.0.0.1:8788 PIGEON_DATA=/tmp/pigeon-dev pigeon serve
+```

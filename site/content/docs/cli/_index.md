@@ -92,3 +92,11 @@ The same operations are available over the REST API; see
 
 Flags take precedence over environment variables, which take precedence over
 defaults.
+
+To run a second instance alongside the default one, override the address (and
+optionally the data directory):
+
+```bash
+PIGEON_ADDR=127.0.0.1:8788 pigeon serve
+PIGEON_ADDR=127.0.0.1:8788 PIGEON_DATA=/tmp/pigeon-dev pigeon serve
+```

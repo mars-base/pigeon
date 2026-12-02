@@ -18,7 +18,11 @@ Web UI 和 CLI 能做的事情，都可以通过 JSON HTTP 接口完成。API �
 ## 服务地址
 
 `pigeon serve` 默认监听 `http://127.0.0.1:8787`，可用 `--addr` 或环境变量
-`PIGEON_ADDR` 修改。
+`PIGEON_ADDR` 修改：
+
+```bash
+PIGEON_ADDR=127.0.0.1:8788 pigeon serve
+```
 
 | 路径 | 用途 |
 | --- | --- |

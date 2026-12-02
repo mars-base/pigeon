@@ -18,7 +18,11 @@ is designed to be called by scripts, terminal users and AI agents.
 ## Base URL
 
 `pigeon serve` listens on `http://127.0.0.1:8787` by default. Change it with
-`--addr` or the `PIGEON_ADDR` environment variable.
+`--addr` or the `PIGEON_ADDR` environment variable:
+
+```bash
+PIGEON_ADDR=127.0.0.1:8788 pigeon serve
+```
 
 | Path | Purpose |
 | --- | --- |
