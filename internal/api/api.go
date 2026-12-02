@@ -3,6 +3,8 @@
 package api
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/mail"
+	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -85,13 +88,36 @@ func (s *Server) Handler() http.Handler {
 		mux.HandleFunc("GET /__reload.js", s.dev.handleScript)
 		mux.Handle("GET /", s.dev.static(s.Web))
 	} else {
-		mux.Handle("GET /", http.FileServerFS(s.Web))
+		mux.Handle("GET /", etagAssets(s.Web, http.FileServerFS(s.Web)))
 	}
 
 	return s.cors(s.logRequests(mux))
 }
 
 // ---- middleware ----
+
+// etagAssets adds a content-hash ETag and forces revalidation on embedded UI
+// files. Embedded files carry no modification time, so without this browsers
+// may keep serving a stale app.js from a previous binary.
+func etagAssets(webFS fs.FS, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
+		if name == "" {
+			name = "index.html"
+		}
+		if data, err := fs.ReadFile(webFS, name); err == nil {
+			sum := sha256.Sum256(data)
+			etag := `"` + hex.EncodeToString(sum[:8]) + `"`
+			w.Header().Set("ETag", etag)
+			if r.Header.Get("If-None-Match") == etag {
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
 
 func isLoopback(r *http.Request) bool {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
