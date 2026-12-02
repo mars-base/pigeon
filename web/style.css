@@ -1238,6 +1238,7 @@ details.advanced .form { gap: 11px; }
 
 .settings-card { width: min(420px, 100%); }
 .settings-card .setup-head { margin-bottom: 16px; }
+.settings-card .form + .form { margin-top: 18px; }
 .settings-card .primary-btn { width: 100%; }
 
 #setup-detect { margin: 0; }

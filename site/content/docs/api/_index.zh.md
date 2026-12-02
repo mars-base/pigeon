@@ -89,6 +89,7 @@ Token 接口见 [Token 与鉴权](../tokens/)；反向代理场景的注意事�
 | 搜索 | `GET /api/search?q=` | [搜索](../search/) |
 | 发信 | `POST /api/accounts/{id}/send` | [发信](../send/) |
 | Token | `GET/POST /api/tokens`、`DELETE /api/tokens/{id}` | [Token 与鉴权](../tokens/) |
+| 设置 | `GET/PUT /api/settings` | [客户端设置](../settings/) |
 
 ## 健康与元信息
 
@@ -96,14 +97,12 @@ Token 接口见 [Token 与鉴权](../tokens/)；反向代理场景的注意事�
 
 ```bash
 curl http://127.0.0.1:8787/api/health
-# {"ok": true, "version": "0.1.0"}
 ```
 
 `GET /api/meta` 需要鉴权，返回客户端看到的来源信息：
 
 ```bash
 curl http://127.0.0.1:8787/api/meta
-# {"version": "0.1.0", "loopback": true, "connected": true}
 ```
 
 `loopback` 为 `false` 表示请求来自网络；Web 客户端可据此决定是否显示 Token

@@ -177,7 +177,19 @@ CREATE TABLE IF NOT EXISTS tokens (
 	created_at   INTEGER NOT NULL,
 	last_used_at INTEGER NOT NULL DEFAULT 0
 );
+
+CREATE TABLE IF NOT EXISTS settings (
+	key   TEXT PRIMARY KEY,
+	value TEXT NOT NULL
+);
 `
+
+// DefaultSettings seed a fresh database and backfill keys missing from older
+// ones. Values already stored by the user are never overwritten.
+var DefaultSettings = map[string]string{
+	"lang":              "en",
+	"refreshIntervalMs": "60000",
+}
 
 func Open(dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -197,6 +209,12 @@ func Open(dir string) (*Store, error) {
 	if _, err := db.Exec(schema); err != nil {
 		db.Close()
 		return nil, err
+	}
+	for k, v := range DefaultSettings {
+		if _, err := db.Exec(`INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)`, k, v); err != nil {
+			db.Close()
+			return nil, err
+		}
 	}
 	return &Store{db: db, key: key}, nil
 }
@@ -827,4 +845,36 @@ func (s *Store) ValidateToken(token string) bool {
 	}
 	_, _ = s.db.Exec(`UPDATE tokens SET last_used_at=? WHERE id=?`, time.Now().Unix(), id)
 	return true
+}
+
+func (s *Store) Settings() (map[string]string, error) {
+	rows, err := s.db.Query(`SELECT key, value FROM settings`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make(map[string]string)
+	for rows.Next() {
+		var k, v string
+		if err := rows.Scan(&k, &v); err != nil {
+			return nil, err
+		}
+		out[k] = v
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) UpdateSettings(kv map[string]string) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for k, v := range kv {
+		if _, err := tx.Exec(`INSERT INTO settings (key, value) VALUES (?, ?)
+			ON CONFLICT(key) DO UPDATE SET value = excluded.value`, k, v); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }

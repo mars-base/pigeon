@@ -49,6 +49,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/health", s.handleHealth)
 	mux.HandleFunc("GET /api/meta", s.auth(s.handleMeta))
 
+	mux.HandleFunc("GET /api/settings", s.auth(s.handleGetSettings))
+	mux.HandleFunc("PUT /api/settings", s.auth(s.handleUpdateSettings))
+
 	mux.HandleFunc("GET /api/accounts", s.auth(s.handleListAccounts))
 	mux.HandleFunc("POST /api/accounts", s.auth(s.handleCreateAccount))
 	mux.HandleFunc("PUT /api/accounts/{id}", s.auth(s.handleUpdateAccount))
@@ -201,6 +204,73 @@ func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 		"loopback":  isLoopback(r),
 		"connected": true,
 	})
+}
+
+// ---- settings ----
+
+// Allowed auto-sync intervals: off, 30 s, 1, 2, 5 and 15 minutes.
+var refreshIntervals = map[int64]bool{0: true, 30000: true, 60000: true, 120000: true, 300000: true, 900000: true}
+
+type settingsPayload struct {
+	Lang              string `json:"lang"`
+	RefreshIntervalMs int64  `json:"refreshIntervalMs"`
+}
+
+func settingsPayloadFrom(m map[string]string) settingsPayload {
+	out := settingsPayload{Lang: "en", RefreshIntervalMs: 60000}
+	if m["lang"] == "zh" {
+		out.Lang = "zh"
+	}
+	if n, err := strconv.ParseInt(m["refreshIntervalMs"], 10, 64); err == nil && refreshIntervals[n] {
+		out.RefreshIntervalMs = n
+	}
+	return out
+}
+
+func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
+	m, err := s.Store.Settings()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, settingsPayloadFrom(m))
+}
+
+func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Lang              *string `json:"lang"`
+		RefreshIntervalMs *int64  `json:"refreshIntervalMs"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	patch := make(map[string]string, 2)
+	if req.Lang != nil {
+		if *req.Lang != "en" && *req.Lang != "zh" {
+			writeError(w, http.StatusBadRequest, `lang must be "en" or "zh"`)
+			return
+		}
+		patch["lang"] = *req.Lang
+	}
+	if req.RefreshIntervalMs != nil {
+		if !refreshIntervals[*req.RefreshIntervalMs] {
+			writeError(w, http.StatusBadRequest, "unsupported refreshIntervalMs: use 0 (off), 30000, 60000, 120000, 300000 or 900000")
+			return
+		}
+		patch["refreshIntervalMs"] = strconv.FormatInt(*req.RefreshIntervalMs, 10)
+	}
+	if len(patch) > 0 {
+		if err := s.Store.UpdateSettings(patch); err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+	}
+	m, err := s.Store.Settings()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, settingsPayloadFrom(m))
 }
 
 // ---- accounts ----

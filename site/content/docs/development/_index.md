@@ -94,14 +94,18 @@ self-contained with no Node.js build step. It is a pure REST API client:
   are collapsed by default and expand on click. The message list shows all
   locally cached messages newest-first, 50 per page. The cache starts at 7 days
   before the account's first sync and grows with every sync.
-- **Live receiving** — while the page is open, the open mailbox syncs every
-  30 seconds and every other account's inbox does as well; lists and unread
+- **Live receiving** — while the page is open, the open mailbox and every
+  other account's inbox sync on the interval chosen under Settings (every
+  minute by default; 30 seconds to 15 minutes, or off); lists and unread
   badges refresh, each account in the sidebar shows how long ago it last
   synced, and a toast announces newly arrived mail. Returning to the tab
   triggers an immediate refresh.
+- **Settings** — display language and sync interval are saved in the server's
+  SQLite database, so every browser pointed at the same instance shares them.
+  The database is created and seeded with defaults (English, one minute) on
+  first start.
 - **Languages** — the interface ships in English (the default) and Chinese.
-  Pick the display language under Settings (the button below *Add account*);
-  the choice is stored per browser in `localStorage`.
+  Pick the display language under Settings (the button below *Add account*).
 - **Reader** — text bodies or sandboxed HTML iframes with remote images
   blocked, star toggle, auto mark-as-read on open. With a message open,
   the ↑ / ↓ arrow keys move to the previous / next message, scrolling the
@@ -116,6 +120,15 @@ logic.
 During development run `make dev` (or `pigeon serve --web web`): HTML, CSS and
 JS are served from `web/` with caching disabled, and open pages reload
 automatically when a file changes — no rebuild or restart needed.
+
+The dev server listens on the default `127.0.0.1:8787`; override it to run
+alongside an existing instance:
+
+```bash
+PIGEON_ADDR=127.0.0.1:8788 make dev
+```
+
+`PIGEON_DATA` can likewise point at a separate data directory.
 
 ## Docker
 

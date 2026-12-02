@@ -502,3 +502,26 @@ func TestResetMailboxAndMaxUID(t *testing.T) {
 		t.Fatalf("messages after reset = %d, want 0", len(list))
 	}
 }
+
+func TestSettingsDefaultsAndUpdate(t *testing.T) {
+	s := newTestStore(t)
+	got, err := s.Settings()
+	if err != nil {
+		t.Fatalf("Settings: %v", err)
+	}
+	for k, want := range DefaultSettings {
+		if got[k] != want {
+			t.Fatalf("default %s = %q, want %q", k, got[k], want)
+		}
+	}
+	if err := s.UpdateSettings(map[string]string{"lang": "zh", "refreshIntervalMs": "300000"}); err != nil {
+		t.Fatalf("UpdateSettings: %v", err)
+	}
+	got, err = s.Settings()
+	if err != nil {
+		t.Fatalf("Settings after update: %v", err)
+	}
+	if got["lang"] != "zh" || got["refreshIntervalMs"] != "300000" {
+		t.Fatalf("settings after update = %v", got)
+	}
+}

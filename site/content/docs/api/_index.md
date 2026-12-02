@@ -92,6 +92,7 @@ requests.
 | Search | `GET /api/search?q=` | [Search](../search/) |
 | Sending | `POST /api/accounts/{id}/send` | [Sending Mail](../send/) |
 | Tokens | `GET/POST /api/tokens`, `DELETE /api/tokens/{id}` | [Tokens & Auth](../tokens/) |
+| Settings | `GET/PUT /api/settings` | [Settings](../settings/) |
 
 ## Health and meta
 
@@ -99,14 +100,12 @@ requests.
 
 ```bash
 curl http://127.0.0.1:8787/api/health
-# {"ok": true, "version": "0.1.0"}
 ```
 
 `GET /api/meta` requires authentication and tells a client how it was seen:
 
 ```bash
 curl http://127.0.0.1:8787/api/meta
-# {"version": "0.1.0", "loopback": true, "connected": true}
 ```
 
 `loopback` is `false` when the request arrived over the network; a web client

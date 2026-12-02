@@ -6,7 +6,9 @@ const $ = (id) => document.getElementById(id);
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ESCAPES[c]);
 const LIST_LIMIT = 50;
-const AUTO_REFRESH_MS = 30000;
+const DEFAULT_REFRESH_MS = 60000;
+const REFRESH_OPTIONS = [0, 30000, 60000, 120000, 300000, 900000];
+const SYNC_INFO_MS = 30000;
 
 // ---------- i18n ----------
 
@@ -135,7 +137,15 @@ const I18N = {
     'webmail.link': '{name} webmail',
     'settings.title': 'Settings',
     'settings.language': 'Display language',
-    'settings.languageHint': 'Applies to the web interface in this browser.',
+    'settings.languageHint': 'Saved on the server and shared by every browser that connects.',
+    'settings.sync': 'Sync frequency',
+    'settings.syncHint': 'How often mailboxes sync while the page is open. Saved on the server.',
+    'settings.sync30s': 'Every 30 seconds',
+    'settings.sync1m': 'Every minute',
+    'settings.sync2m': 'Every 2 minutes',
+    'settings.sync5m': 'Every 5 minutes',
+    'settings.sync15m': 'Every 15 minutes',
+    'settings.syncOff': 'Off',
   },
   zh: {
     'common.cancel': '取消',
@@ -261,7 +271,15 @@ const I18N = {
     'webmail.link': '{name}网页版',
     'settings.title': '设置',
     'settings.language': '显示语言',
-    'settings.languageHint': '仅应用于当前浏览器中的 Web 界面。',
+    'settings.languageHint': '保存于服务端数据库，所有连接的浏览器共用。',
+    'settings.sync': '同步频率',
+    'settings.syncHint': '页面打开期间自动同步邮箱的频率，保存于服务端数据库。',
+    'settings.sync30s': '每 30 秒',
+    'settings.sync1m': '每分钟',
+    'settings.sync2m': '每 2 分钟',
+    'settings.sync5m': '每 5 分钟',
+    'settings.sync15m': '每 15 分钟',
+    'settings.syncOff': '关闭',
   },
 };
 
@@ -457,8 +475,15 @@ async function api(path, { method = 'GET', body } = {}) {
 
 // ---------- state ----------
 
+function storedRefreshMs() {
+  const raw = localStorage.getItem('pigeon.refresh');
+  const n = raw === null ? NaN : Number(raw);
+  return REFRESH_OPTIONS.includes(n) ? n : DEFAULT_REFRESH_MS;
+}
+
 const state = {
   lang: localStorage.getItem('pigeon.lang') === 'zh' ? 'zh' : 'en',
+  refreshMs: storedRefreshMs(),
   accounts: [],
   mailboxes: new Map(), // accountId -> Mailbox[]
   expandedAccounts: new Set(),
@@ -511,6 +536,7 @@ function applyLang() {
   for (const el of document.querySelectorAll('[data-i18n-title]')) el.title = t(el.dataset.i18nTitle);
   for (const el of document.querySelectorAll('[data-i18n-aria]')) el.setAttribute('aria-label', t(el.dataset.i18nAria));
   $('settings-lang').value = state.lang;
+  $('settings-refresh').value = String(state.refreshMs);
   renderPwToggle();
   if (!$('setup-submit').disabled) $('setup-submit').textContent = t('setup.submit');
   renderSidebar();
@@ -530,6 +556,7 @@ async function boot() {
   startAutoRefresh();
   try {
     await enterApp();
+    await loadSettings();
   } catch (err) {
     if (err.status === 401) showAuth('');
     else toast(err.message || t('list.failed'), 'error');
@@ -1017,8 +1044,11 @@ async function syncCurrent(btn) {
 // ---------- auto refresh ----------
 
 let autoRefreshTimer = null;
+let syncInfoTimer = null;
+let autoRefreshBound = false;
 
 async function autoRefresh() {
+  if (!state.refreshMs) return;
   if (state.syncingAccounts.size > 0 || document.hidden || !state.accounts.length) return;
   if (!$('setup-overlay').hidden || !$('settings-overlay').hidden || !$('auth-overlay').hidden) return;
   for (const acc of state.accounts) {
@@ -1052,12 +1082,16 @@ async function autoSyncAccount(acc) {
 }
 
 function startAutoRefresh() {
-  if (autoRefreshTimer) return;
-  autoRefreshTimer = setInterval(autoRefresh, AUTO_REFRESH_MS);
-  setInterval(updateAccountSyncInfo, AUTO_REFRESH_MS);
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) autoRefresh();
-  });
+  if (!autoRefreshBound) {
+    autoRefreshBound = true;
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) autoRefresh();
+    });
+  }
+  clearInterval(autoRefreshTimer);
+  clearInterval(syncInfoTimer);
+  autoRefreshTimer = state.refreshMs > 0 ? setInterval(autoRefresh, state.refreshMs) : null;
+  syncInfoTimer = setInterval(updateAccountSyncInfo, SYNC_INFO_MS);
 }
 
 // ---------- account setup ----------
@@ -1354,6 +1388,8 @@ async function submitAuth(ev) {
 // ---------- settings ----------
 
 function openSettings() {
+  $('settings-lang').value = state.lang;
+  $('settings-refresh').value = String(state.refreshMs);
   $('settings-overlay').hidden = false;
 }
 
@@ -1367,6 +1403,50 @@ function changeLang(lang) {
   applyLang();
 }
 
+function saveSettings(patch) {
+  api('/api/settings', { method: 'PUT', body: patch }).catch(() => {
+    // keep the browser-local cache; the next change will retry
+  });
+}
+
+function setRefreshInterval(ms) {
+  if (!REFRESH_OPTIONS.includes(ms)) return;
+  state.refreshMs = ms;
+  localStorage.setItem('pigeon.refresh', String(ms));
+  startAutoRefresh();
+  saveSettings({ refreshIntervalMs: ms });
+}
+
+async function loadSettings() {
+  const patch = {};
+  if (!localStorage.getItem('pigeon.settingsSync')) {
+    // First run after upgrading: carry the browser-local preferences over
+    // into the database, which becomes the shared source of truth.
+    const savedLang = localStorage.getItem('pigeon.lang');
+    if (savedLang === 'en' || savedLang === 'zh') patch.lang = savedLang;
+    const savedRefresh = localStorage.getItem('pigeon.refresh');
+    if (savedRefresh !== null && REFRESH_OPTIONS.includes(Number(savedRefresh))) {
+      patch.refreshIntervalMs = Number(savedRefresh);
+    }
+  }
+  let settings;
+  try {
+    settings = Object.keys(patch).length
+      ? await api('/api/settings', { method: 'PUT', body: patch })
+      : await api('/api/settings');
+  } catch {
+    return; // offline or unauthorized: keep the browser-local settings
+  }
+  localStorage.setItem('pigeon.settingsSync', '1');
+  if (settings.lang === 'en' || settings.lang === 'zh') changeLang(settings.lang);
+  if (REFRESH_OPTIONS.includes(settings.refreshIntervalMs) && settings.refreshIntervalMs !== state.refreshMs) {
+    state.refreshMs = settings.refreshIntervalMs;
+    localStorage.setItem('pigeon.refresh', String(settings.refreshIntervalMs));
+    startAutoRefresh();
+  }
+  $('settings-refresh').value = String(state.refreshMs);
+}
+
 // ---------- wiring ----------
 
 function bindStatic() {
@@ -1376,7 +1456,11 @@ function bindStatic() {
   $('btn-add-account').addEventListener('click', () => showSetup({ first: false }));
   $('btn-settings').addEventListener('click', openSettings);
   $('settings-close').addEventListener('click', closeSettings);
-  $('settings-lang').addEventListener('change', (ev) => changeLang(ev.target.value));
+  $('settings-lang').addEventListener('change', (ev) => {
+    changeLang(ev.target.value);
+    saveSettings({ lang: state.lang });
+  });
+  $('settings-refresh').addEventListener('change', (ev) => setRefreshInterval(Number(ev.target.value)));
   $('btn-sync').addEventListener('click', (ev) => syncCurrent(ev.currentTarget));
   $('btn-more').addEventListener('click', () => loadMessages(true));
   $('btn-menu').addEventListener('click', () => document.body.classList.toggle('sidebar-open'));

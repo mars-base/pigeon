@@ -1,0 +1,56 @@
+---
+title: Settings
+description: Read and update web UI settings shared by every browser.
+weight: 85
+icon: fa-solid fa-sliders
+menus:
+  main:
+    identifier: docs-settings
+    parent: docs
+    weight: 85
+    params:
+      icon: fa-solid fa-sliders
+---
+
+Client settings live in the server's SQLite database, so every browser
+pointing at the same Pigeon instance shares the same language and auto-sync
+interval. A new database is created and seeded with the defaults on first
+start.
+
+## The settings object
+
+```json
+{
+  "lang": "en",
+  "refreshIntervalMs": 60000
+}
+```
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `lang` | string | Web UI language: `en` or `zh`. Default `en`. |
+| `refreshIntervalMs` | integer | How often the web UI auto-syncs mailboxes while the page is open. `0` turns auto-sync off. Default `60000` (one minute). |
+
+Allowed `refreshIntervalMs` values: `0` (off), `30000`, `60000`, `120000`,
+`300000`, `900000`.
+
+## Get settings
+
+`GET /api/settings`
+
+```bash
+curl http://127.0.0.1:8787/api/settings
+```
+
+## Update settings
+
+`PUT /api/settings` — send any subset of the fields; omitted ones keep their
+current values. Returns the full settings object.
+
+```bash
+curl -X PUT http://127.0.0.1:8787/api/settings \
+  -H 'Content-Type: application/json' \
+  -d '{"lang": "zh", "refreshIntervalMs": 300000}'
+```
+
+An invalid language or an unsupported interval returns `400 Bad Request`.

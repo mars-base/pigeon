@@ -129,6 +129,19 @@
       </label>
       <p class="hint" data-i18n="settings.languageHint">Applies to the web interface in this browser.</p>
     </div>
+    <div class="form">
+      <label><span data-i18n="settings.sync">Sync frequency</span>
+        <select id="settings-refresh">
+          <option value="30000" data-i18n="settings.sync30s">Every 30 seconds</option>
+          <option value="60000" data-i18n="settings.sync1m">Every minute</option>
+          <option value="120000" data-i18n="settings.sync2m">Every 2 minutes</option>
+          <option value="300000" data-i18n="settings.sync5m">Every 5 minutes</option>
+          <option value="900000" data-i18n="settings.sync15m">Every 15 minutes</option>
+          <option value="0" data-i18n="settings.syncOff">Off</option>
+        </select>
+      </label>
+      <p class="hint" data-i18n="settings.syncHint">How often mailboxes sync while the page is open. Saved on the server.</p>
+    </div>
     <button class="primary-btn" id="settings-close" data-i18n="common.done">Done</button>
   </div>
 </div>

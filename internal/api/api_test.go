@@ -335,3 +335,44 @@ func TestStaticFilesServed(t *testing.T) {
 func itoa(n int64) string {
 	return strconv.FormatInt(n, 10)
 }
+
+func TestSettingsAPI(t *testing.T) {
+	_, h := newTestHandler(t)
+	rec := request(t, h, http.MethodGet, "/api/settings", nil, loopbackAddr, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET status = %d, want 200", rec.Code)
+	}
+	got := decode[map[string]any](t, rec)
+	if got["lang"] != "en" || got["refreshIntervalMs"] != float64(60000) {
+		t.Fatalf("default settings = %v", got)
+	}
+
+	rec = request(t, h, http.MethodPut, "/api/settings", map[string]any{"lang": "zh", "refreshIntervalMs": 300000}, loopbackAddr, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PUT status = %d, want 200: %s", rec.Code, rec.Body)
+	}
+	got = decode[map[string]any](t, rec)
+	if got["lang"] != "zh" || got["refreshIntervalMs"] != float64(300000) {
+		t.Fatalf("updated settings = %v", got)
+	}
+
+	rec = request(t, h, http.MethodPut, "/api/settings", map[string]any{"refreshIntervalMs": 0}, loopbackAddr, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PUT off status = %d, want 200", rec.Code)
+	}
+	rec = request(t, h, http.MethodPut, "/api/settings", map[string]any{"refreshIntervalMs": 12345}, loopbackAddr, "")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("PUT invalid interval status = %d, want 400", rec.Code)
+	}
+	rec = request(t, h, http.MethodPut, "/api/settings", map[string]any{"lang": "fr"}, loopbackAddr, "")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("PUT invalid lang status = %d, want 400", rec.Code)
+	}
+
+	// Partial updates leave the other field untouched.
+	rec = request(t, h, http.MethodGet, "/api/settings", nil, loopbackAddr, "")
+	got = decode[map[string]any](t, rec)
+	if got["lang"] != "zh" || got["refreshIntervalMs"] != float64(0) {
+		t.Fatalf("settings after partial updates = %v", got)
+	}
+}
