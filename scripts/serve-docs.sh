@@ -53,7 +53,7 @@ case "${1:-start}" in
         fi
         port="$(port_for_start)" || exit 1
         cd "$SITE_DIR"
-        nohup hugo server --port "$port" >"$LOG_FILE" 2>&1 &
+        nohup hugo server --disableFastRender --port "$port" >"$LOG_FILE" 2>&1 &
         echo $! > "$PID_FILE"
         echo "$port" > "$PORT_FILE"
         for _ in $(seq 1 10); do
