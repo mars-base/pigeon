@@ -468,6 +468,7 @@ const state = {
   loading: false,
   syncingAccounts: new Set(),
   current: null,
+  readerSeq: 0,
   allowImages: false,
   setupFirstRun: false,
   detectSeq: 0,
@@ -482,6 +483,7 @@ function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
   localStorage.setItem('pigeon.theme', theme);
   $('btn-theme').innerHTML = icon(theme === 'dark' ? 'sun' : 'moon');
+  if (state.current && state.current.subject !== undefined) renderReader(state.current);
 }
 
 function initTheme() {
@@ -793,9 +795,14 @@ function closeReader() {
 }
 
 function htmlFrame(html) {
+  const dark = document.documentElement.dataset.theme === 'dark';
   const imgSrc = state.allowImages ? 'data: cid: https: http:' : 'data: cid:';
   const csp = `default-src 'none'; img-src ${imgSrc}; style-src 'unsafe-inline' data:; font-src data: https:`;
-  const style = 'html,body{margin:0;padding:0;background:#fff;color:#1a1d26;' +
+  // Light-on-white in the light theme. Dark mode keeps the frame transparent
+  // so the pane colour shows through, then inverts it in CSS — the preview
+  // background then matches the message list exactly.
+  const bg = dark ? 'transparent' : '#fff';
+  const style = `html,body{margin:0;padding:0;background:${bg};color:#1a1d26;` +
     'font:14px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}' +
     'img{max-width:100%;height:auto}a{color:#4f46e5}body{padding:2px}';
   const doc = '<!doctype html><html><head><meta charset="utf-8">' +
@@ -804,7 +811,7 @@ function htmlFrame(html) {
   return `<iframe sandbox="allow-popups allow-popups-to-escape-sandbox" title="${esc(t('reader.frameTitle'))}" srcdoc="${esc(doc)}"></iframe>`;
 }
 
-function renderReader(msg) {
+function renderReader(msg, { fade = true } = {}) {
   const view = $('reader-view');
   $('reader-empty').hidden = true;
   view.hidden = false;
@@ -854,26 +861,69 @@ function renderReader(msg) {
     state.allowImages = true;
     renderReader(msg);
   });
+  if (fade) {
+    view.classList.remove('reader-fade');
+    void view.offsetWidth;
+    view.classList.add('reader-fade');
+  }
+}
+
+// Cross-fade the swap when the browser supports view transitions; fall back
+// to a plain fade-in elsewhere.
+function swapReader(msg) {
+  if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    document.startViewTransition(() => renderReader(msg, { fade: false }));
+  } else {
+    renderReader(msg);
+  }
 }
 
 async function openMessage(id) {
+  const seq = ++state.readerSeq;
+  const view = $('reader-view');
+  // Keep the previous message on screen while the next one loads instead of
+  // blanking the pane — clearing and repainting on every switch reads as a
+  // hard flash.
+  const switching = !view.hidden && !!state.current && state.current.subject !== undefined;
   state.current = { id };
   state.allowImages = false;
   document.querySelectorAll('.msg.selected').forEach((el) => el.classList.remove('selected'));
-  document.querySelector(`.msg[data-id="${id}"]`)?.classList.add('selected');
+  const row = document.querySelector(`.msg[data-id="${id}"]`);
+  if (row) {
+    row.classList.add('selected');
+    row.scrollIntoView({ block: 'nearest' });
+  }
   document.body.classList.add('reading');
-  const view = $('reader-view');
   $('reader-empty').hidden = true;
   view.hidden = false;
-  view.innerHTML = `<div class="reader-loading"><span class="spinner"></span>${esc(t('reader.loading'))}</div>`;
+  if (!switching) {
+    view.innerHTML = `<div class="reader-loading"><span class="spinner"></span>${esc(t('reader.loading'))}</div>`;
+  }
   try {
     const msg = await api(`/api/messages/${id}`);
+    if (seq !== state.readerSeq) return;
     state.current = msg;
-    renderReader(msg);
+    swapReader(msg);
     if (!msg.seen) markSeen(msg);
   } catch (err) {
+    if (seq !== state.readerSeq) return;
     view.innerHTML = `<div class="reader-loading">${t('reader.loadFailed', { error: esc(err.message) })}</div>`;
   }
+}
+
+async function moveSelection(delta) {
+  if (!state.current || !state.sel || !state.messages.length) return;
+  let idx = state.messages.findIndex((m) => m.id === state.current.id);
+  if (idx < 0) return;
+  if (idx + delta >= state.messages.length) {
+    if ($('btn-more').hidden || state.loading) return;
+    const currentId = state.current.id;
+    await loadMessages(true);
+    idx = state.messages.findIndex((m) => m.id === currentId);
+    if (idx < 0) return;
+  }
+  const next = state.messages[idx + delta];
+  if (next) openMessage(next.id);
 }
 
 function markSeen(msg) {
@@ -882,7 +932,7 @@ function markSeen(msg) {
       msg.seen = true;
       const rowMsg = state.messages.find((m) => m.id === msg.id);
       if (rowMsg) rowMsg.seen = true;
-      renderMessages();
+      document.querySelector(`.msg[data-id="${msg.id}"]`)?.classList.remove('unread');
       adjustUnread(msg, -1);
     })
     .catch(() => { /* leave unread */ });
@@ -1357,6 +1407,16 @@ function bindStatic() {
     if (!head) return;
     ev.preventDefault();
     toggleAccount(Number(head.dataset.accountToggle));
+  });
+
+  document.addEventListener('keydown', (ev) => {
+    if ((ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown') || ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+    if (!state.current || !state.sel) return;
+    if (!$('setup-overlay').hidden || !$('settings-overlay').hidden || !$('auth-overlay').hidden) return;
+    const el = document.activeElement;
+    if (el && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')) return;
+    ev.preventDefault();
+    moveSelection(ev.key === 'ArrowDown' ? 1 : -1);
   });
 
   $('message-list').addEventListener('click', (ev) => {

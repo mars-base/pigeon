@@ -103,7 +103,9 @@ self-contained with no Node.js build step. It is a pure REST API client:
   Pick the display language under Settings (the button below *Add account*);
   the choice is stored per browser in `localStorage`.
 - **Reader** — text bodies or sandboxed HTML iframes with remote images
-  blocked, star toggle, auto mark-as-read on open.
+  blocked, star toggle, auto mark-as-read on open. With a message open,
+  the ↑ / ↓ arrow keys move to the previous / next message, scrolling the
+  list along and loading more when the end is reached.
 - **Remote access** — a token dialog stores the bearer token in
   `localStorage` when Pigeon is reached over the network.
 

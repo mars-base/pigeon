@@ -59,7 +59,7 @@ html[data-theme="dark"] {
   --toast-bg: #e7e9ee;
   --toast-text: #14161d;
   --scrim: rgba(0, 0, 0, 0.55);
-  --iframe-bg: #ffffff;
+  --iframe-bg: #13161f;
 }
 
 * { box-sizing: border-box; }
@@ -651,6 +651,13 @@ code {
   flex-direction: column;
   min-height: 0;
 }
+#reader-view.reader-fade > * {
+  animation: reader-fade 120ms ease-out;
+}
+@keyframes reader-fade {
+  from { opacity: 0.6; }
+  to { opacity: 1; }
+}
 
 .reader-head {
   padding: 18px 26px 14px;
@@ -728,6 +735,18 @@ code {
   border-radius: 10px;
   background: var(--iframe-bg);
   box-shadow: 0 0 0 1px var(--border);
+}
+/* Mails render light-on-transparent in dark mode: the pane colour shows
+   through the un-coloured parts, matching the message list, while inverted
+   text and hard-coded backgrounds keep everything readable. */
+html[data-theme="dark"] .reader-body iframe {
+  background: transparent;
+  filter: invert(0.9) hue-rotate(180deg);
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 180ms;
 }
 .mail-text {
   margin: 0;
