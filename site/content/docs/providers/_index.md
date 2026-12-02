@@ -61,3 +61,29 @@ The same App Password covers both IMAP and SMTP, so receiving and sending work
 alike. On a Google Workspace (work or school) account the administrator may
 need to allow App Passwords first, and accounts enrolled in the Advanced
 Protection Program cannot create them. OAuth sign-in is not supported yet.
+
+## NetEase Mail (163.com, 126.com, yeah.net)
+
+NetEase does not accept your account login password; it requires an
+**authorization code** (shown as an “app password”):
+
+1. Sign in to the NetEase webmail ([mail.163.com](https://mail.163.com/),
+   [mail.126.com](https://mail.126.com/) or the matching site for your domain).
+2. Open **Settings → IMAP/SMTP** and enable the IMAP/SMTP service. NetEase may
+   ask you to verify with the Mail Master app first.
+3. Generate the authorization code and copy it.
+4. Paste that code into the password field when adding the account in Pigeon;
+   the same code covers both receiving and sending.
+
+If you regenerate or delete the code in webmail later, update the account
+password in Pigeon to match.
+
+## Other providers
+
+Policies differ between providers and are not tested exhaustively here, but
+the pattern is usually the same: if sign-in fails with an authentication error,
+look for an **app password / authorization code / third-party login** option in
+the provider's account security settings and use that instead of your login
+password. Enterprise domains managed by an administrator may also need IMAP
+enabled server-side (or an exception for app passwords) — ask the
+administrator if in doubt.
