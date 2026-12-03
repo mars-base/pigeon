@@ -2,7 +2,11 @@ VERSION    ?= 0.1.0
 PREFIX     ?= /usr/local
 LOCAL_BIN  ?= $(HOME)/.local/bin
 LOG        ?= /tmp/pigeon-serve.log
-LDFLAGS    := -s -w -X github.com/mars-base/pigeon/internal/version.Version=$(VERSION)
+
+# Append -dirty when tracked files carry uncommitted changes.
+DIRTY         := $(shell git status --porcelain --untracked-files=no 2>/dev/null | head -n 1)
+BUILD_VERSION := $(VERSION)$(if $(DIRTY),-dirty)
+LDFLAGS       := -s -w -X github.com/mars-base/pigeon/internal/version.Version=$(BUILD_VERSION)
 
 ifeq ($(shell [ -w $(PREFIX)/bin ] && echo yes),yes)
 INSTALL_BIN  := $(PREFIX)/bin
@@ -24,7 +28,7 @@ install: build
 	$(INSTALL_SUDO) mkdir -p $(INSTALL_BIN)
 	$(INSTALL_SUDO) install -m 0755 pigeon $(INSTALL_BIN)/pigeon
 	-@if [ "$(INSTALL_BIN)" = "$(LOCAL_BIN)" ]; then sudo -n rm -f $(PREFIX)/bin/pigeon; else rm -f $(LOCAL_BIN)/pigeon; fi
-	@echo "installed $(VERSION) -> $(INSTALL_BIN)/pigeon"
+	@echo "installed $(BUILD_VERSION) -> $(INSTALL_BIN)/pigeon"
 
 run: build
 	./pigeon serve
