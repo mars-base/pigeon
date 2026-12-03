@@ -3,6 +3,11 @@
 // ---------- helpers ----------
 
 const $ = (id) => document.getElementById(id);
+const TRIM_INPUT_TYPES = new Set(['text', 'email', 'password', 'search', 'url', 'tel']);
+
+const EDGE_WS_CHARS = String.fromCodePoint(0x200b, 0x200c, 0x200d, 0xfeff);
+const EDGE_WS = new RegExp(`^[\\s${EDGE_WS_CHARS}]+|[\\s${EDGE_WS_CHARS}]+$`, 'g');
+const trimInput = (s) => String(s ?? '').replace(EDGE_WS, '');
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ESCAPES[c]);
 const LIST_LIMIT = 50;
@@ -1456,13 +1461,15 @@ function closeReplyCompose() {
 
 async function submitReply(msg, attachments, ev) {
   ev.preventDefault();
-  const to = $('reply-to').value.trim();
+  const to = trimInput($('reply-to').value);
+  $('reply-to').value = to;
   if (!to) {
     toast(t('compose.noRecipient'), 'error');
     $('reply-to').focus();
     return;
   }
-  const subject = $('reply-subject').value;
+  const subject = trimInput($('reply-subject').value);
+  $('reply-subject').value = subject;
   const text = $('reply-text').value;
   const sendBtn = $('reply-send');
   const cancelBtn = $('reply-cancel');
@@ -2023,13 +2030,15 @@ async function afterLogin(accountId) {
 async function submitSetup(ev) {
   ev.preventDefault();
   clearSetupError();
-  const email = $('setup-email').value.trim();
-  const password = $('setup-password').value;
+  const email = trimInput($('setup-email').value);
+  const password = trimInput($('setup-password').value);
+  $('setup-email').value = email;
+  $('setup-password').value = password;
   if (!email || !email.includes('@')) return setupError(t('setup.emailRequired'));
   if (!password) return setupError(t('setup.passwordRequired'));
 
-  let imapHost = $('setup-imap-host').value.trim();
-  let smtpHost = $('setup-smtp-host').value.trim();
+  let imapHost = trimInput($('setup-imap-host').value);
+  let smtpHost = trimInput($('setup-smtp-host').value);
   // Auto-filled server settings are re-detected on every submit so stale
   // guesses from a previous attempt never get reused.
   const autoServers = $('setup-imap-host').dataset.auto === '1' && $('setup-smtp-host').dataset.auto === '1';
@@ -2037,8 +2046,8 @@ async function submitSetup(ev) {
     setupBusy(true, t('setup.busyDetect'));
     await runDetect(email);
     setupBusy(false);
-    imapHost = $('setup-imap-host').value.trim();
-    smtpHost = $('setup-smtp-host').value.trim();
+    imapHost = trimInput($('setup-imap-host').value);
+    smtpHost = trimInput($('setup-smtp-host').value);
     if (!imapHost || !smtpHost) {
       $('setup-advanced').open = true;
       return setupError(t('setup.detectFailedManual'));
@@ -2053,8 +2062,8 @@ async function submitSetup(ev) {
       body: {
         email,
         password,
-        name: $('setup-name').value.trim(),
-        username: $('setup-username').value.trim(),
+        name: trimInput($('setup-name').value),
+        username: trimInput($('setup-username').value),
         imapHost,
         imapPort: Number($('setup-imap-port').value) || 0,
         imapSecurity: $('setup-imap-sec').value,
@@ -2099,7 +2108,8 @@ function showAuth(message) {
 
 async function submitAuth(ev) {
   ev.preventDefault();
-  const token = $('auth-token').value.trim();
+  const token = trimInput($('auth-token').value);
+  $('auth-token').value = token;
   if (!token) return;
   localStorage.setItem('pigeon.token', token);
   try {
@@ -2137,7 +2147,7 @@ function renderSettingsAccounts() {
 async function saveAccountName(input) {
   const acc = state.accounts.find((a) => a.id === Number(input.dataset.acctName));
   if (!acc) return;
-  const name = input.value.trim();
+  const name = trimInput(input.value);
   if (!name || name === acc.name) {
     input.value = acc.name || '';
     return;
@@ -2359,10 +2369,17 @@ function bindStatic() {
   });
   renderPwToggle();
 
+  document.addEventListener('blur', (ev) => {
+    const el = ev.target;
+    if (!el || el.tagName !== 'INPUT' || !TRIM_INPUT_TYPES.has(el.type)) return;
+    const trimmed = trimInput(el.value);
+    if (trimmed !== el.value) el.value = trimmed;
+  }, true);
+
   let detectTimer = null;
   $('setup-email').addEventListener('input', () => {
     clearTimeout(detectTimer);
-    const value = $('setup-email').value.trim();
+    const value = trimInput($('setup-email').value);
     if (!value.includes('@')) return;
     detectTimer = setTimeout(() => {
       maybeOpenWebmail(value);
@@ -2370,7 +2387,7 @@ function bindStatic() {
     }, 500);
   });
   $('setup-email').addEventListener('blur', () => {
-    const value = $('setup-email').value.trim();
+    const value = trimInput($('setup-email').value);
     if (!value.includes('@')) return;
     maybeOpenWebmail(value);
     if (value !== state.detectedFor) runDetect(value);
