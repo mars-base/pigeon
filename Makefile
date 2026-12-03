@@ -3,9 +3,9 @@ PREFIX     ?= /usr/local
 LOCAL_BIN  ?= $(HOME)/.local/bin
 LOG        ?= /tmp/pigeon-serve.log
 
-# Append -dirty when tracked files carry uncommitted changes.
-DIRTY         := $(shell git status --porcelain --untracked-files=no 2>/dev/null | head -n 1)
-BUILD_VERSION := $(VERSION)$(if $(DIRTY),-dirty)
+# Local make builds carry a -dirty suffix and a timestamp; release builds (CI)
+# tag the version instead.
+BUILD_VERSION := $(VERSION)-dirty-$(shell date +%Y%m%d-%H%M)
 LDFLAGS       := -s -w -X github.com/mars-base/pigeon/internal/version.Version=$(BUILD_VERSION)
 
 ifeq ($(shell [ -w $(PREFIX)/bin ] && echo yes),yes)
