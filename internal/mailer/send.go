@@ -101,6 +101,7 @@ func (s *Service) Send(ctx context.Context, accountID int64, req SendRequest) (*
 		gomail.WithPort(acct.SMTPPort),
 		gomail.WithTimeout(30 * time.Second),
 		gomail.WithTLSPolicy(gomail.TLSMandatory),
+		gomail.WithTLSConfig(tlsConfigForHost(acct.SMTPHost)),
 	}
 	switch acct.SMTPSecurity {
 	case "tls":

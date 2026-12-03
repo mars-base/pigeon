@@ -45,10 +45,10 @@ type preset struct {
 var builtinProviders = map[string]preset{
 	"corp.netease.com": {
 		provider: "corp.netease.com",
-		imapHost: "corp.netease.com",
+		imapHost: "imap.corp.netease.com",
 		imapPort: 993,
 		imapSec:  "tls",
-		smtpHost: "corp.netease.com",
+		smtpHost: "smtp.corp.netease.com",
 		smtpPort: 465,
 		smtpSec:  "tls",
 	},

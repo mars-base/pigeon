@@ -66,6 +66,21 @@ type SyncResult struct {
 	Unread      int    `json:"unread"`
 }
 
+// imap.corp.netease.com and smtp.corp.netease.com serve a *.netease.com cert
+// (single-level wildcard); verify the full CA chain against corp.netease.com.
+var tlsServerNameOverrides = map[string]string{
+	"imap.corp.netease.com": "corp.netease.com",
+	"smtp.corp.netease.com": "corp.netease.com",
+}
+
+func tlsConfigForHost(host string) *tls.Config {
+	serverName := host
+	if override, ok := tlsServerNameOverrides[strings.ToLower(host)]; ok {
+		serverName = override
+	}
+	return &tls.Config{ServerName: serverName, MinVersion: tls.VersionTLS12}
+}
+
 func (s *Service) connect(acct *store.Account) (*imapclient.Client, error) {
 	password, err := s.Store.AccountPassword(acct.ID)
 	if err != nil {
@@ -73,7 +88,7 @@ func (s *Service) connect(acct *store.Account) (*imapclient.Client, error) {
 	}
 	addr := net.JoinHostPort(acct.IMAPHost, strconv.Itoa(acct.IMAPPort))
 	opts := &imapclient.Options{
-		TLSConfig: &tls.Config{ServerName: acct.IMAPHost, MinVersion: tls.VersionTLS12},
+		TLSConfig: tlsConfigForHost(acct.IMAPHost),
 	}
 	var c *imapclient.Client
 	switch acct.IMAPSecurity {

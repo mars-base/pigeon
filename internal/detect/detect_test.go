@@ -62,8 +62,8 @@ func TestDetectCorpNetease(t *testing.T) {
 	if res.Source != "domain" || res.Provider != "corp.netease.com" {
 		t.Fatalf("unexpected source/provider: %+v", res)
 	}
-	wantIMAP := Server{Host: "corp.netease.com", Port: 993, Security: "tls", Username: "alice@CORP.NETEASE.COM"}
-	wantSMTP := Server{Host: "corp.netease.com", Port: 465, Security: "tls", Username: "alice@CORP.NETEASE.COM"}
+	wantIMAP := Server{Host: "imap.corp.netease.com", Port: 993, Security: "tls", Username: "alice@CORP.NETEASE.COM"}
+	wantSMTP := Server{Host: "smtp.corp.netease.com", Port: 465, Security: "tls", Username: "alice@CORP.NETEASE.COM"}
 	if res.IMAP != wantIMAP {
 		t.Fatalf("IMAP = %+v, want %+v", res.IMAP, wantIMAP)
 	}

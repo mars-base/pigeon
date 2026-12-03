@@ -158,6 +158,7 @@ const I18N = {
     'setup.webmailNeeded': 'Need an app password? Open {link}',
     'webmail.hintNetease': ' — after signing in, click “Settings → IMAP/SMTP”, enable the service and generate the authorization code (NetEase calls it an “app password”), then copy it into the Pigeon password field above.',
     'webmail.hintQQ': ' — after signing in, go to “Settings → Account”, enable the IMAP/SMTP service and generate the authorization code, then copy it into the Pigeon password field above.',
+    'setup.corpHint': 'NetEase Corp Mail requires a client-specific password (not your regular login password). Generate one in CORP webmail settings and enter it above.',
     'setup.gmailHint': 'Gmail requires an app password (16 characters shown as 4 groups of 4 with spaces in between; the spaces are optional when pasting). If your passkey is on an iPhone, or {twofa} is already enabled, open {link} in Chrome on your phone to create one, then paste it into the Pigeon password field above. Google Authenticator is the recommended way to set up {twofa}: add it from Security and sign-in in the account management page of YouTube or any Google app, then in Authenticator tap + and enter the setup key.',
     'setup.gmailLink': 'Google App Passwords',
     'setup.gmail2faLink': '2-Step Verification',
@@ -340,6 +341,7 @@ const I18N = {
     'setup.webmailNeeded': '需要授权码？打开 {link}',
     'webmail.hintNetease': '：登录后点击右上角「设置 → IMAP/SMTP」，启用该服务并按提示生成授权码（网易称「专用密码」），复制后粘贴到上方的 Pigeon 密码框。',
     'webmail.hintQQ': '：登录后进入「设置 → 账号」，开启 IMAP/SMTP 服务并按提示生成授权码，复制后粘贴到上方的 Pigeon 密码框。',
+    'setup.corpHint': 'CORP 邮箱需输入客户端专用密码（非普通登录密码），请在 CORP 网页邮箱设置中生成后填入上方密码框。',
     'setup.gmailHint': 'Gmail 需使用应用专用密码（16 位字符，显示为 4 组 4 位、中间带空格，粘贴时带不带空格均可）。如果你的通行密钥在 iPhone 上，或已经开启了{twofa}，最好在手机上用 Chrome 打开 {link} 创建，然后复制到上方的 Pigeon 密码框。开启{twofa}推荐使用 Google Authenticator：在 YouTube 等 Google App 的账号管理页面进入「安全性与登录」（Security and sign-in）添加，然后在 Authenticator 中点 + 号输入密钥即可。',
     'setup.gmailLink': 'Google 应用专用密码',
     'setup.gmail2faLink': '两步验证',
@@ -1927,6 +1929,7 @@ const WEBMAIL = {
 };
 
 const GMAIL_DOMAINS = new Set(['gmail.com', 'googlemail.com']);
+const CORP_DOMAINS = new Set(['corp.netease.com']);
 
 function emailDomain(email) {
   const at = email.lastIndexOf('@');
@@ -1961,7 +1964,7 @@ function maybeOpenWebmail(email) {
   const hint = $('setup-webmail');
   const domain = emailDomain(email);
   const info = WEBMAIL[domain];
-  if (!domain || (!GMAIL_DOMAINS.has(domain) && !info)) {
+  if (!domain || (!GMAIL_DOMAINS.has(domain) && !CORP_DOMAINS.has(domain) && !info)) {
     hint.hidden = true;
     state.webmailFor = '';
     return;
@@ -1970,6 +1973,11 @@ function maybeOpenWebmail(email) {
   // copy button out mid-click.
   if (state.webmailFor === email) return;
   state.webmailFor = email;
+  if (CORP_DOMAINS.has(domain)) {
+    hint.textContent = t('setup.corpHint');
+    hint.hidden = false;
+    return;
+  }
   if (GMAIL_DOMAINS.has(domain)) {
     const appPwUrl = 'https://myaccount.google.com/apppasswords';
     const twofa = `<a href="https://myaccount.google.com/signinoptions/two-step-verification" target="_blank" rel="noopener">${esc(t('setup.gmail2faLink'))}</a>`;

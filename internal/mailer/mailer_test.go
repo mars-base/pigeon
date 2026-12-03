@@ -232,3 +232,23 @@ func TestMessageFromFetchReplyTo(t *testing.T) {
 		t.Fatalf("ReplyTo = %+v, want support@example.com (Human)", msg.ReplyTo)
 	}
 }
+
+func TestTLSConfigForHost(t *testing.T) {
+	cases := []struct {
+		host string
+		want string
+	}{
+		{"imap.corp.netease.com", "corp.netease.com"},
+		{"SMTP.CORP.NETEASE.COM", "corp.netease.com"},
+		{"imap.gmail.com", "imap.gmail.com"},
+	}
+	for _, c := range cases {
+		cfg := tlsConfigForHost(c.host)
+		if cfg.ServerName != c.want {
+			t.Errorf("tlsConfigForHost(%q).ServerName = %q, want %q", c.host, cfg.ServerName, c.want)
+		}
+		if cfg.InsecureSkipVerify {
+			t.Errorf("tlsConfigForHost(%q) unexpectedly disabled verification", c.host)
+		}
+	}
+}
