@@ -61,7 +61,7 @@ API — bearer token required for non-loopback clients:
 | `search_messages` | `query`, `account`?, `limit`? | Substring search over cached mail |
 | `sync_mailbox` | `account`?, `mailbox`? | Fetch new mail over IMAP |
 | `set_message_flags` | `id`, `seen`?, `flagged`? | Change read/starred state on server and locally |
-| `send_email` | `account`?, `to`, `cc`?, `bcc`?, `subject`, `text`, `html`?, `inReplyTo`? | Send over SMTP and archive to Sent |
+| `send_email` | `account`?, `to`, `cc`?, `bcc`?, `subject`, `text`, `html`?, `inReplyTo`?, `attachments`? | Send over SMTP and archive to Sent |
 
 Parameter notes:
 
@@ -72,7 +72,9 @@ Parameter notes:
   same for hits.
 - `read_message` returns text truncated to 64 KiB and, with `includeHtml`,
   HTML up to 256 KiB. It does **not** mark the message as read.
-- `send_email` requires explicit user intent. It is annotated as non-idempotent
+- `send_email` accepts an `attachments` array of `{filename, contentType?,
+  content}` objects, where `content` is standard base64. It requires explicit
+  user intent. It is annotated as non-idempotent
   and OpenWorld, so MCP clients that surface confirmations will ask first.
 
 ## Output shapes

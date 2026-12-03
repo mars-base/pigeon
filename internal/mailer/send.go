@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"mime"
 	"net"
 	"strconv"
 	"strings"
@@ -18,14 +20,22 @@ import (
 	"github.com/mars-base/pigeon/internal/store"
 )
 
+// Attachment carries one outbound file; Content is standard base64.
+type Attachment struct {
+	Filename    string `json:"filename"`
+	ContentType string `json:"contentType,omitempty"`
+	Content     string `json:"content"`
+}
+
 type SendRequest struct {
-	To        []string `json:"to"`
-	Cc        []string `json:"cc"`
-	Bcc       []string `json:"bcc"`
-	Subject   string   `json:"subject"`
-	Text      string   `json:"text"`
-	HTML      string   `json:"html,omitempty"`
-	InReplyTo string   `json:"inReplyTo,omitempty"`
+	To          []string     `json:"to"`
+	Cc          []string     `json:"cc"`
+	Bcc         []string     `json:"bcc"`
+	Subject     string       `json:"subject"`
+	Text        string       `json:"text"`
+	HTML        string       `json:"html,omitempty"`
+	InReplyTo   string       `json:"inReplyTo,omitempty"`
+	Attachments []Attachment `json:"attachments,omitempty"`
 }
 
 type SendResult struct {
@@ -81,6 +91,9 @@ func (s *Service) Send(ctx context.Context, accountID int64, req SendRequest) (*
 		msg.SetGenHeader(gomail.HeaderInReplyTo, ref)
 		msg.SetGenHeader(gomail.HeaderReferences, ref)
 	}
+	if err := attachFiles(msg, req.Attachments); err != nil {
+		return nil, err
+	}
 	messageID := randomID() + "@" + emailDomain(acct.Email)
 	msg.SetGenHeader(gomail.HeaderMessageID, "<"+messageID+">")
 
@@ -120,6 +133,35 @@ func (s *Service) Send(ctx context.Context, accountID int64, req SendRequest) (*
 		}
 	}
 	return res, nil
+}
+
+// ErrInvalidSendRequest marks failures caused by the request payload itself,
+// so callers can answer 4xx instead of a delivery error.
+var ErrInvalidSendRequest = errors.New("invalid send request")
+
+// attachFiles decodes the base64 payloads and adds them to the message.
+func attachFiles(msg *gomail.Msg, atts []Attachment) error {
+	for i, att := range atts {
+		if strings.TrimSpace(att.Filename) == "" || strings.ContainsAny(att.Filename, "\r\n") {
+			return fmt.Errorf("%w: attachment %d: invalid filename", ErrInvalidSendRequest, i+1)
+		}
+		var opts []gomail.FileOption
+		if att.ContentType != "" {
+			mediaType, _, err := mime.ParseMediaType(att.ContentType)
+			if err != nil {
+				return fmt.Errorf("%w: attachment %q: invalid contentType: %v", ErrInvalidSendRequest, att.Filename, err)
+			}
+			opts = append(opts, gomail.WithFileContentType(gomail.ContentType(mediaType)))
+		}
+		data, err := base64.StdEncoding.DecodeString(att.Content)
+		if err != nil {
+			return fmt.Errorf("%w: attachment %q: content is not valid base64", ErrInvalidSendRequest, att.Filename)
+		}
+		if err := msg.AttachReader(att.Filename, bytes.NewReader(data), opts...); err != nil {
+			return fmt.Errorf("%w: attachment %q: %v", ErrInvalidSendRequest, att.Filename, err)
+		}
+	}
+	return nil
 }
 
 func (s *Service) appendToSent(acct *store.Account, raw []byte) (bool, string) {

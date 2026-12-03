@@ -25,7 +25,14 @@ curl -X POST http://127.0.0.1:8787/api/accounts/1/send \
     "cc": ["team@example.com"],
     "subject": "Hello from Pigeon",
     "text": "Hi! This was sent by the Pigeon API.",
-    "html": "<p>Hi! This was sent by <b>Pigeon</b>.</p>"
+    "html": "<p>Hi! This was sent by <b>Pigeon</b>.</p>",
+    "attachments": [
+      {
+        "filename": "report.txt",
+        "contentType": "text/plain",
+        "content": "SGVsbG8gYXR0YWNobWVudA=="
+      }
+    ]
   }'
 ```
 
@@ -36,9 +43,21 @@ curl -X POST http://127.0.0.1:8787/api/accounts/1/send \
 | `text` | 纯文本正文 |
 | `html` | 可选的 HTML 备选正文 |
 | `inReplyTo` | 可选，被回复邮件的 `Message-ID` |
+| `attachments` | 可选，附件数组，见下 |
 
 收件人是字符串（`"ops@example.com"`），不是地址对象。请提供 `text` 或 `html`
 （也可以都给）；Pigeon 始终发送纯文本部分，有 HTML 时作为 alternative 附上。
+
+每个附件是一个对象：
+
+| 字段 | 说明 |
+| --- | --- |
+| `filename` | 必填，附件文件名 |
+| `contentType` | 可选，MIME 类型；省略时按文件扩展名推断 |
+| `content` | 文件内容，标准 base64 编码 |
+
+整个请求体上限 32 MB（附件 base64 后计入其中）；多数邮件服务商对单封邮件的
+总大小另有 25 MB 左右的限制，超限时 SMTP 会拒绝投递。
 
 ## 响应
 
@@ -62,6 +81,7 @@ curl -X POST http://127.0.0.1:8787/api/accounts/1/send \
 
 | 状态码 | 含义 |
 | --- | --- |
+| `400` | 请求体无效：JSON 解析失败、附件缺少 `filename` 或 `content` 不是合法 base64 |
 | `404` | 账号不存在 |
 | `502` | SMTP 投递失败，或地址/配置被拒绝 |
 

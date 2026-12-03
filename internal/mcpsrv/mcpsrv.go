@@ -187,13 +187,14 @@ func registerTools(server *mcp.Server, st *store.Store, m *mailer.Service) {
 			return nil, sendOutput{}, errors.New("at least one recipient is required")
 		}
 		res, err := m.Send(ctx, acct.ID, mailer.SendRequest{
-			To:        in.To,
-			Cc:        in.Cc,
-			Bcc:       in.Bcc,
-			Subject:   in.Subject,
-			Text:      in.Text,
-			HTML:      in.HTML,
-			InReplyTo: in.InReplyTo,
+			To:          in.To,
+			Cc:          in.Cc,
+			Bcc:         in.Bcc,
+			Subject:     in.Subject,
+			Text:        in.Text,
+			HTML:        in.HTML,
+			InReplyTo:   in.InReplyTo,
+			Attachments: in.Attachments,
 		})
 		if err != nil {
 			return nil, sendOutput{}, err
@@ -254,14 +255,15 @@ type setFlagsInput struct {
 }
 
 type sendInput struct {
-	Account   string   `json:"account,omitempty" jsonschema:"account ID, email address or name; optional when exactly one account is configured"`
-	To        []string `json:"to" jsonschema:"recipient email addresses"`
-	Cc        []string `json:"cc,omitempty" jsonschema:"CC recipients"`
-	Bcc       []string `json:"bcc,omitempty" jsonschema:"BCC recipients"`
-	Subject   string   `json:"subject" jsonschema:"subject line"`
-	Text      string   `json:"text" jsonschema:"plain-text body"`
-	HTML      string   `json:"html,omitempty" jsonschema:"optional HTML body sent as an alternative"`
-	InReplyTo string   `json:"inReplyTo,omitempty" jsonschema:"Message-ID of the message being replied to"`
+	Account     string              `json:"account,omitempty" jsonschema:"account ID, email address or name; optional when exactly one account is configured"`
+	To          []string            `json:"to" jsonschema:"recipient email addresses"`
+	Cc          []string            `json:"cc,omitempty" jsonschema:"CC recipients"`
+	Bcc         []string            `json:"bcc,omitempty" jsonschema:"BCC recipients"`
+	Subject     string              `json:"subject" jsonschema:"subject line"`
+	Text        string              `json:"text" jsonschema:"plain-text body"`
+	HTML        string              `json:"html,omitempty" jsonschema:"optional HTML body sent as an alternative"`
+	InReplyTo   string              `json:"inReplyTo,omitempty" jsonschema:"Message-ID of the message being replied to"`
+	Attachments []mailer.Attachment `json:"attachments,omitempty" jsonschema:"files to attach; content is standard base64"`
 }
 
 // ---- output types ----

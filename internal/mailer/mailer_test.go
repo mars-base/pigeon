@@ -1,12 +1,15 @@
 package mailer
 
 import (
+	"bytes"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/emersion/go-imap/v2"
+	gomail "github.com/wneessen/go-mail"
 )
 
 func crlf(lines ...string) string {
@@ -144,6 +147,66 @@ func TestUnquoteDisplayName(t *testing.T) {
 	for _, c := range cases {
 		if got := unquoteDisplayName(c.in); got != c.want {
 			t.Errorf("unquoteDisplayName(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+func TestAttachFiles(t *testing.T) {
+	newMsg := func() *gomail.Msg {
+		msg := gomail.NewMsg()
+		if err := msg.From("sender@example.com"); err != nil {
+			t.Fatalf("From: %v", err)
+		}
+		if err := msg.To("rcpt@example.com"); err != nil {
+			t.Fatalf("To: %v", err)
+		}
+		msg.Subject("with attachment")
+		msg.SetBodyString(gomail.TypeTextPlain, "see attached")
+		return msg
+	}
+
+	msg := newMsg()
+	err := attachFiles(msg, []Attachment{{
+		Filename:    "notes.txt",
+		ContentType: "text/plain",
+		Content:     "aGVsbG8gYXR0YWNobWVudA==", // "hello attachment"
+	}})
+	if err != nil {
+		t.Fatalf("attachFiles: %v", err)
+	}
+	var raw bytes.Buffer
+	if _, err := msg.WriteTo(&raw); err != nil {
+		t.Fatalf("WriteTo: %v", err)
+	}
+	dump := raw.String()
+	for _, want := range []string{"notes.txt", "text/plain", "multipart/mixed", "aGVsbG8gYXR0YWNobWVudA"} {
+		if !strings.Contains(dump, want) {
+			t.Fatalf("serialized message missing %q:\n%s", want, dump)
+		}
+	}
+
+	filenameOnly := newMsg()
+	if err := attachFiles(filenameOnly, []Attachment{{Filename: "raw.bin", Content: "AAECAwQ="}}); err != nil {
+		t.Fatalf("attachFiles without contentType: %v", err)
+	}
+
+	cases := []struct {
+		name string
+		att  Attachment
+	}{
+		{"empty filename", Attachment{Content: "AA=="}},
+		{"crlf filename", Attachment{Filename: "evil\r\nX: y", Content: "AA=="}},
+		{"bad base64", Attachment{Filename: "a.txt", Content: "not base64!"}},
+		{"bad content type", Attachment{Filename: "a.txt", ContentType: "text/plain; ;", Content: "AA=="}},
+	}
+	for _, c := range cases {
+		err := attachFiles(newMsg(), []Attachment{c.att})
+		if err == nil {
+			t.Errorf("%s: attachFiles accepted invalid attachment", c.name)
+			continue
+		}
+		if !errors.Is(err, ErrInvalidSendRequest) {
+			t.Errorf("%s: error %v is not ErrInvalidSendRequest", c.name, err)
 		}
 	}
 }

@@ -25,7 +25,14 @@ curl -X POST http://127.0.0.1:8787/api/accounts/1/send \
     "cc": ["team@example.com"],
     "subject": "Hello from Pigeon",
     "text": "Hi! This was sent by the Pigeon API.",
-    "html": "<p>Hi! This was sent by <b>Pigeon</b>.</p>"
+    "html": "<p>Hi! This was sent by <b>Pigeon</b>.</p>",
+    "attachments": [
+      {
+        "filename": "report.txt",
+        "contentType": "text/plain",
+        "content": "SGVsbG8gYXR0YWNobWVudA=="
+      }
+    ]
   }'
 ```
 
@@ -36,10 +43,23 @@ curl -X POST http://127.0.0.1:8787/api/accounts/1/send \
 | `text` | Plain-text body |
 | `html` | Optional HTML alternative |
 | `inReplyTo` | Optional `Message-ID` of the message being replied to |
+| `attachments` | Optional array of files, see below |
 
 Recipients are strings (`"ops@example.com"`), not address objects. Provide
 `text`, or `html` (or both); Pigeon always sends a plain-text part, adding the
 HTML version as an alternative when present.
+
+Each attachment is an object:
+
+| Field | Description |
+| --- | --- |
+| `filename` | Required file name |
+| `contentType` | Optional MIME type; inferred from the file extension when omitted |
+| `content` | File bytes, standard base64 |
+
+The whole request body is limited to 32 MB (attachments count base64-encoded),
+and most mail providers additionally cap a message at around 25 MB — SMTP
+delivery is rejected beyond that.
 
 ## Response
 
@@ -64,6 +84,7 @@ result carries a `warning` instead of an error.
 
 | Status | Meaning |
 | --- | --- |
+| `400` | Invalid request body: malformed JSON, an attachment without `filename`, or `content` that is not valid base64 |
 | `404` | Account not found |
 | `502` | SMTP delivery failed, or addresses/configuration were rejected |
 

@@ -224,6 +224,33 @@ func TestAccountCRUD(t *testing.T) {
 	}
 }
 
+func TestSendRejectsInvalidAttachment(t *testing.T) {
+	s, h := newTestHandler(t)
+	acctID, err := s.Store.CreateAccount(&store.Account{
+		Name: "Alice", Email: "alice@example.com", Username: "alice@example.com",
+		IMAPHost: "imap.example.com", IMAPPort: 993, IMAPSecurity: "tls",
+		SMTPHost: "smtp.example.com", SMTPPort: 465, SMTPSecurity: "tls", SentMailbox: "Sent",
+	}, "pw")
+	if err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	// Attachment validation runs before dialing SMTP, so no network is involved.
+	rec := request(t, h, http.MethodPost, "/api/accounts/"+itoa(acctID)+"/send", map[string]any{
+		"to":      []string{"bob@example.com"},
+		"subject": "hi",
+		"text":    "hello",
+		"attachments": []map[string]any{
+			{"filename": "a.txt", "content": "not-base64!"},
+		},
+	}, loopbackAddr, "")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("bad attachment status = %d, want 400; body=%s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "a.txt") {
+		t.Fatalf("error does not name the attachment: %s", rec.Body.String())
+	}
+}
+
 func TestMessagesAndSearch(t *testing.T) {
 	s, h := newTestHandler(t)
 

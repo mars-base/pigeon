@@ -61,7 +61,7 @@ Bearer Token：
 | `search_messages` | `query`、`account`?、`limit`? | 搜索本地缓存邮件 |
 | `sync_mailbox` | `account`?、`mailbox`? | 通过 IMAP 拉取新邮件 |
 | `set_message_flags` | `id`、`seen`?、`flagged`? | 修改服务器与本地的已读/星标状态 |
-| `send_email` | `account`?、`to`、`cc`?、`bcc`?、`subject`、`text`、`html`?、`inReplyTo`? | SMTP 发送并归档到已发送 |
+| `send_email` | `account`?、`to`、`cc`?、`bcc`?、`subject`、`text`、`html`?、`inReplyTo`?、`attachments`? | SMTP 发送并归档到已发送 |
 
 参数说明：
 
@@ -70,7 +70,9 @@ Bearer Token：
 - `list_messages` 默认 20 条、最多 100 条；`search_messages` 相同。
 - `read_message` 返回的纯文本截断到 64 KiB；`includeHtml` 时 HTML 最多
   256 KiB。它**不会**把邮件标为已读。
-- `send_email` 需要用户明确意图。它标注为非幂等（non-idempotent）与 OpenWorld，
+- `send_email` 接受 `attachments` 数组，元素为 `{filename, contentType?,
+  content}`，其中 `content` 为标准 base64。需要用户明确意图。它标注为非幂等
+  （non-idempotent）与 OpenWorld，
   支持确认提示的 MCP 客户端会先向用户确认。
 
 ## 输出结构
