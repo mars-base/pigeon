@@ -74,28 +74,45 @@ type Mailbox struct {
 }
 
 type Message struct {
-	ID             int64     `json:"id"`
-	AccountID      int64     `json:"accountId"`
-	MailboxID      int64     `json:"mailboxId"`
-	Mailbox        string    `json:"mailbox"`
-	UID            uint32    `json:"uid"`
-	MessageID      string    `json:"messageId"`
-	Subject        string    `json:"subject"`
-	From           []Address `json:"from"`
-	To             []Address `json:"to"`
-	Cc             []Address `json:"cc"`
-	Date           int64     `json:"date"`
-	Snippet        string    `json:"snippet"`
-	BodyText       string    `json:"bodyText,omitempty"`
-	BodyHTML       string    `json:"bodyHtml,omitempty"`
-	Flags          []string  `json:"flags"`
-	Seen           bool      `json:"seen"`
-	Flagged        bool      `json:"flagged"`
-	Answered       bool      `json:"answered"`
-	HasAttachments bool      `json:"hasAttachments"`
-	Size           int64     `json:"size"`
-	BodyLoaded     bool      `json:"bodyLoaded"`
-	BodyError      string    `json:"bodyError,omitempty"` // transient, set when a body fetch failed
+	ID             int64        `json:"id"`
+	AccountID      int64        `json:"accountId"`
+	MailboxID      int64        `json:"mailboxId"`
+	Mailbox        string       `json:"mailbox"`
+	UID            uint32       `json:"uid"`
+	MessageID      string       `json:"messageId"`
+	Subject        string       `json:"subject"`
+	From           []Address    `json:"from"`
+	To             []Address    `json:"to"`
+	Cc             []Address    `json:"cc"`
+	Date           int64        `json:"date"`
+	Snippet        string       `json:"snippet"`
+	BodyText       string       `json:"bodyText,omitempty"`
+	BodyHTML       string       `json:"bodyHtml,omitempty"`
+	Flags          []string     `json:"flags"`
+	Seen           bool         `json:"seen"`
+	Flagged        bool         `json:"flagged"`
+	Answered       bool         `json:"answered"`
+	HasAttachments bool         `json:"hasAttachments"`
+	Attachments    []Attachment `json:"attachments,omitempty"` // populated on message detail
+	Size           int64        `json:"size"`
+	BodyLoaded     bool         `json:"bodyLoaded"`
+	BodyError      string       `json:"bodyError,omitempty"` // transient, set when a body fetch failed
+}
+
+// Attachment describes a stored file of a message; the bytes live in the
+// attachments table and are served separately.
+type Attachment struct {
+	ID          int64  `json:"id"`
+	Filename    string `json:"filename"`
+	ContentType string `json:"contentType"`
+	Size        int64  `json:"size"`
+}
+
+// AttachmentData carries a decoded attachment for storage.
+type AttachmentData struct {
+	Filename    string
+	ContentType string
+	Data        []byte
 }
 
 type Token struct {
@@ -176,6 +193,16 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 CREATE INDEX IF NOT EXISTS idx_messages_mailbox_date ON messages(mailbox_id, date DESC);
 CREATE INDEX IF NOT EXISTS idx_messages_account ON messages(account_id);
+
+CREATE TABLE IF NOT EXISTS attachments (
+	id           INTEGER PRIMARY KEY AUTOINCREMENT,
+	message_id   INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+	filename     TEXT NOT NULL DEFAULT '',
+	content_type TEXT NOT NULL DEFAULT '',
+	size         INTEGER NOT NULL DEFAULT 0,
+	data         BLOB NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_attachments_message ON attachments(message_id);
 
 CREATE TABLE IF NOT EXISTS tokens (
 	id           TEXT PRIMARY KEY,
@@ -593,12 +620,20 @@ func marshalList[T any](in []T) string {
 // snippet and attachment fields are written; otherwise bodies already in the
 // database are preserved.
 func (s *Store) UpsertMessage(m *Message) error {
+	_, err := s.UpsertMessageID(m)
+	return err
+}
+
+// UpsertMessageID is UpsertMessage returning the row id so callers can store
+// child rows such as attachments.
+func (s *Store) UpsertMessageID(m *Message) (int64, error) {
 	flags := marshalList(m.Flags)
 	date := m.Date
 	if date == 0 {
 		date = time.Now().Unix()
 	}
-	_, err := s.db.Exec(`
+	var id int64
+	err := s.db.QueryRow(`
 		INSERT INTO messages (account_id, mailbox_id, uid, message_id, subject, from_json, to_json, cc_json,
 			date, snippet, body_text, body_html, flags, seen, flagged, answered, has_attachments, size,
 			body_loaded, created_at)
@@ -611,11 +646,12 @@ func (s *Store) UpsertMessage(m *Message) error {
 			body_text=CASE WHEN excluded.body_loaded THEN excluded.body_text ELSE messages.body_text END,
 			body_html=CASE WHEN excluded.body_loaded THEN excluded.body_html ELSE messages.body_html END,
 			has_attachments=CASE WHEN excluded.body_loaded THEN excluded.has_attachments ELSE messages.has_attachments END,
-			body_loaded=CASE WHEN excluded.body_loaded THEN 1 ELSE messages.body_loaded END`,
+			body_loaded=CASE WHEN excluded.body_loaded THEN 1 ELSE messages.body_loaded END
+		RETURNING id`,
 		m.AccountID, m.MailboxID, m.UID, m.MessageID, m.Subject, marshalList(m.From), marshalList(m.To),
 		marshalList(m.Cc), date, m.Snippet, m.BodyText, m.BodyHTML, flags, boolInt(m.Seen), boolInt(m.Flagged),
-		boolInt(m.Answered), boolInt(m.HasAttachments), m.Size, boolInt(m.BodyLoaded), time.Now().Unix())
-	return err
+		boolInt(m.Answered), boolInt(m.HasAttachments), m.Size, boolInt(m.BodyLoaded), time.Now().Unix()).Scan(&id)
+	return id, err
 }
 
 func boolInt(b bool) int {
@@ -675,6 +711,68 @@ func (s *Store) UpdateMessageBody(id int64, bodyText, bodyHTML, snippet string, 
 		WHERE id=?`,
 		bodyText, bodyHTML, snippet, boolInt(hasAttachments), size, id)
 	return err
+}
+
+// ---- attachments ----
+
+// SaveMessageAttachments replaces the stored attachments of a message.
+func (s *Store) SaveMessageAttachments(messageID int64, atts []AttachmentData) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`DELETE FROM attachments WHERE message_id=?`, messageID); err != nil {
+		return err
+	}
+	for _, att := range atts {
+		if _, err := tx.Exec(`INSERT INTO attachments (message_id, filename, content_type, size, data)
+			VALUES (?, ?, ?, ?, ?)`, messageID, att.Filename, att.ContentType, len(att.Data), att.Data); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// ListMessageAttachments returns attachment metadata without the payloads.
+func (s *Store) ListMessageAttachments(messageID int64) ([]Attachment, error) {
+	rows, err := s.db.Query(`SELECT id, filename, content_type, size FROM attachments
+		WHERE message_id=? ORDER BY id`, messageID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Attachment{}
+	for rows.Next() {
+		var att Attachment
+		if err := rows.Scan(&att.ID, &att.Filename, &att.ContentType, &att.Size); err != nil {
+			return nil, err
+		}
+		out = append(out, att)
+	}
+	return out, rows.Err()
+}
+
+// CountMessageAttachments reports how many attachments a message has stored.
+func (s *Store) CountMessageAttachments(messageID int64) (int, error) {
+	var n int
+	err := s.db.QueryRow(`SELECT COUNT(*) FROM attachments WHERE message_id=?`, messageID).Scan(&n)
+	return n, err
+}
+
+// GetAttachment returns the metadata and payload of one attachment.
+func (s *Store) GetAttachment(id int64) (*Attachment, []byte, error) {
+	var att Attachment
+	var data []byte
+	err := s.db.QueryRow(`SELECT id, filename, content_type, size, data FROM attachments WHERE id=?`, id).
+		Scan(&att.ID, &att.Filename, &att.ContentType, &att.Size, &data)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	return &att, data, nil
 }
 
 func escapeLike(s string) string {

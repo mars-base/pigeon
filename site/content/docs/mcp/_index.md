@@ -71,7 +71,11 @@ Parameter notes:
 - `list_messages` defaults to 20 results, maximum 100; `search_messages` the
   same for hits.
 - `read_message` returns text truncated to 64 KiB and, with `includeHtml`,
-  HTML up to 256 KiB. It does **not** mark the message as read.
+  HTML up to 256 KiB. It does **not** mark the message as read. When the
+  message has attachments, an `attachments` array of `{id, filename,
+  contentType, size}` metadata is included — bytes download through the REST
+  endpoint `GET /api/attachments/{id}`. Stored attachments are capped at 25 MB
+  each; larger files are skipped and do not appear in the array.
 - `send_email` accepts an `attachments` array of `{filename, contentType?,
   content}` objects, where `content` is standard base64. It requires explicit
   user intent. It is annotated as non-idempotent

@@ -34,7 +34,10 @@ menus:
   "answered": false,
   "hasAttachments": true,
   "size": 48211,
-  "bodyLoaded": true
+  "bodyLoaded": true,
+  "attachments": [
+    {"id": 7, "filename": "invoice.pdf", "contentType": "application/pdf", "size": 48211}
+  ]
 }
 ```
 
@@ -45,8 +48,11 @@ List endpoints return summaries (no bodies). Opening a message adds:
 | `bodyText` | Plain-text body; derived from HTML when the mail has no text part |
 | `bodyHtml` | HTML body, when present |
 | `bodyError` | Transient message set when a body fetch failed |
+| `attachments` | Stored attachment metadata (`id`, `filename`, `contentType`, `size`); present when the message has attachments and they are cached locally |
 
-Passwords aside, `bodyText`/`bodyHtml` are omitted when empty.
+Passwords aside, `bodyText`/`bodyHtml` are omitted when empty. Attachment
+payloads are never inlined into the message object — download them through
+`GET /api/attachments/{id}`.
 
 ## List messages in a mailbox
 
@@ -81,7 +87,36 @@ fetches the single message with `BODY.PEEK` (so it stays unread) and stores the
 body before responding. If that fetch fails, the response still contains the
 message with `bodyError` set and `bodyLoaded: false`.
 
+Attachments travel with the raw MIME message and are stored locally in the same
+fetch. Each file is capped at **25 MB** — larger attachments are skipped (they
+do not appear in the `attachments` array and cannot be downloaded), while the
+rest of the mail, including its other attachments, is stored normally. Mail
+cached before attachment storage existed is backfilled on first open: Pigeon
+refetches the raw message once, extracts the attachments and serves them on
+every later request without touching the network. A failed backfill is logged
+and does not block the message itself.
+
 Error codes: `404` when the message does not exist, `400` for an invalid ID.
+
+## Download an attachment
+
+`GET /api/attachments/{id}`
+
+```bash
+curl -OJ http://127.0.0.1:8787/api/attachments/7
+```
+
+Responds with the raw file bytes and `Content-Disposition: attachment` carrying
+the attachment's **original filename**, so clients save it under that name —
+`curl -OJ` and browsers both honor it. Non-ASCII names use RFC 5987
+(`filename*=`). Attachments that arrived without a filename are served as
+`attachment`. Downloads are served from the local SQLite cache — no IMAP
+round-trip — and support `Range` requests.
+
+| Status | Meaning |
+| --- | --- |
+| `400` | Invalid attachment ID |
+| `404` | Attachment not found (or not cached yet — open its message first) |
 
 ## Change flags
 

@@ -2,6 +2,7 @@ package mailer
 
 import (
 	"bytes"
+	"encoding/base64"
 	"errors"
 	"slices"
 	"strings"
@@ -198,6 +199,7 @@ func TestAttachFiles(t *testing.T) {
 		{"crlf filename", Attachment{Filename: "evil\r\nX: y", Content: "AA=="}},
 		{"bad base64", Attachment{Filename: "a.txt", Content: "not base64!"}},
 		{"bad content type", Attachment{Filename: "a.txt", ContentType: "text/plain; ;", Content: "AA=="}},
+		{"oversize payload", Attachment{Filename: "big.bin", Content: strings.Repeat("A", base64.StdEncoding.EncodedLen(maxSendAttachmentBytes+1))}},
 	}
 	for _, c := range cases {
 		err := attachFiles(newMsg(), []Attachment{c.att})

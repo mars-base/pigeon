@@ -69,7 +69,10 @@ Bearer Token：
 - `mailbox` 支持**路径或显示名**，默认 `INBOX`。
 - `list_messages` 默认 20 条、最多 100 条；`search_messages` 相同。
 - `read_message` 返回的纯文本截断到 64 KiB；`includeHtml` 时 HTML 最多
-  256 KiB。它**不会**把邮件标为已读。
+  256 KiB。它**不会**把邮件标为已读。邮件带附件时，结果中包含
+  `{id, filename, contentType, size}` 元数据数组，附件字节通过 REST 接口
+  `GET /api/attachments/{id}` 下载。本地存储的附件单文件上限 25 MB，超限的
+  附件会被跳过、不出现在数组中。
 - `send_email` 接受 `attachments` 数组，元素为 `{filename, contentType?,
   content}`，其中 `content` 为标准 base64。需要用户明确意图。它标注为非幂等
   （non-idempotent）与 OpenWorld，

@@ -54,6 +54,10 @@ MCP for AI agents. Everything below ships in one Go binary.
   switch is stored server-side and shared by every browser.
 - **Remote-image privacy.** Remote images are blocked by default; a banner
   offers one-click reveal, and a setting can auto-load them instead.
+- **Attachments on demand.** Attachment names and sizes render under the
+  message body; click one to download it. Files are cached locally during sync
+  (up to 25 MB each, larger ones skipped), so message detail stays fast and
+  downloads never re-fetch from the provider.
 - **Account display names.** The Settings → Accounts tab sets a display name
   per account; it appears in the sidebar and as the sender name of outgoing
   mail.

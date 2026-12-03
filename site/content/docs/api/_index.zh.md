@@ -98,7 +98,7 @@ Token 接口见 [Token 与鉴权](../tokens/)；反向代理场景的注意事�
 | 账号 | `GET/POST /api/accounts`、`PUT/PATCH/DELETE /api/accounts/{id}` | [账号与自动探测](../accounts/) |
 | 服务商探测 | `GET /api/detect?email=` | [账号与自动探测](../accounts/) |
 | 邮箱与同步 | `GET /api/accounts/{id}/mailboxes`、`POST /api/accounts/{id}/sync`、`POST /api/mailboxes/{id}/fetch-older` | [邮箱与同步](../mailboxes/) |
-| 邮件 | `GET /api/mailboxes/{id}/messages`、`GET /api/messages/{id}`、`POST /api/messages/{id}/flags` | [邮件与标记](../messages/) |
+| 邮件 | `GET /api/mailboxes/{id}/messages`、`GET /api/messages/{id}`、`POST /api/messages/{id}/flags`、`GET /api/attachments/{id}` | [邮件与标记](../messages/) |
 | 搜索 | `GET /api/search?q=` | [搜索](../search/) |
 | 发信 | `POST /api/accounts/{id}/send` | [发信](../send/) |
 | Token | `GET/POST /api/tokens`、`DELETE /api/tokens/{id}` | [Token 与鉴权](../tokens/) |

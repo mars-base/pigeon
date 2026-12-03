@@ -3,6 +3,7 @@
 package api
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -10,6 +11,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"mime"
 	"net"
 	"net/http"
 	"net/mail"
@@ -68,6 +70,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/mailboxes/{id}/fetch-older", s.auth(s.handleFetchOlder))
 	mux.HandleFunc("GET /api/messages/{id}", s.auth(s.handleGetMessage))
 	mux.HandleFunc("POST /api/messages/{id}/flags", s.auth(s.handleSetFlags))
+	mux.HandleFunc("GET /api/attachments/{id}", s.auth(s.handleGetAttachment))
 	mux.HandleFunc("GET /api/search", s.auth(s.handleSearch))
 
 	mux.HandleFunc("GET /api/tokens", s.auth(s.handleListTokens))
@@ -617,7 +620,44 @@ func (s *Server) handleGetMessage(w http.ResponseWriter, r *http.Request) {
 			msg = refreshed
 		}
 	}
+	if msg.HasAttachments {
+		if err := s.Mailer.EnsureAttachments(msg); err != nil {
+			s.Log.Warn("fetch message attachments", "id", id, "error", err)
+		}
+		if atts, err := s.Store.ListMessageAttachments(id); err == nil {
+			msg.Attachments = atts
+		} else {
+			s.Log.Warn("list message attachments", "id", id, "error", err)
+		}
+	}
 	writeJSON(w, http.StatusOK, msg)
+}
+
+// handleGetAttachment streams one stored attachment; the detail endpoint
+// carries only metadata, so large files load on demand.
+func (s *Server) handleGetAttachment(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r, "id")
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid attachment id")
+		return
+	}
+	att, data, err := s.Store.GetAttachment(id)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "attachment not found")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if att.ContentType != "" {
+		w.Header().Set("Content-Type", att.ContentType)
+	}
+	if att.Filename != "" {
+		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": att.Filename}))
+	}
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	http.ServeContent(w, r, att.Filename, time.Time{}, bytes.NewReader(data))
 }
 
 func (s *Server) handleSetFlags(w http.ResponseWriter, r *http.Request) {

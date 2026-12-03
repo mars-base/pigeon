@@ -63,10 +63,13 @@ the oldest cached message (envelopes only) and, when a silent week turns up
 nothing, probes everything earlier before declaring the mailbox exhausted. See
 [Mailboxes & Sync](../mailboxes/) for the details.
 
-Body parsing extracts `text/plain`, `text/html`, a snippet and an attachment
-flag. When a mail has only HTML, a plain-text version is derived so search and
-readers have text. Fetching always uses `BODY.PEEK`; opening an uncached body
-later performs a single-message read-only fetch.
+Body parsing extracts `text/plain`, `text/html`, a snippet and attachment
+parts; attachment bytes are stored in the local `attachments` table (each file
+up to 25 MB, larger ones skipped) so downloads never hit IMAP again. When a
+mail has only HTML, a plain-text version is derived so search and readers have
+text. Fetching always uses `BODY.PEEK`; opening an uncached body later performs
+a single-message read-only fetch, and a message cached before attachment
+storage existed gets its attachments backfilled the first time it is opened.
 
 ## Storage layout
 
@@ -83,6 +86,7 @@ The data directory contains:
 | `accounts` | Account settings; `password_enc` holds the encrypted password |
 | `mailboxes` | Mailbox metadata, UID state and counts; cascades from accounts |
 | `messages` | Cached message metadata and bodies; cascades from mailboxes |
+| `attachments` | Attachment bytes and metadata; cascades from messages |
 | `tokens` | Token ID, name, SHA-256 hash and timestamps |
 | `settings` | Client preferences shared by all clients: language, refresh interval, the remote-image auto-load toggle and sender grouping |
 

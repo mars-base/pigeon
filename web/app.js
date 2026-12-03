@@ -66,6 +66,9 @@ const I18N = {
     'reader.bodyError': 'Failed to fetch the body: {error}',
     'reader.imagesBlocked': 'Remote images are blocked for privacy',
     'reader.showImages': 'Show images',
+    'reader.attachments': 'Attachments ({n})',
+    'reader.download': 'Download',
+    'reader.attachFailed': 'Attachment download failed',
     'reader.loading': 'Loading message…',
     'reader.loadFailed': 'Failed to load: {error}',
     'sync.syncing': 'Syncing…',
@@ -228,6 +231,9 @@ const I18N = {
     'reader.bodyError': '正文获取失败：{error}',
     'reader.imagesBlocked': '为保护隐私，远程图片已拦截',
     'reader.showImages': '显示图片',
+    'reader.attachments': '附件（{n}）',
+    'reader.download': '下载',
+    'reader.attachFailed': '附件下载失败',
     'reader.loading': '正在加载邮件…',
     'reader.loadFailed': '加载失败：{error}',
     'sync.syncing': '同步中…',
@@ -365,6 +371,7 @@ const ICON_PATHS = {
   menu: '<line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="18" y2="18"/>',
   back: '<path d="m15 18-6-6 6-6"/>',
   paperclip: '<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
   shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
   eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
   eyeOff: '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
@@ -1184,6 +1191,20 @@ function readerMarkup(msg, { embedded = false } = {}) {
   const body = hasHtml
     ? htmlFrame(msg.bodyHtml)
     : `<pre class="mail-text">${esc(msg.bodyText || t('reader.noBody'))}</pre>`;
+  const atts = Array.isArray(msg.attachments) ? msg.attachments : [];
+  const attBlock = atts.length === 0 ? '' : `
+    <div class="reader-attachments">
+      <div class="reader-att-title">${icon('paperclip', 14)} ${esc(t('reader.attachments', { n: atts.length }))}</div>
+      <div class="att-list">
+        ${atts.map((a) => `
+          <button class="att" data-att="${a.id}" data-name="${esc(a.filename)}" title="${esc(t('reader.download'))}: ${esc(a.filename)}">
+            ${icon('file', 16)}
+            <span class="att-name">${esc(a.filename)}</span>
+            <span class="att-size">${fmtSize(a.size)}</span>
+            ${icon('download', 15)}
+          </button>`).join('')}
+      </div>
+    </div>`;
   return `
     <div class="reader-head">
       <div class="reader-top">
@@ -1205,6 +1226,7 @@ function readerMarkup(msg, { embedded = false } = {}) {
     </div>
     ${banners.join('')}
     <div class="reader-body">${body}</div>
+    ${attBlock}
     <div class="reader-foot">
       <span class="chip">${icon(mailboxIcon({ path: msg.mailbox, attrs: [] }), 12)} ${esc(mailboxLabel({ name: msg.mailbox, path: msg.mailbox, attrs: [] }))}</span>
       <span class="chip">${fmtSize(msg.size)}</span>
@@ -1220,6 +1242,37 @@ function bindReaderEvents(root, msg, rerender) {
     state.allowImages = true;
     rerender();
   });
+  root.querySelectorAll('.att').forEach((el) => {
+    el.addEventListener('click', () => downloadAttachment(el.dataset.att, el.dataset.name));
+  });
+}
+
+// Attachments are fetched only when clicked — message detail carries metadata
+// alone, so large files never slow down opening mail.
+async function downloadAttachment(id, filename) {
+  const headers = {};
+  const token = localStorage.getItem('pigeon.token');
+  if (token) headers['Authorization'] = 'Bearer ' + token;
+  let res;
+  try {
+    res = await fetch(`/api/attachments/${id}`, { headers });
+  } catch {
+    toast(t('reader.attachFailed'), 'error');
+    return;
+  }
+  if (!res.ok) {
+    toast(t('reader.attachFailed'), 'error');
+    return;
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename || 'attachment';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
 function renderReader(msg, { fade = true } = {}) {

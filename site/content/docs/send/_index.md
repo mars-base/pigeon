@@ -57,9 +57,11 @@ Each attachment is an object:
 | `contentType` | Optional MIME type; inferred from the file extension when omitted |
 | `content` | File bytes, standard base64 |
 
-The whole request body is limited to 32 MB (attachments count base64-encoded),
-and most mail providers additionally cap a message at around 25 MB — SMTP
-delivery is rejected beyond that.
+The whole request body is limited to 32 MB (attachments count base64-encoded).
+Decoded attachments are additionally capped at **25 MB total per message**;
+exceeding either limit returns `400` before any SMTP connection is opened.
+Most mail providers also reject messages beyond roughly 25 MB at delivery
+time, in which case the result is a `502`.
 
 ## Response
 
@@ -84,7 +86,7 @@ result carries a `warning` instead of an error.
 
 | Status | Meaning |
 | --- | --- |
-| `400` | Invalid request body: malformed JSON, an attachment without `filename`, or `content` that is not valid base64 |
+| `400` | Invalid request body: malformed JSON, an attachment without `filename`, `content` that is not valid base64, or decoded attachments totalling more than 25 MB |
 | `404` | Account not found |
 | `502` | SMTP delivery failed, or addresses/configuration were rejected |
 

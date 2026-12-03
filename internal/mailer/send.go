@@ -139,11 +139,21 @@ func (s *Service) Send(ctx context.Context, accountID int64, req SendRequest) (*
 // so callers can answer 4xx instead of a delivery error.
 var ErrInvalidSendRequest = errors.New("invalid send request")
 
+// maxSendAttachmentBytes caps the decoded attachment payload per message.
+// Mail providers reject messages at roughly 25 MB, and MCP send calls bypass
+// the REST handler's request-body limit, so the check lives here.
+const maxSendAttachmentBytes = 25 << 20
+
 // attachFiles decodes the base64 payloads and adds them to the message.
 func attachFiles(msg *gomail.Msg, atts []Attachment) error {
+	var total int64
 	for i, att := range atts {
 		if strings.TrimSpace(att.Filename) == "" || strings.ContainsAny(att.Filename, "\r\n") {
 			return fmt.Errorf("%w: attachment %d: invalid filename", ErrInvalidSendRequest, i+1)
+		}
+		// DecodedLen gives a cheap upper bound before decoding anything.
+		if total+int64(base64.StdEncoding.DecodedLen(len(att.Content))) > maxSendAttachmentBytes {
+			return fmt.Errorf("%w: attachments exceed the 25 MB total size limit", ErrInvalidSendRequest)
 		}
 		var opts []gomail.FileOption
 		if att.ContentType != "" {
@@ -157,6 +167,7 @@ func attachFiles(msg *gomail.Msg, atts []Attachment) error {
 		if err != nil {
 			return fmt.Errorf("%w: attachment %q: content is not valid base64", ErrInvalidSendRequest, att.Filename)
 		}
+		total += int64(len(data))
 		if err := msg.AttachReader(att.Filename, bytes.NewReader(data), opts...); err != nil {
 			return fmt.Errorf("%w: attachment %q: %v", ErrInvalidSendRequest, att.Filename, err)
 		}

@@ -125,6 +125,12 @@ func registerTools(server *mcp.Server, st *store.Store, m *mailer.Service) {
 		if in.IncludeHTML {
 			out.HTML = truncate(msg.BodyHTML, 256<<10)
 		}
+		if msg.HasAttachments {
+			_ = m.EnsureAttachments(msg)
+			if atts, err := st.ListMessageAttachments(msg.ID); err == nil {
+				out.Attachments = atts
+			}
+		}
 		return nil, out, nil
 	})
 
@@ -309,12 +315,13 @@ type messageInfo struct {
 
 type messageDetail struct {
 	messageInfo
-	MessageID string          `json:"messageId"`
-	To        []store.Address `json:"to"`
-	Cc        []store.Address `json:"cc"`
-	Text      string          `json:"text"`
-	HTML      string          `json:"html,omitempty"`
-	Flags     []string        `json:"flags"`
+	MessageID   string             `json:"messageId"`
+	To          []store.Address    `json:"to"`
+	Cc          []store.Address    `json:"cc"`
+	Text        string             `json:"text"`
+	HTML        string             `json:"html,omitempty"`
+	Flags       []string           `json:"flags"`
+	Attachments []store.Attachment `json:"attachments,omitempty"`
 }
 
 type messagesOutput struct {

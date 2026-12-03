@@ -35,6 +35,7 @@ const (
 	maxTextBytes     = 256 << 10
 	maxHTMLBytes     = 1 << 20
 	maxSnippetRunes  = 180
+	maxAttachBytes   = 25 << 20 // per-attachment cap for local storage
 )
 
 // ErrUIDValidityChanged reports that the server reset the mailbox UID space,
@@ -284,10 +285,16 @@ func (s *Service) fetchNew(c *imapclient.Client, acct *store.Account, mb *store.
 		if includeBody {
 			raw = buf.FindBodySection(section)
 		}
-		msg := messageFromFetch(acct, mb.ID, buf, raw)
-		if err := s.Store.UpsertMessage(msg); err != nil {
+		msg, atts := messageFromFetch(acct, mb.ID, buf, raw)
+		id, err := s.Store.UpsertMessageID(msg)
+		if err != nil {
 			s.Log.Warn("store message", "uid", msg.UID, "error", err)
 			continue
+		}
+		if len(atts) > 0 {
+			if err := s.Store.SaveMessageAttachments(id, atts); err != nil {
+				s.Log.Warn("store attachments", "uid", msg.UID, "error", err)
+			}
 		}
 		count++
 	}
@@ -388,7 +395,7 @@ func (s *Service) FetchOlder(mailboxID int64, limit int) (*FetchOlderResult, err
 			return nil, fmt.Errorf("imap fetch: %w", err)
 		}
 		for _, buf := range bufs {
-			msg := messageFromFetch(acct, mb.ID, buf, nil)
+			msg, _ := messageFromFetch(acct, mb.ID, buf, nil)
 			if err := s.Store.UpsertMessage(msg); err != nil {
 				s.Log.Warn("store message", "uid", msg.UID, "error", err)
 				continue
@@ -466,7 +473,7 @@ func startOfDay(t time.Time) time.Time {
 	return time.Date(y, m, d, 0, 0, 0, 0, t.Location())
 }
 
-func messageFromFetch(acct *store.Account, mailboxID int64, buf *imapclient.FetchMessageBuffer, raw []byte) *store.Message {
+func messageFromFetch(acct *store.Account, mailboxID int64, buf *imapclient.FetchMessageBuffer, raw []byte) (*store.Message, []store.AttachmentData) {
 	m := &store.Message{
 		AccountID: acct.ID,
 		MailboxID: mailboxID,
@@ -490,6 +497,7 @@ func messageFromFetch(acct *store.Account, mailboxID int64, buf *imapclient.Fetc
 	m.Seen = hasFlag(buf.Flags, imap.FlagSeen)
 	m.Flagged = hasFlag(buf.Flags, imap.FlagFlagged)
 	m.Answered = hasFlag(buf.Flags, imap.FlagAnswered)
+	var atts []store.AttachmentData
 	if raw != nil {
 		body := parseRaw(raw)
 		m.BodyText = body.Text
@@ -497,29 +505,27 @@ func messageFromFetch(acct *store.Account, mailboxID int64, buf *imapclient.Fetc
 		m.Snippet = body.Snippet
 		m.HasAttachments = body.HasAttachments
 		m.BodyLoaded = true
+		atts = body.Attachments
 		if m.Size == 0 {
 			m.Size = int64(len(raw))
 		}
 	}
-	return m
+	return m, atts
 }
 
-// EnsureBody fetches and stores a message body that was skipped during sync.
-func (s *Service) EnsureBody(msg *store.Message) error {
-	if msg.BodyLoaded {
-		return nil
-	}
+// fetchRaw downloads the full raw MIME message from the server.
+func (s *Service) fetchRaw(msg *store.Message) ([]byte, error) {
 	acct, err := s.Store.GetAccount(msg.AccountID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	c, err := s.connect(acct)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer c.Close()
 	if _, err := c.Select(msg.Mailbox, &imap.SelectOptions{ReadOnly: true}).Wait(); err != nil {
-		return fmt.Errorf("imap select %s: %w", msg.Mailbox, err)
+		return nil, fmt.Errorf("imap select %s: %w", msg.Mailbox, err)
 	}
 	section := &imap.FetchItemBodySection{Peek: true}
 	bufs, err := c.Fetch(imap.UIDSetNum(imap.UID(msg.UID)), &imap.FetchOptions{
@@ -527,17 +533,60 @@ func (s *Service) EnsureBody(msg *store.Message) error {
 		BodySection: []*imap.FetchItemBodySection{section},
 	}).Collect()
 	if err != nil {
-		return fmt.Errorf("imap fetch body: %w", err)
+		return nil, fmt.Errorf("imap fetch body: %w", err)
 	}
 	if len(bufs) == 0 {
-		return errors.New("message no longer exists on the server")
+		return nil, errors.New("message no longer exists on the server")
 	}
 	raw := bufs[0].FindBodySection(section)
 	if raw == nil {
-		return errors.New("server returned no body")
+		return nil, errors.New("server returned no body")
+	}
+	return raw, nil
+}
+
+// EnsureBody fetches and stores a message body that was skipped during sync.
+func (s *Service) EnsureBody(msg *store.Message) error {
+	if msg.BodyLoaded {
+		return nil
+	}
+	raw, err := s.fetchRaw(msg)
+	if err != nil {
+		return err
 	}
 	body := parseRaw(raw)
-	return s.Store.UpdateMessageBody(msg.ID, body.Text, body.HTML, body.Snippet, body.HasAttachments, int64(len(raw)))
+	if err := s.Store.UpdateMessageBody(msg.ID, body.Text, body.HTML, body.Snippet, body.HasAttachments, int64(len(raw))); err != nil {
+		return err
+	}
+	if len(body.Attachments) > 0 {
+		return s.Store.SaveMessageAttachments(msg.ID, body.Attachments)
+	}
+	return nil
+}
+
+// EnsureAttachments backfills attachment blobs for messages cached before
+// local attachment storage existed. It refetches the raw message once and
+// stores whatever attachments it contains.
+func (s *Service) EnsureAttachments(msg *store.Message) error {
+	if !msg.HasAttachments {
+		return nil
+	}
+	n, err := s.Store.CountMessageAttachments(msg.ID)
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		return nil
+	}
+	raw, err := s.fetchRaw(msg)
+	if err != nil {
+		return err
+	}
+	body := parseRaw(raw)
+	if len(body.Attachments) == 0 {
+		return nil
+	}
+	return s.Store.SaveMessageAttachments(msg.ID, body.Attachments)
 }
 
 // SetFlags applies \Seen and \Flagged changes on the IMAP server, then stores
@@ -586,6 +635,7 @@ type parsedBody struct {
 	HTML           string
 	Snippet        string
 	HasAttachments bool
+	Attachments    []store.AttachmentData
 }
 
 func parseRaw(raw []byte) parsedBody {
@@ -619,6 +669,9 @@ func parseRaw(raw []byte) parsedBody {
 			}
 		case *mailparse.AttachmentHeader:
 			body.HasAttachments = true
+			if att, ok := readAttachment(h, part.Body); ok {
+				body.Attachments = append(body.Attachments, att)
+			}
 		}
 	}
 
@@ -629,6 +682,24 @@ func parseRaw(raw []byte) parsedBody {
 	}
 	body.Snippet = snippet(text)
 	return body
+}
+
+// readAttachment extracts one attachment part. Oversized files are skipped so
+// a single huge payload cannot inflate the local database.
+func readAttachment(h *mailparse.AttachmentHeader, r io.Reader) (store.AttachmentData, bool) {
+	filename, err := h.Filename()
+	if err != nil || filename == "" {
+		filename = "attachment"
+	}
+	contentType, _, _ := h.ContentType()
+	if contentType == "" {
+		contentType = "application/octet-stream"
+	}
+	data, err := io.ReadAll(io.LimitReader(r, maxAttachBytes+1))
+	if err != nil || len(data) == 0 || len(data) > maxAttachBytes {
+		return store.AttachmentData{}, false
+	}
+	return store.AttachmentData{Filename: filename, ContentType: contentType, Data: data}, true
 }
 
 func readText(r io.Reader, max int) string {

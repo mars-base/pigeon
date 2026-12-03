@@ -34,7 +34,10 @@ menus:
   "answered": false,
   "hasAttachments": true,
   "size": 48211,
-  "bodyLoaded": true
+  "bodyLoaded": true,
+  "attachments": [
+    {"id": 7, "filename": "invoice.pdf", "contentType": "application/pdf", "size": 48211}
+  ]
 }
 ```
 
@@ -45,8 +48,10 @@ menus:
 | `bodyText` | 纯文本正文；邮件没有 text 部分时由 HTML 推导 |
 | `bodyHtml` | HTML 正文（若存在） |
 | `bodyError` | 正文拉取失败时的临时错误信息 |
+| `attachments` | 已存储附件的元数据（`id`、`filename`、`contentType`、`size`）；邮件带附件且已缓存到本地时出现 |
 
-正文为空时 `bodyText`/`bodyHtml` 字段会被省略。
+正文为空时 `bodyText`/`bodyHtml` 字段会被省略。附件内容不会内联进邮件对象，
+下载请走 `GET /api/attachments/{id}`。
 
 ## 列出邮箱中的邮件
 
@@ -80,7 +85,32 @@ curl http://127.0.0.1:8787/api/messages/42
 邮件（不会变成已读）并存入本地后再返回。拉取失败时仍返回邮件信息，但
 `bodyError` 有值、`bodyLoaded` 为 `false`。
 
+附件随原始 MIME 一起到达，在同一次拉取中写入本地。单个文件上限 **25 MB**——
+超过上限的附件会被跳过（不出现在 `attachments` 数组中，也无法下载），邮件
+其余内容与其他附件正常保存。附件存储上线前缓存的邮件会在首次打开时补齐：
+Pigeon 重新拉取一次原始邮件、解析附件入库，之后每次请求都直接读本地、不再
+触网。补齐失败只记日志，不影响邮件本身的返回。
+
 错误码：邮件不存在返回 `404`，ID 非法返回 `400`。
+
+## 下载附件
+
+`GET /api/attachments/{id}`
+
+```bash
+curl -OJ http://127.0.0.1:8787/api/attachments/7
+```
+
+返回文件原始字节，`Content-Disposition: attachment` 携带附件的**原始文件名**，
+客户端按该名称保存——`curl -OJ`、浏览器下载与 `a[download]` 均遵循此头。
+非 ASCII 文件名使用 RFC 5987（`filename*=`）编码；邮件中缺失文件名的附件
+以 `attachment` 命名保存。下载直接读本地 SQLite 缓存——不经过 IMAP——并支持
+`Range` 请求。
+
+| 状态码 | 含义 |
+| --- | --- |
+| `400` | 附件 ID 非法 |
+| `404` | 附件不存在（或尚未缓存——先打开所属邮件） |
 
 ## 修改标记
 
