@@ -75,6 +75,33 @@ service to the internet without TLS and a token.
 
 ## Running remotely
 
+By default Pigeon listens on `127.0.0.1:8787`, which only this machine can
+reach. To let other machines call the REST API (and the `/mcp` endpoint), bind
+a reachable address with `--addr` or `PIGEON_ADDR`:
+
+```bash
+pigeon serve --addr 0.0.0.0:8787
+# or
+PIGEON_ADDR=0.0.0.0:8787 pigeon serve
+```
+
+`--addr` takes precedence over `PIGEON_ADDR`. Once the service is reachable
+from other hosts, every request from them must carry a Bearer token:
+
+```bash
+# on the server
+pigeon token create --name remote
+
+# from another machine
+curl -H "Authorization: Bearer pigeon_…" http://<server-ip>:8787/api/accounts
+curl -H "Authorization: Bearer pigeon_…" \
+  'http://<server-ip>:8787/api/mailboxes/1/messages?limit=10'
+```
+
+This is plain HTTP: the token crosses the network unencrypted. Use it inside a
+trusted network, or put a TLS-terminating proxy in front before exposing it
+beyond one.
+
 Recommended patterns, most to least conservative:
 
 1. **SSH tunnel** — keep Pigeon on `127.0.0.1`, forward the port over SSH; no

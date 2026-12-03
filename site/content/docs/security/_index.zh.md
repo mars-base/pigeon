@@ -65,6 +65,31 @@ CORS 按设计允许任意来源（API 面向本地工具与 Agent）。非回�
 
 ## 远程运行
 
+默认 Pigeon 只监听 `127.0.0.1:8787`，只有本机可以访问。要让其他机器调用 REST
+API（以及 `/mcp` 端点），可用 `--addr` 或 `PIGEON_ADDR` 绑定可达的地址：
+
+```bash
+pigeon serve --addr 0.0.0.0:8787
+# 或
+PIGEON_ADDR=0.0.0.0:8787 pigeon serve
+```
+
+`--addr` 优先于 `PIGEON_ADDR`。服务对其他主机可达后，来自它们的每个请求都
+必须携带 Bearer Token：
+
+```bash
+# 在服务器上
+pigeon token create --name remote
+
+# 在其他机器上
+curl -H "Authorization: Bearer pigeon_…" http://<server-ip>:8787/api/accounts
+curl -H "Authorization: Bearer pigeon_…" \
+  'http://<server-ip>:8787/api/mailboxes/1/messages?limit=10'
+```
+
+这是明文 HTTP，Token 会以未加密的形式在网络上传输。请只在可信网络内使用，或在
+暴露到更大范围之前加一层终止 TLS 的反向代理。
+
 按保守程度从高到低：
 
 1. **SSH 隧道** — Pigeon 只监听 `127.0.0.1`，通过 SSH 转发端口，完全不暴露

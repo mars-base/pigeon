@@ -24,6 +24,15 @@ Web UI 和 CLI 能做的事情，都可以通过 JSON HTTP 接口完成。API �
 PIGEON_ADDR=127.0.0.1:8788 pigeon serve
 ```
 
+要让其他机器调用 API，请绑定它们可达的地址：
+
+```bash
+pigeon serve --addr 0.0.0.0:8787
+```
+
+此后远程请求必须携带 Bearer Token，见下方“鉴权”；部署方式的取舍见
+[安全与部署](../security/)。
+
 | 路径 | 用途 |
 | --- | --- |
 | `/api/*` | REST API（本文档） |

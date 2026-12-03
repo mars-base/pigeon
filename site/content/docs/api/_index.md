@@ -24,6 +24,16 @@ is designed to be called by scripts, terminal users and AI agents.
 PIGEON_ADDR=127.0.0.1:8788 pigeon serve
 ```
 
+To call the API from other machines, bind an address they can reach:
+
+```bash
+pigeon serve --addr 0.0.0.0:8787
+```
+
+Remote requests must then carry a bearer token; see
+[Authentication](#authentication) below and
+[Security & Deployment](../security/) for the deployment trade-offs.
+
 | Path | Purpose |
 | --- | --- |
 | `/api/*` | REST API (this guide) |
