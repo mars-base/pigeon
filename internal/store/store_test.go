@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -452,6 +453,34 @@ func TestTokens(t *testing.T) {
 	}
 	if err := s.RevokeToken(tok.ID); err != ErrNotFound {
 		t.Fatalf("second RevokeToken error = %v, want ErrNotFound", err)
+	}
+
+	for range 2 {
+		if _, _, err := s.CreateToken("dup"); err != nil {
+			t.Fatalf("CreateToken dup: %v", err)
+		}
+	}
+	n, err := s.RevokeTokenByName("dup")
+	if err != nil || n != 2 {
+		t.Fatalf("RevokeTokenByName = %d, %v; want 2, nil", n, err)
+	}
+	if n, err = s.RevokeTokenByName("dup"); err != nil || n != 0 {
+		t.Fatalf("second RevokeTokenByName = %d, %v; want 0, nil", n, err)
+	}
+}
+
+func TestCreateTokenNameValidation(t *testing.T) {
+	s := newTestStore(t)
+
+	for _, name := range []string{"a", "agent", "Agent-01", "snake_case", strings.Repeat("a", 64)} {
+		if _, _, err := s.CreateToken(name); err != nil {
+			t.Fatalf("CreateToken(%q) error = %v", name, err)
+		}
+	}
+	for _, name := range []string{"has space", "中文", "bad!", "semi;colon", "ci/run", strings.Repeat("a", 65)} {
+		if _, _, err := s.CreateToken(name); !errors.Is(err, ErrInvalidTokenName) {
+			t.Fatalf("CreateToken(%q) error = %v, want ErrInvalidTokenName", name, err)
+		}
 	}
 }
 

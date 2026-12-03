@@ -634,6 +634,10 @@ func (s *Server) handleCreateToken(w http.ResponseWriter, r *http.Request) {
 	}
 	token, tok, err := s.Store.CreateToken(req.Name)
 	if err != nil {
+		if errors.Is(err, store.ErrInvalidTokenName) {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}

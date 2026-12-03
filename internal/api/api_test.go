@@ -282,6 +282,11 @@ func TestTokenAPI(t *testing.T) {
 		t.Fatalf("created token = %+v", created)
 	}
 
+	rec = request(t, h, http.MethodPost, "/api/tokens", map[string]any{"name": "bad name!"}, loopbackAddr, "")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid token name status = %d, want 400", rec.Code)
+	}
+
 	rec = request(t, h, http.MethodGet, "/api/tokens", nil, loopbackAddr, "")
 	if got := decode[[]store.Token](t, rec); len(got) != 1 || got[0].ID != created.ID {
 		t.Fatalf("tokens = %+v", got)

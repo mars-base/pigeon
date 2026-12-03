@@ -29,7 +29,7 @@ They are shown **once** at creation; only a SHA-256 hash is stored.
 | Field | Description |
 | --- | --- |
 | `id` | Opaque string used to revoke the token |
-| `name` | Free-form label such as `agent` or `ci` |
+| `name` | Label of 1–64 characters drawn from letters, digits, `-` and `_`, such as `agent` or `ci` |
 | `createdAt` | Unix seconds |
 | `lastUsedAt` | Unix seconds of the last successful authentication, `0` if never used |
 
@@ -42,8 +42,10 @@ creation call.
 pigeon token create --name agent   # token to stdout, id/name to stderr
 ```
 
-`pigeon serve` also creates an initial token on first start and prints it in
-the log exactly once.
+`pigeon serve` also creates an `initial` token on first start and prints it in
+the log exactly once. This only happens while the `tokens` table is empty —
+later starts never re-create it. If every token is deleted, the next start
+generates a fresh `initial` token.
 
 The REST API is equivalent — `POST /api/tokens`:
 
@@ -70,7 +72,19 @@ revoke the token and create a new one.
 pigeon token list
 ```
 
-`GET /api/tokens` returns an array of token objects (never the secrets):
+```
+ID                NAME     CREATED           LAST USED
+e7f7e83b68bd02a6  initial  2026-12-01 18:16  2026-12-02 15:48
+97934e60b55cb9bf  e2e      2026-12-01 18:21  2026-12-03 09:42
+```
+
+The plaintext token is never shown: the database stores only its SHA-256
+hash, so the secret cannot be recovered after creation. Use the `id` column
+to revoke a token; if a secret is lost, delete the token and create a new
+one.
+
+`GET /api/tokens` returns the same metadata as an array of token objects
+(never the secrets):
 
 ```bash
 curl http://127.0.0.1:8787/api/tokens
@@ -79,8 +93,12 @@ curl http://127.0.0.1:8787/api/tokens
 ## Revoke a token
 
 ```bash
-pigeon token delete 3f6a1c9e
+pigeon token delete 3f6a1c9e   # by id
+pigeon token delete agent      # by name: revokes every token named "agent"
 ```
+
+The argument is matched against ids first; when no id matches it is treated
+as a name and every token with that name is revoked.
 
 `DELETE /api/tokens/{id}` returns `204`. Revocation is immediate; clients
 using that token start receiving `401`.

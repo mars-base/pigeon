@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -23,6 +24,12 @@ import (
 )
 
 var ErrNotFound = errors.New("not found")
+
+// ErrInvalidTokenName rejects names outside the allowed alphabet so tokens
+// stay easy to type and refer to on the command line.
+var ErrInvalidTokenName = errors.New("invalid token name: use 1-64 characters of letters, digits, '-' or '_'")
+
+var tokenNamePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
 type Address struct {
 	Name    string `json:"name"`
@@ -804,6 +811,9 @@ func (s *Store) CreateToken(name string) (string, *Token, error) {
 	if strings.TrimSpace(name) == "" {
 		name = "api"
 	}
+	if !tokenNamePattern.MatchString(name) {
+		return "", nil, ErrInvalidTokenName
+	}
 	token := "pigeon_" + randomHex(24)
 	id := randomHex(8)
 	now := time.Now().Unix()
@@ -859,6 +869,16 @@ func (s *Store) RevokeToken(id string) error {
 		return ErrNotFound
 	}
 	return nil
+}
+
+// RevokeTokenByName deletes every token with the given name and reports how
+// many were removed.
+func (s *Store) RevokeTokenByName(name string) (int64, error) {
+	res, err := s.db.Exec(`DELETE FROM tokens WHERE name=?`, name)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
 }
 
 func (s *Store) ValidateToken(token string) bool {

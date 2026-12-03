@@ -29,7 +29,7 @@ API Token 用于鉴权不来自回环地址的客户端。Token 只在创建时�
 | 字段 | 说明 |
 | --- | --- |
 | `id` | 用于吊销 Token 的不透明字符串 |
-| `name` | 自由标签，如 `agent`、`ci` |
+| `name` | 由 1–64 个字母、数字、`-` 或 `_` 组成的标签，如 `agent`、`ci` |
 | `createdAt` | Unix 秒 |
 | `lastUsedAt` | 最近一次成功鉴权的 Unix 秒；从未使用时为 `0` |
 
@@ -41,7 +41,9 @@ Token 本身以 `pigeon_` 开头，只会在创建接口中返回。
 pigeon token create --name agent   # Token 输出到 stdout，id/name 到 stderr
 ```
 
-`pigeon serve` 首次启动时也会自动创建初始 Token，并在日志中打印一次。
+`pigeon serve` 首次启动时也会创建名为 `initial` 的初始 Token，并在日志中
+打印一次。这仅在 `tokens` 表为空时发生——之后的启动不会重复生成；如果删除了
+所有 Token，下次启动会重新生成一个新的 `initial` Token。
 
 REST API 等价——`POST /api/tokens`：
 
@@ -67,7 +69,16 @@ curl -X POST http://127.0.0.1:8787/api/tokens \
 pigeon token list
 ```
 
-`GET /api/tokens` 返回 Token 对象数组（不含密钥）：
+```
+ID                NAME     CREATED           LAST USED
+e7f7e83b68bd02a6  initial  2026-12-01 18:16  2026-12-02 15:48
+97934e60b55cb9bf  e2e      2026-12-01 18:21  2026-12-03 09:42
+```
+
+列表中不会显示 Token 明文：数据库只保存其 SHA-256 哈希，创建后密钥无法
+找回。用 `id` 列吊销 Token；如果密钥丢失，只能删除该 Token 后重新创建。
+
+`GET /api/tokens` 返回同样的元数据（Token 对象数组，不含密钥）：
 
 ```bash
 curl http://127.0.0.1:8787/api/tokens
@@ -76,8 +87,11 @@ curl http://127.0.0.1:8787/api/tokens
 ## 吊销 Token
 
 ```bash
-pigeon token delete 3f6a1c9e
+pigeon token delete 3f6a1c9e   # 按 id
+pigeon token delete agent      # 按名称：吊销所有名为 "agent" 的 Token
 ```
+
+参数先按 id 匹配；没有匹配的 id 时视为名称，吊销该名称下的全部 Token。
 
 `DELETE /api/tokens/{id}` 返回 `204`。吊销立即生效，使用该 Token 的客户端
 会开始收到 `401`。

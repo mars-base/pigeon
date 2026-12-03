@@ -252,15 +252,29 @@ func tokenCmd(args []string) {
 	case "delete":
 		fs.Parse(args[1:])
 		if fs.NArg() != 1 {
-			fmt.Fprintln(os.Stderr, "usage: pigeon token delete <id>")
+			fmt.Fprintln(os.Stderr, "usage: pigeon token delete <id|name>")
 			os.Exit(2)
 		}
 		st := openStore(*data)
 		defer st.Close()
-		if err := st.RevokeToken(fs.Arg(0)); err != nil {
+		target := fs.Arg(0)
+		err := st.RevokeToken(target)
+		if err == nil {
+			fmt.Fprintln(os.Stderr, "token revoked")
+			return
+		}
+		if !errors.Is(err, store.ErrNotFound) {
 			fatal("delete token", "error", err)
 		}
-		fmt.Fprintln(os.Stderr, "token revoked")
+		n, err := st.RevokeTokenByName(target)
+		if err != nil {
+			fatal("delete token", "error", err)
+		}
+		if n == 0 {
+			fmt.Fprintf(os.Stderr, "no token with id or name %q\n", target)
+			os.Exit(1)
+		}
+		fmt.Fprintf(os.Stderr, "revoked %d token(s) named %q\n", n, target)
 	default:
 		fmt.Fprintf(os.Stderr, "unknown token subcommand %q\n", sub)
 		os.Exit(2)
