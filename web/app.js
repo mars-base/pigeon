@@ -16,6 +16,7 @@ const I18N = {
   en: {
     'common.cancel': 'Cancel',
     'common.done': 'Done',
+    'common.escHint': 'Press Esc to close',
     'common.colon': ': ',
     'common.listSep': ', ',
     'sidebar.accountsAria': 'Accounts and mailboxes',
@@ -27,6 +28,7 @@ const I18N = {
     'sidebar.emptyMailboxes': 'No mailboxes yet — click sync',
     'list.defaultTitle': 'Mail',
     'list.syncMailbox': 'Sync this mailbox',
+    'list.keysHint': '↑/↓ browse the list',
     'list.loadMore': 'Load more',
     'list.fetchingOlder': 'Fetching older mail…',
     'list.olderStale': 'Mailbox cache was rebuilt — click Load more again.',
@@ -56,6 +58,7 @@ const I18N = {
     'msg.star': 'Star',
     'reader.emptyTitle': 'Select a message',
     'reader.emptyHint': 'Open a message from the list to read it.',
+    'reader.keysHint': '↑/↓ browse the list · Esc closes dialogs',
     'reader.frameTitle': 'Message body',
     'reader.backToList': 'Back to list',
     'reader.to': 'To: {to}',
@@ -169,6 +172,7 @@ const I18N = {
   zh: {
     'common.cancel': '取消',
     'common.done': '完成',
+    'common.escHint': '按 Esc 关闭',
     'common.colon': '：',
     'common.listSep': '，',
     'sidebar.accountsAria': '账号与邮箱',
@@ -180,6 +184,7 @@ const I18N = {
     'sidebar.emptyMailboxes': '暂无邮箱，点击同步',
     'list.defaultTitle': '邮件',
     'list.syncMailbox': '同步当前邮箱',
+    'list.keysHint': '↑/↓ 浏览邮件列表',
     'list.loadMore': '加载更多',
     'list.fetchingOlder': '正在拉取更早邮件…',
     'list.olderStale': '邮箱缓存已重建，请再次点击加载更多。',
@@ -209,6 +214,7 @@ const I18N = {
     'msg.star': '星标',
     'reader.emptyTitle': '选择一封邮件',
     'reader.emptyHint': '从左侧列表中打开邮件阅读。',
+    'reader.keysHint': '↑/↓ 浏览邮件列表 · Esc 关闭弹框',
     'reader.frameTitle': '邮件正文',
     'reader.backToList': '返回列表',
     'reader.to': '收件人：{to}',
@@ -1481,6 +1487,7 @@ function showSetup({ first = false } = {}) {
   state.setupFirstRun = first;
   $('setup-overlay').hidden = false;
   $('setup-cancel').hidden = first;
+  $('setup-esc-hint').hidden = first;
   clearSetupError();
   setTimeout(() => $('setup-email').focus(), 30);
 }
@@ -1888,6 +1895,15 @@ function bindStatic() {
     if (!head) return;
     ev.preventDefault();
     toggleAccount(Number(head.dataset.accountToggle));
+  });
+
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Escape') return;
+    if (!$('settings-overlay').hidden) {
+      closeSettings();
+      return;
+    }
+    if (!$('setup-overlay').hidden && !state.setupFirstRun) hideSetup();
   });
 
   document.addEventListener('keydown', (ev) => {

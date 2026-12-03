@@ -35,7 +35,10 @@
     <header class="list-head">
       <button id="btn-menu" class="icon-btn only-mobile" title="Menu" aria-label="Menu" data-i18n-title="sidebar.menu" data-i18n-aria="sidebar.menu"></button>
       <div class="list-titles">
-        <h1 id="mailbox-title">Mail</h1>
+        <div class="title-row">
+          <h1 id="mailbox-title">Mail</h1>
+          <span class="key-hint" title="↑/↓ browse the list" data-i18n-title="list.keysHint">↑↓</span>
+        </div>
         <p id="mailbox-sub"></p>
       </div>
       <div class="list-tools">
@@ -54,6 +57,7 @@
       <div class="empty-art"></div>
       <h2 data-i18n="reader.emptyTitle">Select a message</h2>
       <p data-i18n="reader.emptyHint">Open a message from the list to read it.</p>
+      <p class="reader-keys" data-i18n="reader.keysHint">↑/↓ browse the list · Esc closes dialogs</p>
     </div>
     <div id="reader-view" hidden></div>
   </section>
@@ -114,6 +118,7 @@
       <p id="setup-error" class="hint error" hidden></p>
       <button type="submit" class="primary-btn" id="setup-submit">Sign in</button>
       <button type="button" class="text-btn" id="setup-cancel" hidden data-i18n="common.cancel">Cancel</button>
+      <p class="esc-hint" id="setup-esc-hint" data-i18n="common.escHint">Press Esc to close</p>
     </form>
   </div>
 </div>
@@ -158,6 +163,7 @@
       <p class="hint" data-i18n="settings.groupBySenderHint">Collapse the message list into one row per sender.</p>
     </div>
     <button class="primary-btn" id="settings-close" data-i18n="common.done">Done</button>
+    <p class="esc-hint" data-i18n="common.escHint">Press Esc to close</p>
   </div>
 </div>
 
