@@ -165,6 +165,12 @@ const I18N = {
     'settings.imagesHint': 'When on, remote images load automatically when a message opens. When off, they are blocked and a banner with a Show images button appears above the message.',
     'settings.groupBySender': 'Group messages by sender',
     'settings.groupBySenderHint': 'Collapse the message list into one row per sender. Click a row to see that sender’s messages and expand them in place.',
+    'settings.tabGeneral': 'General',
+    'settings.tabReading': 'Reading',
+    'settings.tabAccounts': 'Accounts',
+    'settings.accountsHint': 'Display names appear in the sidebar and as the sender name of outgoing mail. Changes save when you press Enter or leave the field.',
+    'settings.nameSaved': 'Display name updated',
+    'settings.nameSaveFailed': 'Could not save the display name',
     'group.count': '{n} messages',
     'group.countUnread': '{n} messages · {unread} unread',
     'group.back': 'Back',
@@ -321,6 +327,12 @@ const I18N = {
     'settings.imagesHint': '开启后打开邮件会自动加载远程图片；关闭时拦截远程图片，并在正文顶部显示带「显示图片」按钮的提示条。',
     'settings.groupBySender': '按发件人聚合邮件',
     'settings.groupBySenderHint': '将邮件列表折叠为每个发件人一行。点击一行查看该发件人的邮件，并可在原处展开阅读。',
+    'settings.tabGeneral': '常规',
+    'settings.tabReading': '阅读',
+    'settings.tabAccounts': '账号',
+    'settings.accountsHint': '显示名称用于侧栏与发信时的发件人名称。按回车或离开输入框即保存。',
+    'settings.nameSaved': '显示名称已更新',
+    'settings.nameSaveFailed': '保存显示名称失败',
     'group.count': '{n} 封邮件',
     'group.countUnread': '{n} 封邮件 · {unread} 封未读',
     'group.back': '返回',
@@ -1774,11 +1786,49 @@ async function submitAuth(ev) {
 
 // ---------- settings ----------
 
+function switchSettingsTab(tab) {
+  for (const btn of document.querySelectorAll('[data-settings-tab]')) {
+    btn.classList.toggle('active', btn.dataset.settingsTab === tab);
+  }
+  for (const pane of document.querySelectorAll('.settings-pane')) {
+    pane.hidden = pane.dataset.pane !== tab;
+  }
+}
+
+function renderSettingsAccounts() {
+  $('settings-accounts').innerHTML = state.accounts.map((acc) => `
+    <label>
+      <span class="acct-email">${esc(acc.email)}</span>
+      <input value="${esc(acc.name)}" data-acct-name="${acc.id}" spellcheck="false" autocomplete="off">
+    </label>`).join('');
+}
+
+async function saveAccountName(input) {
+  const acc = state.accounts.find((a) => a.id === Number(input.dataset.acctName));
+  if (!acc) return;
+  const name = input.value.trim();
+  if (!name || name === acc.name) {
+    input.value = acc.name || '';
+    return;
+  }
+  try {
+    const saved = await api(`/api/accounts/${acc.id}`, { method: 'PATCH', body: { name } });
+    acc.name = saved.name;
+    input.value = saved.name;
+    renderSidebar();
+    toast(t('settings.nameSaved'));
+  } catch (err) {
+    input.value = acc.name || '';
+    toast(t('settings.nameSaveFailed'), 'error');
+  }
+}
+
 function openSettings() {
   $('settings-lang').value = state.lang;
   $('settings-refresh').value = String(state.refreshMs);
   $('settings-images-banner').checked = state.autoLoadImages;
   $('settings-group-sender').checked = state.groupBySender;
+  renderSettingsAccounts();
   $('settings-overlay').hidden = false;
 }
 
@@ -1853,6 +1903,15 @@ function bindStatic() {
   $('btn-add-account').addEventListener('click', () => showSetup({ first: false }));
   $('btn-settings').addEventListener('click', openSettings);
   $('settings-close').addEventListener('click', closeSettings);
+  for (const btn of document.querySelectorAll('[data-settings-tab]')) {
+    btn.addEventListener('click', () => switchSettingsTab(btn.dataset.settingsTab));
+  }
+  $('settings-accounts').addEventListener('change', (ev) => {
+    if (ev.target.matches('[data-acct-name]')) saveAccountName(ev.target);
+  });
+  $('settings-accounts').addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' && ev.target.matches('[data-acct-name]')) ev.target.blur();
+  });
   $('settings-lang').addEventListener('change', (ev) => {
     changeLang(ev.target.value);
     saveSettings({ lang: state.lang });

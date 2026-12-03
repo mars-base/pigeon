@@ -1397,10 +1397,54 @@ details.advanced .form { gap: 11px; }
   color: var(--muted-2);
 }
 
-.settings-card { width: min(420px, 100%); }
+.settings-card { width: min(640px, 100%); }
 .settings-card .setup-head { margin-bottom: 16px; }
-.settings-card .form + .form { margin-top: 18px; }
-.settings-card .primary-btn { width: 100%; }
+.settings-card .primary-btn { width: 100%; margin-top: 14px; border-radius: 10px; }
+
+.settings-body { display: flex; gap: 20px; min-height: 240px; max-height: min(62vh, 520px); }
+.settings-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 132px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--border);
+  padding-right: 12px;
+}
+.settings-tab {
+  text-align: left;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--dur), color var(--dur);
+}
+.settings-tab:hover { background: var(--pane-2); color: var(--text); }
+.settings-tab.active { background: var(--accent-soft); color: var(--accent); }
+.settings-panes { flex: 1; min-width: 0; overflow-y: auto; }
+.settings-pane .form + .form { margin-top: 18px; }
+.settings-pane > .hint { margin: 0 0 14px; }
+#settings-accounts .acct-email {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted-2);
+}
+
+@media (max-width: 640px) {
+  .settings-body { flex-direction: column; gap: 12px; min-height: 0; max-height: min(64vh, 520px); }
+  .settings-tabs {
+    flex-direction: row;
+    width: auto;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+    padding: 0 0 10px;
+  }
+}
 
 #setup-detect { margin: 0; }
 #setup-detect .spinner {

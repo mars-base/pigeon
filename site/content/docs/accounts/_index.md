@@ -122,7 +122,8 @@ curl -X PATCH http://127.0.0.1:8787/api/accounts/1 \
 ```
 
 Returns the updated account. `name` is trimmed and must not be empty; an
-unknown account returns `404`.
+unknown account returns `404`. You can also edit each account’s display name
+in the web UI under Settings → Accounts.
 
 ## Delete an account
 
