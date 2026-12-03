@@ -555,7 +555,7 @@ func (s *Server) handleSend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req mailer.SendRequest
-	if !readJSONLimit(w, r, &req, 32<<20) {
+	if !readJSONLimit(w, r, &req, 36<<20) {
 		return
 	}
 	res, err := s.Mailer.Send(r.Context(), id, req)

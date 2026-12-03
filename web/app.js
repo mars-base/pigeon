@@ -83,6 +83,11 @@ const I18N = {
     'compose.noRecipient': 'Enter a recipient email address',
     'compose.quoteMarker': 'On {date}, {from} wrote:',
     'compose.quoteTruncated': '… (truncated)',
+    'compose.attach': 'Attach',
+    'compose.removeAttach': 'Remove attachment',
+    'compose.attachSummary': '{n} attached · {size} / 25 MB',
+    'compose.attachTooLarge': 'Attachments cannot exceed 25 MB total',
+    'compose.attachReadFailed': 'Failed to read attachment: {name}',
     'sync.syncing': 'Syncing…',
     'sync.lastAt': 'Last synced {ago}',
     'sync.never': 'Never synced',
@@ -260,6 +265,11 @@ const I18N = {
     'compose.noRecipient': '请填写收件人邮箱地址',
     'compose.quoteMarker': '在 {date}，{from} 写道：',
     'compose.quoteTruncated': '……（已截断）',
+    'compose.attach': '添加附件',
+    'compose.removeAttach': '移除附件',
+    'compose.attachSummary': '已添加 {n} 个附件 · {size} / 25 MB',
+    'compose.attachTooLarge': '附件总大小不能超过 25 MB',
+    'compose.attachReadFailed': '读取附件失败：{name}',
     'sync.syncing': '同步中…',
     'sync.lastAt': '上次同步 {ago}',
     'sync.never': '尚未同步',
@@ -1277,6 +1287,20 @@ function bindReaderEvents(root, msg, rerender) {
 // ---------- reply compose ----------
 
 const MAX_QUOTE_CHARS = 20000;
+const MAX_ATTACH_BYTES = 25 * 1024 * 1024;
+
+function readFileBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const res = String(reader.result || '');
+      const idx = res.indexOf(',');
+      resolve(idx >= 0 ? res.slice(idx + 1) : '');
+    };
+    reader.onerror = () => reject(reader.error || new Error('read failed'));
+    reader.readAsDataURL(file);
+  });
+}
 
 function replySubject(subject) {
   const s = (subject || '').trim();
@@ -1301,6 +1325,7 @@ function openReplyCompose(msg) {
   const recipient = msg.replyTo?.[0]?.address || msg.from?.[0]?.address || '';
   const subject = replySubject(msg.subject);
   const body = buildReplyQuote(msg);
+  const attachments = [];
   const root = $('modal-root');
   root.innerHTML = `
     <div class="modal-overlay">
@@ -1320,8 +1345,11 @@ function openReplyCompose(msg) {
             <label><span>${esc(t('compose.body'))}</span>
               <textarea id="reply-text" rows="12"></textarea>
             </label>
+            <div id="reply-attachments" class="compose-atts" hidden></div>
           </div>
           <div class="modal-foot">
+            <input type="file" id="reply-files" multiple hidden>
+            <button type="button" class="text-btn compose-attach-btn" id="reply-attach" title="${esc(t('compose.attach'))}" aria-label="${esc(t('compose.attach'))}">${icon('paperclip', 15)}<span>${esc(t('compose.attach'))}</span></button>
             <button type="button" class="text-btn" id="reply-cancel">${esc(t('common.cancel'))}</button>
             <button type="submit" class="primary-btn" id="reply-send">${esc(t('compose.send'))}</button>
           </div>
@@ -1335,13 +1363,89 @@ function openReplyCompose(msg) {
   ta.setSelectionRange(0, 0);
   ta.scrollTop = 0;
 
+  const attBox = $('reply-attachments');
+  const fileInput = $('reply-files');
+  const attachBtn = $('reply-attach');
+  const modal = root.querySelector('.modal');
+
+  function renderAttachments() {
+    if (!attachments.length) {
+      attBox.hidden = true;
+      attBox.innerHTML = '';
+      return;
+    }
+    const total = attachments.reduce((sum, f) => sum + f.size, 0);
+    attBox.hidden = false;
+    attBox.innerHTML = `
+      <div class="compose-att-summary">${esc(t('compose.attachSummary', { n: attachments.length, size: fmtSize(total) }))}</div>
+      <div class="att-list">
+        ${attachments.map((f, i) => `
+          <span class="compose-att" title="${esc(f.name)}">
+            ${icon('file', 14)}
+            <span class="att-name">${esc(f.name)}</span>
+            <span class="att-size">${fmtSize(f.size)}</span>
+            <button type="button" class="compose-att-remove" data-att-idx="${i}" title="${esc(t('compose.removeAttach'))}" aria-label="${esc(t('compose.removeAttach'))}">${icon('x', 13)}</button>
+          </span>`).join('')}
+      </div>`;
+  }
+
+  function addFiles(fileList) {
+    if ($('reply-send')?.disabled) return;
+    let total = attachments.reduce((sum, f) => sum + f.size, 0);
+    let overflow = false;
+    for (const file of Array.from(fileList || [])) {
+      if (total + file.size > MAX_ATTACH_BYTES) {
+        overflow = true;
+        continue;
+      }
+      attachments.push(file);
+      total += file.size;
+    }
+    if (overflow) toast(t('compose.attachTooLarge'), 'error');
+    renderAttachments();
+  }
+
+  attachBtn.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', () => {
+    addFiles(fileInput.files);
+    fileInput.value = '';
+  });
+  attBox.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('.compose-att-remove');
+    if (!btn || btn.disabled) return;
+    attachments.splice(Number(btn.dataset.attIdx), 1);
+    renderAttachments();
+  });
+
+  let dragDepth = 0;
+  modal.addEventListener('dragenter', (ev) => {
+    if ($('reply-send')?.disabled || !ev.dataTransfer?.types?.includes('Files')) return;
+    ev.preventDefault();
+    dragDepth++;
+    modal.classList.add('dragging');
+  });
+  modal.addEventListener('dragover', (ev) => {
+    if ($('reply-send')?.disabled || !ev.dataTransfer?.types?.includes('Files')) return;
+    ev.preventDefault();
+    ev.dataTransfer.dropEffect = 'copy';
+  });
+  modal.addEventListener('dragleave', () => {
+    if (dragDepth > 0 && --dragDepth === 0) modal.classList.remove('dragging');
+  });
+  modal.addEventListener('drop', (ev) => {
+    ev.preventDefault();
+    dragDepth = 0;
+    modal.classList.remove('dragging');
+    if (ev.dataTransfer?.files?.length) addFiles(ev.dataTransfer.files);
+  });
+
   const overlay = root.querySelector('.modal-overlay');
   overlay.addEventListener('click', (ev) => {
     if (ev.target === overlay) closeReplyCompose();
   });
   $('reply-close').addEventListener('click', closeReplyCompose);
   $('reply-cancel').addEventListener('click', closeReplyCompose);
-  $('reply-form').addEventListener('submit', (ev) => submitReply(msg, ev));
+  $('reply-form').addEventListener('submit', (ev) => submitReply(msg, attachments, ev));
 }
 
 function closeReplyCompose() {
@@ -1350,7 +1454,7 @@ function closeReplyCompose() {
   root.innerHTML = '';
 }
 
-async function submitReply(msg, ev) {
+async function submitReply(msg, attachments, ev) {
   ev.preventDefault();
   const to = $('reply-to').value.trim();
   if (!to) {
@@ -1362,24 +1466,43 @@ async function submitReply(msg, ev) {
   const text = $('reply-text').value;
   const sendBtn = $('reply-send');
   const cancelBtn = $('reply-cancel');
+  const attachBtn = $('reply-attach');
   if (sendBtn.disabled) return;
-  sendBtn.disabled = true;
-  cancelBtn.disabled = true;
-  sendBtn.textContent = t('compose.sending');
+  const setBusy = (busy) => {
+    sendBtn.disabled = busy;
+    cancelBtn.disabled = busy;
+    attachBtn.disabled = busy;
+    document.querySelectorAll('#reply-attachments .compose-att-remove').forEach((b) => { b.disabled = busy; });
+    sendBtn.textContent = busy ? t('compose.sending') : t('compose.send');
+  };
+  setBusy(true);
   try {
     const payload = { to: [to], subject, text };
     if (msg.messageId) payload.inReplyTo = msg.messageId;
+    if (attachments.length) {
+      const encoded = [];
+      for (const file of attachments) {
+        let content;
+        try {
+          content = await readFileBase64(file);
+        } catch {
+          toast(t('compose.attachReadFailed', { name: file.name }), 'error');
+          if (document.contains(sendBtn)) setBusy(false);
+          return;
+        }
+        const item = { filename: file.name, content };
+        if (file.type) item.contentType = file.type;
+        encoded.push(item);
+      }
+      payload.attachments = encoded;
+    }
     await api(`/api/accounts/${msg.accountId}/send`, { method: 'POST', body: payload });
     toast(t('compose.sent'), 'success');
     closeReplyCompose();
     syncSentCopy(msg.accountId);
   } catch (err) {
     toast(t('compose.sendFailed', { error: err.message }), 'error');
-    if (document.contains(sendBtn)) {
-      sendBtn.disabled = false;
-      cancelBtn.disabled = false;
-      sendBtn.textContent = t('compose.send');
-    }
+    if (document.contains(sendBtn)) setBusy(false);
   }
 }
 

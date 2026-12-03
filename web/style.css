@@ -1021,6 +1021,10 @@ html[data-theme="dark"] .reader-body iframe {
   overflow: hidden;
 }
 .modal.wide { width: min(680px, 100%); }
+.modal.dragging {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft), var(--shadow-lg);
+}
 
 .modal-head {
   display: flex;
@@ -1033,12 +1037,68 @@ html[data-theme="dark"] .reader-body iframe {
 .modal-body { padding: 6px 20px 18px; overflow-y: auto; }
 .modal-foot {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
   gap: 10px;
   padding: 14px 20px;
   border-top: 1px solid var(--border);
   background: var(--pane-2);
 }
+
+.compose-attach-btn {
+  margin-right: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.compose-attach-btn:disabled { opacity: 0.5; cursor: default; }
+
+.compose-atts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.compose-att-summary {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.compose-att {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  padding: 6px 8px 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--pane-2);
+  color: var(--text);
+  font-size: 12.5px;
+}
+.compose-att .att-name {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.compose-att .att-size {
+  color: var(--muted);
+  font-size: 11.5px;
+  flex-shrink: 0;
+}
+.compose-att > svg { flex-shrink: 0; color: var(--muted); }
+.compose-att-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  color: var(--muted);
+  transition: background var(--dur), color var(--dur);
+}
+.compose-att-remove:hover:not(:disabled) { background: var(--hover); color: var(--danger); }
+.compose-att-remove:disabled { opacity: 0.45; cursor: default; }
 
 .text-btn {
   padding: 8px 16px;
@@ -1403,6 +1463,8 @@ details.advanced .form { gap: 11px; }
   .modal { max-height: 92dvh; border-radius: 18px 18px 0 0; width: 100%; }
   .modal-foot { padding-bottom: max(14px, env(safe-area-inset-bottom)); }
   .modal-foot .primary-btn { width: auto; padding: 0 18px; border-radius: 10px; }
+  .compose-attach-btn { padding: 8px 10px; }
+  .compose-attach-btn span { display: none; }
 }
 
 @media (max-width: 420px) {
