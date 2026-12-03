@@ -50,3 +50,24 @@ func TestBanners(t *testing.T) {
 		t.Error("smtpBanner accepted an IMAP greeting")
 	}
 }
+
+func TestDetectCorpNetease(t *testing.T) {
+	// Canceled context ensures no network probe or DNS fallback is attempted.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	res, err := Detect(ctx, "Alice <alice@CORP.NETEASE.COM>")
+	if err != nil {
+		t.Fatalf("Detect: %v", err)
+	}
+	if res.Source != "domain" || res.Provider != "corp.netease.com" {
+		t.Fatalf("unexpected source/provider: %+v", res)
+	}
+	wantIMAP := Server{Host: "corp.netease.com", Port: 993, Security: "tls", Username: "alice@CORP.NETEASE.COM"}
+	wantSMTP := Server{Host: "corp.netease.com", Port: 465, Security: "tls", Username: "alice@CORP.NETEASE.COM"}
+	if res.IMAP != wantIMAP {
+		t.Fatalf("IMAP = %+v, want %+v", res.IMAP, wantIMAP)
+	}
+	if res.SMTP != wantSMTP {
+		t.Fatalf("SMTP = %+v, want %+v", res.SMTP, wantSMTP)
+	}
+}

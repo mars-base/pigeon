@@ -32,6 +32,28 @@ type Result struct {
 	Source    string `json:"source"` // domain, mx or guess
 }
 
+type preset struct {
+	provider string
+	imapHost string
+	imapPort int
+	imapSec  string
+	smtpHost string
+	smtpPort int
+	smtpSec  string
+}
+
+var builtinProviders = map[string]preset{
+	"corp.netease.com": {
+		provider: "corp.netease.com",
+		imapHost: "corp.netease.com",
+		imapPort: 993,
+		imapSec:  "tls",
+		smtpHost: "corp.netease.com",
+		smtpPort: 465,
+		smtpSec:  "tls",
+	},
+}
+
 // Detect resolves settings for email. It makes DNS queries when the provider
 // database has no entry for the address's domain.
 func Detect(ctx context.Context, email string) (*Result, error) {
@@ -41,6 +63,15 @@ func Detect(ctx context.Context, email string) (*Result, error) {
 	}
 	i := strings.LastIndexByte(addr.Address, '@')
 	domain := strings.ToLower(addr.Address[i+1:])
+
+	if p, ok := builtinProviders[domain]; ok {
+		return &Result{
+			Provider: p.provider,
+			IMAP:     Server{Host: p.imapHost, Port: p.imapPort, Security: p.imapSec, Username: addr.Address},
+			SMTP:     Server{Host: p.smtpHost, Port: p.smtpPort, Security: p.smtpSec, Username: addr.Address},
+			Source:   "domain",
+		}, nil
+	}
 
 	if p, ok := mailservers.ByDomain(domain); ok {
 		if r, ok := fromProvider(p, addr.Address, "domain"); ok {
