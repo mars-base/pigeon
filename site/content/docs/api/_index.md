@@ -91,15 +91,15 @@ server; the request may succeed later once connectivity is restored.
 
 The server answers `OPTIONS` preflight requests with `204` and allows any
 origin, the `Authorization` and `Content-Type` headers, and the methods `GET`,
-`POST`, `PUT`, `DELETE`. Authentication is still enforced on non-loopback
-requests.
+`POST`, `PUT`, `PATCH`, `DELETE`. Authentication is still enforced on
+non-loopback requests.
 
 ## Endpoint map
 
 | Area | Endpoints | Guide |
 | --- | --- | --- |
 | Health & meta | `GET /api/health`, `GET /api/meta` | this page |
-| Accounts | `GET/POST /api/accounts`, `PUT/DELETE /api/accounts/{id}` | [Accounts](../accounts/) |
+| Accounts | `GET/POST /api/accounts`, `PUT/PATCH/DELETE /api/accounts/{id}` | [Accounts](../accounts/) |
 | Provider detection | `GET /api/detect?email=` | [Accounts](../accounts/) |
 | Mailboxes & sync | `GET /api/accounts/{id}/mailboxes`, `POST /api/accounts/{id}/sync`, `POST /api/mailboxes/{id}/fetch-older` | [Mailboxes & Sync](../mailboxes/) |
 | Messages | `GET /api/mailboxes/{id}/messages`, `GET /api/messages/{id}`, `POST /api/messages/{id}/flags` | [Messages & Flags](../messages/) |

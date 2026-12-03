@@ -87,15 +87,15 @@ Token 接口见 [Token 与鉴权](../tokens/)；反向代理场景的注意事�
 ## CORS
 
 服务器对 `OPTIONS` 预检请求返回 `204`，允许任意来源、`Authorization` 与
-`Content-Type` 请求头，以及 `GET`、`POST`、`PUT`、`DELETE` 方法。非回环请求
-仍然强制鉴权。
+`Content-Type` 请求头，以及 `GET`、`POST`、`PUT`、`PATCH`、`DELETE` 方法。非回环
+请求仍然强制鉴权。
 
 ## 接口总览
 
 | 业务 | 接口 | 文档 |
 | --- | --- | --- |
 | 健康与元信息 | `GET /api/health`、`GET /api/meta` | 本页 |
-| 账号 | `GET/POST /api/accounts`、`PUT/DELETE /api/accounts/{id}` | [账号与自动探测](../accounts/) |
+| 账号 | `GET/POST /api/accounts`、`PUT/PATCH/DELETE /api/accounts/{id}` | [账号与自动探测](../accounts/) |
 | 服务商探测 | `GET /api/detect?email=` | [账号与自动探测](../accounts/) |
 | 邮箱与同步 | `GET /api/accounts/{id}/mailboxes`、`POST /api/accounts/{id}/sync`、`POST /api/mailboxes/{id}/fetch-older` | [邮箱与同步](../mailboxes/) |
 | 邮件 | `GET /api/mailboxes/{id}/messages`、`GET /api/messages/{id}`、`POST /api/messages/{id}/flags` | [邮件与标记](../messages/) |

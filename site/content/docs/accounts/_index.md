@@ -110,6 +110,20 @@ curl -X PUT http://127.0.0.1:8787/api/accounts/1 \
 Returns the saved account. Sending a non-empty `password` re-encrypts and
 replaces it.
 
+## Update only the display name
+
+`PATCH /api/accounts/{id}` updates the display name `name` and leaves every
+other field untouched:
+
+```bash
+curl -X PATCH http://127.0.0.1:8787/api/accounts/1 \
+  -H 'Content-Type: application/json' \
+  -d '{"name": "Work"}'
+```
+
+Returns the updated account. `name` is trimmed and must not be empty; an
+unknown account returns `404`.
+
 ## Delete an account
 
 `DELETE /api/accounts/{id}` returns `204`. Mailboxes and cached messages of the

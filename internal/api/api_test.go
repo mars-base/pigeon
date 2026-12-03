@@ -186,6 +186,28 @@ func TestAccountCRUD(t *testing.T) {
 		t.Fatalf("updated name = %q", updated.Name)
 	}
 
+	// PATCH changes only the display name and keeps the rest intact.
+	rec = request(t, h, http.MethodPatch, "/api/accounts/"+itoa(created.ID), map[string]any{"name": " Alice Cooper "}, loopbackAddr, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("patch status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	patched := decode[store.Account](t, rec)
+	if patched.Name != "Alice Cooper" {
+		t.Fatalf("patched name = %q, want trimmed", patched.Name)
+	}
+	if patched.Email != "alice@example.com" || patched.IMAPHost != "imap.example.com" || patched.IMAPPort != 993 {
+		t.Fatalf("patch clobbered other fields: %+v", patched)
+	}
+
+	rec = request(t, h, http.MethodPatch, "/api/accounts/"+itoa(created.ID), map[string]any{"name": "  "}, loopbackAddr, "")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("empty patch name status = %d, want 400", rec.Code)
+	}
+	rec = request(t, h, http.MethodPatch, "/api/accounts/99999", map[string]any{"name": "X"}, loopbackAddr, "")
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("patch unknown account status = %d, want 404", rec.Code)
+	}
+
 	invalid := map[string]any{"email": "not-an-email"}
 	rec = request(t, h, http.MethodPost, "/api/accounts", invalid, loopbackAddr, "")
 	if rec.Code != http.StatusBadRequest {

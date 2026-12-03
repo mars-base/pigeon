@@ -102,6 +102,18 @@ curl -X PUT http://127.0.0.1:8787/api/accounts/1 \
 
 返回保存后的账号。传入非空 `password` 会重新加密并替换密码。
 
+## 只改显示名
+
+`PATCH /api/accounts/{id}` 只更新显示名 `name`，其余配置保持不变：
+
+```bash
+curl -X PATCH http://127.0.0.1:8787/api/accounts/1 \
+  -H 'Content-Type: application/json' \
+  -d '{"name": "Work"}'
+```
+
+返回更新后的完整账号。`name` 去除首尾空白后不能为空，未知账号返回 `404`。
+
 ## 删除账号
 
 `DELETE /api/accounts/{id}` 返回 `204`。该账号的邮箱与缓存邮件会一并删除，

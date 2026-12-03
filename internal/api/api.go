@@ -58,6 +58,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/accounts", s.auth(s.handleListAccounts))
 	mux.HandleFunc("POST /api/accounts", s.auth(s.handleCreateAccount))
 	mux.HandleFunc("PUT /api/accounts/{id}", s.auth(s.handleUpdateAccount))
+	mux.HandleFunc("PATCH /api/accounts/{id}", s.auth(s.handlePatchAccount))
 	mux.HandleFunc("DELETE /api/accounts/{id}", s.auth(s.handleDeleteAccount))
 	mux.HandleFunc("POST /api/accounts/{id}/sync", s.auth(s.handleSync))
 	mux.HandleFunc("GET /api/accounts/{id}/mailboxes", s.auth(s.handleListMailboxes))
@@ -160,7 +161,7 @@ func (s *Server) cors(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -414,6 +415,40 @@ func (s *Server) handleUpdateAccount(w http.ResponseWriter, r *http.Request) {
 		password = &req.Password
 	}
 	if err := s.Store.UpdateAccount(&req.Account, password); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	saved, err := s.Store.GetAccount(id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, saved)
+}
+
+// handlePatchAccount changes only the display name, so callers do not need to
+// resend the full account payload for a cosmetic change.
+func (s *Server) handlePatchAccount(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r, "id")
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid account id")
+		return
+	}
+	var req struct {
+		Name *string `json:"name"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.Name == nil || strings.TrimSpace(*req.Name) == "" {
+		writeError(w, http.StatusBadRequest, "name is required")
+		return
+	}
+	if err := s.Store.UpdateAccountName(id, strings.TrimSpace(*req.Name)); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "account not found")
+			return
+		}
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}

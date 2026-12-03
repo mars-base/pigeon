@@ -335,6 +335,21 @@ func (s *Store) UpdateAccount(a *Account, password *string) error {
 	return err
 }
 
+func (s *Store) UpdateAccountName(id int64, name string) error {
+	res, err := s.db.Exec(`UPDATE accounts SET name=? WHERE id=?`, name, id)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (s *Store) DeleteAccount(id int64) error {
 	res, err := s.db.Exec(`DELETE FROM accounts WHERE id=?`, id)
 	if err != nil {
