@@ -189,6 +189,7 @@ CREATE TABLE IF NOT EXISTS settings (
 var DefaultSettings = map[string]string{
 	"lang":              "en",
 	"refreshIntervalMs": "60000",
+	"imagesBanner":      "false",
 }
 
 func Open(dir string) (*Store, error) {

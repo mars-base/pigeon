@@ -13,16 +13,17 @@ menus:
 ---
 
 Client settings live in the server's SQLite database, so every browser
-pointing at the same Pigeon instance shares the same language and auto-sync
-interval. A new database is created and seeded with the defaults on first
-start.
+pointing at the same Pigeon instance shares the same language, auto-sync
+interval and reader preferences. A new database is created and seeded with
+the defaults on first start.
 
 ## The settings object
 
 ```json
 {
   "lang": "en",
-  "refreshIntervalMs": 60000
+  "refreshIntervalMs": 60000,
+  "imagesBanner": false
 }
 ```
 
@@ -30,6 +31,7 @@ start.
 | --- | --- | --- |
 | `lang` | string | Web UI language: `en` or `zh`. Default `en`. |
 | `refreshIntervalMs` | integer | How often the web UI auto-syncs mailboxes while the page is open. `0` turns auto-sync off. Default `60000` (one minute). |
+| `imagesBanner` | boolean | Automatically load remote images when a message opens. When off, remote images are blocked and a banner with a “Show images” button appears above the message body. Default `false`. |
 
 Allowed `refreshIntervalMs` values: `0` (off), `30000`, `60000`, `120000`,
 `300000`, `900000`.

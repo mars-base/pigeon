@@ -241,6 +241,7 @@ var refreshIntervals = map[int64]bool{0: true, 30000: true, 60000: true, 120000:
 type settingsPayload struct {
 	Lang              string `json:"lang"`
 	RefreshIntervalMs int64  `json:"refreshIntervalMs"`
+	ImagesBanner      bool   `json:"imagesBanner"`
 }
 
 func settingsPayloadFrom(m map[string]string) settingsPayload {
@@ -251,6 +252,7 @@ func settingsPayloadFrom(m map[string]string) settingsPayload {
 	if n, err := strconv.ParseInt(m["refreshIntervalMs"], 10, 64); err == nil && refreshIntervals[n] {
 		out.RefreshIntervalMs = n
 	}
+	out.ImagesBanner = m["imagesBanner"] == "true"
 	return out
 }
 
@@ -267,11 +269,12 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Lang              *string `json:"lang"`
 		RefreshIntervalMs *int64  `json:"refreshIntervalMs"`
+		ImagesBanner      *bool   `json:"imagesBanner"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	patch := make(map[string]string, 2)
+	patch := make(map[string]string, 3)
 	if req.Lang != nil {
 		if *req.Lang != "en" && *req.Lang != "zh" {
 			writeError(w, http.StatusBadRequest, `lang must be "en" or "zh"`)
@@ -285,6 +288,9 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		patch["refreshIntervalMs"] = strconv.FormatInt(*req.RefreshIntervalMs, 10)
+	}
+	if req.ImagesBanner != nil {
+		patch["imagesBanner"] = strconv.FormatBool(*req.ImagesBanner)
 	}
 	if len(patch) > 0 {
 		if err := s.Store.UpdateSettings(patch); err != nil {

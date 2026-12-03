@@ -158,6 +158,8 @@ const I18N = {
     'settings.sync5m': 'Every 5 minutes',
     'settings.sync15m': 'Every 15 minutes',
     'settings.syncOff': 'Off',
+    'settings.imagesBanner': 'Load remote images automatically',
+    'settings.imagesHint': 'When on, remote images load automatically when a message opens. When off, they are blocked and a banner with a Show images button appears above the message.',
   },
   zh: {
     'common.cancel': '取消',
@@ -304,6 +306,8 @@ const I18N = {
     'settings.sync5m': '每 5 分钟',
     'settings.sync15m': '每 15 分钟',
     'settings.syncOff': '关闭',
+    'settings.imagesBanner': '自动加载远程图片',
+    'settings.imagesHint': '开启后打开邮件会自动加载远程图片；关闭时拦截远程图片，并在正文顶部显示带「显示图片」按钮的提示条。',
   },
 };
 
@@ -522,6 +526,7 @@ const state = {
   current: null,
   readerSeq: 0,
   allowImages: false,
+  autoLoadImages: false,
   setupFirstRun: false,
   detectSeq: 0,
   detectedFor: '',
@@ -930,7 +935,7 @@ function closeReader() {
 
 function htmlFrame(html) {
   const dark = document.documentElement.dataset.theme === 'dark';
-  const imgSrc = state.allowImages ? 'data: cid: https: http:' : 'data: cid:';
+  const imgSrc = state.allowImages || state.autoLoadImages ? 'data: cid: https: http:' : 'data: cid:';
   const csp = `default-src 'none'; img-src ${imgSrc}; style-src 'unsafe-inline' data:; font-src data: https:`;
   // Light-on-white in the light theme. Dark mode keeps the frame transparent
   // so the pane colour shows through, then inverts it in CSS — the preview
@@ -955,9 +960,10 @@ function renderReader(msg, { fade = true } = {}) {
   const hue = (msg.id * 53) % 360;
   const initial = fromName.trim().charAt(0).toUpperCase();
   const hasHtml = !!msg.bodyHtml;
+  const imagesBlocked = hasHtml && !state.allowImages && !state.autoLoadImages;
   const banners = [];
   if (msg.bodyError) banners.push(`<div class="reader-banner error">${t('reader.bodyError', { error: esc(msg.bodyError) })}</div>`);
-  if (hasHtml && !state.allowImages) {
+  if (imagesBlocked) {
     banners.push(`<div class="reader-banner">${icon('shield', 15)} ${t('reader.imagesBlocked')}<button class="link-btn" id="btn-show-images">${t('reader.showImages')}</button></div>`);
   }
   const body = hasHtml
@@ -991,10 +997,11 @@ function renderReader(msg, { fade = true } = {}) {
     </div>`;
   $('btn-reader-back')?.addEventListener('click', () => document.body.classList.remove('reading'));
   $('btn-reader-star')?.addEventListener('click', () => toggleStar(msg.id));
-  $('btn-show-images')?.addEventListener('click', () => {
+  const revealImages = () => {
     state.allowImages = true;
     renderReader(msg);
-  });
+  };
+  $('btn-show-images')?.addEventListener('click', revealImages);
   if (fade) {
     view.classList.remove('reader-fade');
     void view.offsetWidth;
@@ -1528,6 +1535,7 @@ async function submitAuth(ev) {
 function openSettings() {
   $('settings-lang').value = state.lang;
   $('settings-refresh').value = String(state.refreshMs);
+  $('settings-images-banner').checked = state.autoLoadImages;
   $('settings-overlay').hidden = false;
 }
 
@@ -1582,6 +1590,8 @@ async function loadSettings() {
     localStorage.setItem('pigeon.refresh', String(settings.refreshIntervalMs));
     startAutoRefresh();
   }
+  state.autoLoadImages = settings.imagesBanner === true;
+  $('settings-images-banner').checked = state.autoLoadImages;
   $('settings-refresh').value = String(state.refreshMs);
 }
 
@@ -1599,6 +1609,11 @@ function bindStatic() {
     saveSettings({ lang: state.lang });
   });
   $('settings-refresh').addEventListener('change', (ev) => setRefreshInterval(Number(ev.target.value)));
+  $('settings-images-banner').addEventListener('change', (ev) => {
+    state.autoLoadImages = ev.target.checked;
+    saveSettings({ imagesBanner: state.autoLoadImages });
+    if (state.current) renderReader(state.current, { fade: false });
+  });
   $('btn-sync').addEventListener('click', (ev) => syncCurrent(ev.currentTarget));
   $('btn-more').addEventListener('click', () => loadMore());
   $('btn-menu').addEventListener('click', () => document.body.classList.toggle('sidebar-open'));
