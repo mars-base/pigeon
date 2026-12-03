@@ -1634,9 +1634,8 @@ async function moveSelection(delta) {
     if (next) openGroup(next.key);
     return;
   }
-  if (!state.current) return;
-  let idx = state.messages.findIndex((m) => m.id === state.current.id);
-  if (idx < 0) return;
+  let idx = state.current ? state.messages.findIndex((m) => m.id === state.current.id) : -1;
+  if (idx < 0) idx = delta > 0 ? -1 : state.messages.length;
   if (idx + delta >= state.messages.length) {
     if ($('btn-more').hidden || state.loading) return;
     const currentId = state.current.id;
@@ -2336,9 +2335,16 @@ function bindStatic() {
   $('message-list').addEventListener('keydown', (ev) => {
     if (ev.key !== 'Enter' && ev.key !== ' ') return;
     const group = ev.target.closest('[data-gkey]');
-    if (!group) return;
-    ev.preventDefault();
-    openGroup(group.dataset.gkey);
+    if (group) {
+      ev.preventDefault();
+      openGroup(group.dataset.gkey);
+      return;
+    }
+    const row = ev.target.closest('.msg');
+    if (row) {
+      ev.preventDefault();
+      openMessage(Number(row.dataset.id));
+    }
   });
 
   $('setup-form').addEventListener('submit', submitSetup);
