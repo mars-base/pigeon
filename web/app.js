@@ -160,6 +160,11 @@ const I18N = {
     'settings.syncOff': 'Off',
     'settings.imagesBanner': 'Load remote images automatically',
     'settings.imagesHint': 'When on, remote images load automatically when a message opens. When off, they are blocked and a banner with a Show images button appears above the message.',
+    'settings.groupBySender': 'Group messages by sender',
+    'settings.groupBySenderHint': 'Collapse the message list into one row per sender. Click a row to see that sender’s messages and expand them in place.',
+    'group.count': '{n} messages',
+    'group.countUnread': '{n} messages · {unread} unread',
+    'group.back': 'Back',
   },
   zh: {
     'common.cancel': '取消',
@@ -308,6 +313,11 @@ const I18N = {
     'settings.syncOff': '关闭',
     'settings.imagesBanner': '自动加载远程图片',
     'settings.imagesHint': '开启后打开邮件会自动加载远程图片；关闭时拦截远程图片，并在正文顶部显示带「显示图片」按钮的提示条。',
+    'settings.groupBySender': '按发件人聚合邮件',
+    'settings.groupBySenderHint': '将邮件列表折叠为每个发件人一行。点击一行查看该发件人的邮件，并可在原处展开阅读。',
+    'group.count': '{n} 封邮件',
+    'group.countUnread': '{n} 封邮件 · {unread} 封未读',
+    'group.back': '返回',
   },
 };
 
@@ -524,6 +534,10 @@ const state = {
   olderState: new Map(), // mailboxId -> true/false: older mail known to exist or exhausted
   syncingAccounts: new Set(),
   current: null,
+  currentGroup: null,   // sender-group key shown in the reader pane
+  openMsgId: null,      // message expanded inside the group view
+  openMsg: null,        // fully loaded message backing the expanded row
+  groupBySender: false,
   readerSeq: 0,
   allowImages: false,
   autoLoadImages: false,
@@ -541,6 +555,7 @@ function applyTheme(theme) {
   localStorage.setItem('pigeon.theme', theme);
   $('btn-theme').innerHTML = icon(theme === 'dark' ? 'sun' : 'moon');
   if (state.current && state.current.subject !== undefined) renderReader(state.current);
+  else if (state.currentGroup) renderGroupView();
 }
 
 function initTheme() {
@@ -577,6 +592,7 @@ function applyLang() {
   updateAccountSyncInfo();
   if (state.sel && !state.loading) renderMessages();
   if (state.current && state.current.subject !== undefined) renderReader(state.current);
+  else if (state.currentGroup) renderGroupView();
 }
 
 // ---------- boot ----------
@@ -820,6 +836,7 @@ async function loadMessages(append = false) {
     state.lastPageFull = data.length >= LIST_LIMIT;
     renderMessages();
     updateMoreButton();
+    if (state.currentGroup) renderGroupView();
     return data;
   } catch (err) {
     if (seq !== state.listSeq) return null;
@@ -905,19 +922,194 @@ function renderMessages() {
     box.innerHTML = emptyList(t('list.emptyTitle'), t('list.emptyHint'));
     return;
   }
+  if (state.groupBySender) {
+    box.innerHTML = groupMessages().map(groupRow).join('');
+    return;
+  }
   box.innerHTML = state.messages.map(msgRow).join('');
+}
+
+// ---------- sender groups ----------
+
+function strHue(s) {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360;
+  return h;
+}
+
+function groupMessages() {
+  const groups = new Map();
+  for (const m of state.messages) {
+    const from = (m.from && m.from[0]) || {};
+    const address = (from.address || '').trim().toLowerCase();
+    const name = from.name || from.address || t('msg.noSender');
+    const key = address || 'name:' + name.toLowerCase();
+    let g = groups.get(key);
+    if (!g) {
+      g = { key, name, address, hue: strHue(key), msgs: [], latest: m, unread: 0 };
+      groups.set(key, g);
+    }
+    g.msgs.push(m);
+    if (m.date > g.latest.date) {
+      g.latest = m;
+      g.name = name;
+    }
+    if (!m.seen) g.unread++;
+  }
+  const list = [...groups.values()];
+  list.sort((a, b) => (b.latest.date - a.latest.date) || (b.latest.id - a.latest.id));
+  for (const g of list) g.msgs.sort((a, b) => (b.date - a.date) || (b.id - a.id));
+  return list;
+}
+
+function groupRow(g) {
+  const name = g.name || g.address || t('msg.noSender');
+  const initial = name.trim().charAt(0).toUpperCase();
+  const active = state.currentGroup === g.key;
+  return `<div class="group-row${g.unread ? ' unread' : ''}${active ? ' selected' : ''}" data-gkey="${esc(g.key)}" role="listitem" tabindex="0">
+    <span class="avatar sm" style="--hue:${g.hue}">${esc(initial)}</span>
+    <div class="msg-main">
+      <div class="msg-top"><span class="msg-sender">${esc(name)}</span><time>${fmtDate(g.latest.date)}</time></div>
+      <div class="msg-subject">${esc(g.latest.subject || t('msg.noSubject'))}</div>
+    </div>
+    <div class="msg-side">
+      <span class="group-chip" title="${esc(t('group.count', { n: g.msgs.length }))}">${g.msgs.length}</span>
+      <span class="msg-dot"></span>
+    </div>
+  </div>`;
+}
+
+function currentGroup() {
+  return groupMessages().find((g) => g.key === state.currentGroup) || null;
+}
+
+function openGroup(key) {
+  state.readerSeq++;
+  state.current = null;
+  state.currentGroup = key;
+  state.openMsgId = null;
+  state.openMsg = null;
+  state.allowImages = false;
+  document.body.classList.add('reading');
+  $('reader-empty').hidden = true;
+  $('reader-view').hidden = false;
+  renderMessages();
+  document.querySelector(`.group-row[data-gkey="${CSS.escape(key)}"]`)?.scrollIntoView({ block: 'nearest' });
+  renderGroupView();
+}
+
+function renderGroupView() {
+  const g = currentGroup();
+  if (!g) {
+    closeReader();
+    renderMessages();
+    return;
+  }
+  const name = g.name || g.address || t('msg.noSender');
+  const initial = name.trim().charAt(0).toUpperCase();
+  const summary = g.unread
+    ? t('group.countUnread', { n: g.msgs.length, unread: g.unread })
+    : t('group.count', { n: g.msgs.length });
+  const view = $('reader-view');
+  view.innerHTML = `
+    <div class="group-view">
+      <div class="group-head">
+        <button class="icon-btn only-mobile" id="btn-group-back" title="${esc(t('group.back'))}" aria-label="${esc(t('group.back'))}">${icon('back', 18)}</button>
+        <span class="avatar" style="--hue:${g.hue}">${esc(initial)}</span>
+        <div class="group-head-main">
+          <div class="group-name"><strong>${esc(name)}</strong>${g.address && g.address.toLowerCase() !== name.toLowerCase() ? `<span class="addr">&lt;${esc(g.address)}&gt;</span>` : ''}</div>
+          <div class="group-summary">${esc(summary)}</div>
+        </div>
+      </div>
+      <div class="gmsg-list">${g.msgs.map(gmsgRow).join('')}</div>
+    </div>`;
+  $('btn-group-back')?.addEventListener('click', () => {
+    document.body.classList.remove('reading');
+    closeReader();
+    renderMessages();
+  });
+  view.querySelectorAll('.gmsg').forEach((row) => {
+    row.addEventListener('click', (ev) => {
+      if (ev.target.closest('[data-star]')) return;
+      toggleGroupMsg(Number(row.dataset.gmid));
+    });
+  });
+  view.querySelectorAll('[data-star]').forEach((btn) => {
+    btn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      toggleStar(Number(btn.dataset.star));
+    });
+  });
+  if (state.openMsg && state.openMsg.id === state.openMsgId) mountExpandedRow(state.openMsg);
+}
+
+function gmsgRow(m) {
+  const open = state.openMsgId === m.id;
+  return `<div class="gmsg${m.seen ? '' : ' unread'}${m.flagged ? ' starred' : ''}${open ? ' open' : ''}" data-gmid="${m.id}" role="listitem" tabindex="0">
+    <div class="msg-main">
+      <div class="msg-top"><span class="msg-subject">${esc(m.subject || t('msg.noSubject'))}</span><time>${fmtDate(m.date)}</time></div>
+      <div class="msg-snippet">${esc(m.snippet || '')}</div>
+    </div>
+    <div class="msg-side">
+      <button class="msg-star" data-star="${m.id}" title="${esc(t('msg.star'))}" aria-label="${esc(t('msg.star'))}">${icon('star', 15, !!m.flagged)}</button>
+      <span class="msg-dot"></span>
+    </div>
+  </div>`;
+}
+
+async function toggleGroupMsg(id) {
+  if (state.openMsgId === id) {
+    state.openMsgId = null;
+    state.openMsg = null;
+    state.readerSeq++;
+    renderGroupView();
+    return;
+  }
+  state.openMsgId = id;
+  state.openMsg = null;
+  const seq = ++state.readerSeq;
+  renderGroupView();
+  try {
+    const msg = await api(`/api/messages/${id}`);
+    if (seq !== state.readerSeq || state.openMsgId !== id) return;
+    state.openMsg = msg;
+    renderGroupView();
+    if (!msg.seen) markSeen(msg);
+  } catch (err) {
+    if (seq !== state.readerSeq) return;
+    state.openMsgId = null;
+    renderGroupView();
+    toast(t('reader.loadFailed', { error: err.message }), 'error');
+  }
+}
+
+function mountExpandedRow(msg) {
+  const row = document.querySelector(`.gmsg[data-gmid="${msg.id}"]`);
+  if (!row) return;
+  const body = document.createElement('div');
+  body.className = 'gmsg-body';
+  const rerender = () => {
+    body.innerHTML = readerMarkup(msg, { embedded: true });
+    bindReaderEvents(body, msg, rerender);
+  };
+  rerender();
+  row.after(body);
 }
 
 async function toggleStar(id) {
   const rowMsg = state.messages.find((m) => m.id === id);
-  const target = rowMsg || (state.current && state.current.id === id ? state.current : null);
+  const target = rowMsg
+    || (state.current && state.current.id === id ? state.current : null)
+    || (state.openMsg && state.openMsg.id === id ? state.openMsg : null);
   if (!target) return;
   try {
     const updated = await api(`/api/messages/${id}/flags`, { method: 'POST', body: { flagged: !target.flagged } });
     if (rowMsg) rowMsg.flagged = updated.flagged;
+    if (state.openMsg && state.openMsg.id === id) state.openMsg.flagged = updated.flagged;
     if (state.current && state.current.id === id) state.current.flagged = updated.flagged;
     renderMessages();
     if (state.current && state.current.id === id) renderReader(state.current);
+    else if (state.currentGroup) renderGroupView();
   } catch (err) {
     toast(t('toast.starFailed', { error: err.message }), 'error');
   }
@@ -927,6 +1119,9 @@ async function toggleStar(id) {
 
 function closeReader() {
   state.current = null;
+  state.currentGroup = null;
+  state.openMsgId = null;
+  state.openMsg = null;
   $('reader-empty').hidden = false;
   const view = $('reader-view');
   view.hidden = true;
@@ -950,10 +1145,7 @@ function htmlFrame(html) {
   return `<iframe sandbox="allow-popups allow-popups-to-escape-sandbox" title="${esc(t('reader.frameTitle'))}" srcdoc="${esc(doc)}"></iframe>`;
 }
 
-function renderReader(msg, { fade = true } = {}) {
-  const view = $('reader-view');
-  $('reader-empty').hidden = true;
-  view.hidden = false;
+function readerMarkup(msg, { embedded = false } = {}) {
   const from = (msg.from && msg.from[0]) || {};
   const fromName = from.name || from.address || t('msg.noSender');
   const to = (msg.to || []).map((a) => a.name || a.address).filter(Boolean).join(', ');
@@ -964,18 +1156,18 @@ function renderReader(msg, { fade = true } = {}) {
   const banners = [];
   if (msg.bodyError) banners.push(`<div class="reader-banner error">${t('reader.bodyError', { error: esc(msg.bodyError) })}</div>`);
   if (imagesBlocked) {
-    banners.push(`<div class="reader-banner">${icon('shield', 15)} ${t('reader.imagesBlocked')}<button class="link-btn" id="btn-show-images">${t('reader.showImages')}</button></div>`);
+    banners.push(`<div class="reader-banner">${icon('shield', 15)} ${t('reader.imagesBlocked')}<button class="link-btn btn-show-images">${t('reader.showImages')}</button></div>`);
   }
   const body = hasHtml
     ? htmlFrame(msg.bodyHtml)
     : `<pre class="mail-text">${esc(msg.bodyText || t('reader.noBody'))}</pre>`;
-  view.innerHTML = `
+  return `
     <div class="reader-head">
       <div class="reader-top">
-        <button class="icon-btn only-mobile" id="btn-reader-back" title="${esc(t('reader.backToList'))}" aria-label="${esc(t('reader.backToList'))}">${icon('back', 18)}</button>
+        ${embedded ? '' : `<button class="icon-btn only-mobile" id="btn-reader-back" title="${esc(t('reader.backToList'))}" aria-label="${esc(t('reader.backToList'))}">${icon('back', 18)}</button>`}
         <h2 class="reader-subject">${esc(msg.subject || t('msg.noSubject'))}</h2>
         <div class="reader-actions">
-          <button class="icon-btn${msg.flagged ? ' active' : ''}" id="btn-reader-star" title="${esc(t('msg.star'))}" aria-label="${esc(t('msg.star'))}">${icon('star', 17, !!msg.flagged)}</button>
+          <button class="icon-btn${msg.flagged ? ' active' : ''} btn-reader-star" title="${esc(t('msg.star'))}" aria-label="${esc(t('msg.star'))}">${icon('star', 17, !!msg.flagged)}</button>
         </div>
       </div>
       <div class="reader-meta">
@@ -995,13 +1187,24 @@ function renderReader(msg, { fade = true } = {}) {
       <span class="chip">${fmtSize(msg.size)}</span>
       ${msg.hasAttachments ? `<span class="chip">${icon('paperclip', 12)} ${esc(t('msg.hasAttachment'))}</span>` : ''}
     </div>`;
-  $('btn-reader-back')?.addEventListener('click', () => document.body.classList.remove('reading'));
-  $('btn-reader-star')?.addEventListener('click', () => toggleStar(msg.id));
-  const revealImages = () => {
+}
+
+function bindReaderEvents(root, msg, rerender) {
+  rerender = rerender || (() => renderReader(msg));
+  root.querySelector('#btn-reader-back')?.addEventListener('click', () => document.body.classList.remove('reading'));
+  root.querySelector('.btn-reader-star')?.addEventListener('click', () => toggleStar(msg.id));
+  root.querySelector('.btn-show-images')?.addEventListener('click', () => {
     state.allowImages = true;
-    renderReader(msg);
-  };
-  $('btn-show-images')?.addEventListener('click', revealImages);
+    rerender();
+  });
+}
+
+function renderReader(msg, { fade = true } = {}) {
+  const view = $('reader-view');
+  $('reader-empty').hidden = true;
+  view.hidden = false;
+  view.innerHTML = readerMarkup(msg);
+  bindReaderEvents(view, msg);
   if (fade) {
     view.classList.remove('reader-fade');
     void view.offsetWidth;
@@ -1021,6 +1224,9 @@ function swapReader(msg) {
 
 async function openMessage(id) {
   const seq = ++state.readerSeq;
+  state.currentGroup = null;
+  state.openMsgId = null;
+  state.openMsg = null;
   const view = $('reader-view');
   // Keep the previous message on screen while the next one loads instead of
   // blanking the pane — clearing and repainting on every switch reads as a
@@ -1053,7 +1259,27 @@ async function openMessage(id) {
 }
 
 async function moveSelection(delta) {
-  if (!state.current || !state.sel || !state.messages.length) return;
+  if (!state.sel || !state.messages.length) return;
+  if (state.groupBySender) {
+    // In grouped mode the arrows step through sender rows; with no group
+    // open ArrowDown lands on the first row and ArrowUp on the last.
+    const groups = groupMessages();
+    if (!groups.length) return;
+    let idx = groups.findIndex((g) => g.key === state.currentGroup);
+    if (idx < 0) idx = delta > 0 ? -1 : groups.length;
+    if (idx + delta >= groups.length) {
+      if ($('btn-more').hidden || state.loading) return;
+      await loadMore();
+      const after = groupMessages();
+      const last = after[after.length - 1];
+      if (last && last.key !== state.currentGroup) openGroup(last.key);
+      return;
+    }
+    const next = groups[idx + delta];
+    if (next) openGroup(next.key);
+    return;
+  }
+  if (!state.current) return;
   let idx = state.messages.findIndex((m) => m.id === state.current.id);
   if (idx < 0) return;
   if (idx + delta >= state.messages.length) {
@@ -1075,6 +1301,10 @@ function markSeen(msg) {
       if (rowMsg) rowMsg.seen = true;
       document.querySelector(`.msg[data-id="${msg.id}"]`)?.classList.remove('unread');
       adjustUnread(msg, -1);
+      if (state.groupBySender) {
+        renderMessages();
+        if (state.currentGroup) renderGroupView();
+      }
     })
     .catch(() => { /* leave unread */ });
 }
@@ -1536,6 +1766,7 @@ function openSettings() {
   $('settings-lang').value = state.lang;
   $('settings-refresh').value = String(state.refreshMs);
   $('settings-images-banner').checked = state.autoLoadImages;
+  $('settings-group-sender').checked = state.groupBySender;
   $('settings-overlay').hidden = false;
 }
 
@@ -1592,7 +1823,13 @@ async function loadSettings() {
   }
   state.autoLoadImages = settings.imagesBanner === true;
   $('settings-images-banner').checked = state.autoLoadImages;
+  state.groupBySender = settings.groupBySender === true;
+  $('settings-group-sender').checked = state.groupBySender;
   $('settings-refresh').value = String(state.refreshMs);
+  // Settings load after the first list render on boot; re-render so the
+  // sender-grouping choice applies without a manual refresh.
+  if (state.sel && !state.loading) renderMessages();
+  if (state.currentGroup) renderGroupView();
 }
 
 // ---------- wiring ----------
@@ -1613,6 +1850,13 @@ function bindStatic() {
     state.autoLoadImages = ev.target.checked;
     saveSettings({ imagesBanner: state.autoLoadImages });
     if (state.current) renderReader(state.current, { fade: false });
+    else if (state.currentGroup) renderGroupView();
+  });
+  $('settings-group-sender').addEventListener('change', (ev) => {
+    state.groupBySender = ev.target.checked;
+    saveSettings({ groupBySender: state.groupBySender });
+    if (state.currentGroup) closeReader();
+    renderMessages();
   });
   $('btn-sync').addEventListener('click', (ev) => syncCurrent(ev.currentTarget));
   $('btn-more').addEventListener('click', () => loadMore());
@@ -1648,7 +1892,7 @@ function bindStatic() {
 
   document.addEventListener('keydown', (ev) => {
     if ((ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown') || ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
-    if (!state.current || !state.sel) return;
+    if (!state.sel) return;
     if (!$('setup-overlay').hidden || !$('settings-overlay').hidden || !$('auth-overlay').hidden) return;
     const el = document.activeElement;
     if (el && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')) return;
@@ -1663,8 +1907,21 @@ function bindStatic() {
       toggleStar(Number(star.dataset.star));
       return;
     }
+    const group = ev.target.closest('[data-gkey]');
+    if (group) {
+      openGroup(group.dataset.gkey);
+      return;
+    }
     const row = ev.target.closest('.msg');
     if (row) openMessage(Number(row.dataset.id));
+  });
+
+  $('message-list').addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Enter' && ev.key !== ' ') return;
+    const group = ev.target.closest('[data-gkey]');
+    if (!group) return;
+    ev.preventDefault();
+    openGroup(group.dataset.gkey);
   });
 
   $('setup-form').addEventListener('submit', submitSetup);

@@ -242,6 +242,7 @@ type settingsPayload struct {
 	Lang              string `json:"lang"`
 	RefreshIntervalMs int64  `json:"refreshIntervalMs"`
 	ImagesBanner      bool   `json:"imagesBanner"`
+	GroupBySender     bool   `json:"groupBySender"`
 }
 
 func settingsPayloadFrom(m map[string]string) settingsPayload {
@@ -253,6 +254,7 @@ func settingsPayloadFrom(m map[string]string) settingsPayload {
 		out.RefreshIntervalMs = n
 	}
 	out.ImagesBanner = m["imagesBanner"] == "true"
+	out.GroupBySender = m["groupBySender"] == "true"
 	return out
 }
 
@@ -270,11 +272,12 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		Lang              *string `json:"lang"`
 		RefreshIntervalMs *int64  `json:"refreshIntervalMs"`
 		ImagesBanner      *bool   `json:"imagesBanner"`
+		GroupBySender     *bool   `json:"groupBySender"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	patch := make(map[string]string, 3)
+	patch := make(map[string]string, 4)
 	if req.Lang != nil {
 		if *req.Lang != "en" && *req.Lang != "zh" {
 			writeError(w, http.StatusBadRequest, `lang must be "en" or "zh"`)
@@ -291,6 +294,9 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.ImagesBanner != nil {
 		patch["imagesBanner"] = strconv.FormatBool(*req.ImagesBanner)
+	}
+	if req.GroupBySender != nil {
+		patch["groupBySender"] = strconv.FormatBool(*req.GroupBySender)
 	}
 	if len(patch) > 0 {
 		if err := s.Store.UpdateSettings(patch); err != nil {

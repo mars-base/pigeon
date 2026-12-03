@@ -84,7 +84,7 @@ The data directory contains:
 | `mailboxes` | Mailbox metadata, UID state and counts; cascades from accounts |
 | `messages` | Cached message metadata and bodies; cascades from mailboxes |
 | `tokens` | Token ID, name, SHA-256 hash and timestamps |
-| `settings` | Client preferences shared by all clients: language, refresh interval and the remote-image auto-load toggle |
+| `settings` | Client preferences shared by all clients: language, refresh interval, the remote-image auto-load toggle and sender grouping |
 
 Deleting an account cascades to its mailboxes and messages, but never touches
 the IMAP server.

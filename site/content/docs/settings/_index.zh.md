@@ -22,7 +22,8 @@ menus:
 {
   "lang": "en",
   "refreshIntervalMs": 60000,
-  "imagesBanner": false
+  "imagesBanner": false,
+  "groupBySender": false
 }
 ```
 
@@ -31,6 +32,7 @@ menus:
 | `lang` | string | Web 界面语言：`en` 或 `zh`，默认 `en`。 |
 | `refreshIntervalMs` | integer | 页面打开期间自动同步邮箱的频率，`0` 表示关闭自动同步。默认 `60000`（每分钟）。 |
 | `imagesBanner` | boolean | 打开邮件时自动加载远程图片；关闭时拦截远程图片，并在正文顶部显示带「显示图片」按钮的提示条。默认 `false`。 |
+| `groupBySender` | boolean | 将邮件列表按发件人聚合为每个发件人一行。点击某行后右侧显示该发件人的全部邮件，点击单封邮件在原地展开阅读。默认 `false`。 |
 
 `refreshIntervalMs` 允许的取值：`0`（关闭）、`30000`、`60000`、`120000`、
 `300000`、`900000`。

@@ -23,7 +23,8 @@ the defaults on first start.
 {
   "lang": "en",
   "refreshIntervalMs": 60000,
-  "imagesBanner": false
+  "imagesBanner": false,
+  "groupBySender": false
 }
 ```
 
@@ -32,6 +33,7 @@ the defaults on first start.
 | `lang` | string | Web UI language: `en` or `zh`. Default `en`. |
 | `refreshIntervalMs` | integer | How often the web UI auto-syncs mailboxes while the page is open. `0` turns auto-sync off. Default `60000` (one minute). |
 | `imagesBanner` | boolean | Automatically load remote images when a message opens. When off, remote images are blocked and a banner with a “Show images” button appears above the message body. Default `false`. |
+| `groupBySender` | boolean | Collapse the message list into one row per sender. Clicking a row shows that sender's messages in the reader pane, and clicking one expands it in place. Default `false`. |
 
 Allowed `refreshIntervalMs` values: `0` (off), `30000`, `60000`, `120000`,
 `300000`, `900000`.
