@@ -5,10 +5,13 @@ package detect
 
 import (
 	"context"
+	"crypto/tls"
 	"net"
 	"net/mail"
 	"sort"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/godwit-email/mailservers"
 )
@@ -57,12 +60,68 @@ func Detect(ctx context.Context, email string) (*Result, error) {
 		}
 	}
 
+	// No database entry: probe the conventional hostnames over TLS (verifying
+	// the certificate and checking the protocol banner). Some private
+	// deployments (e.g. corp.netease.com) serve mail from the domain itself,
+	// and their certificate only covers the bare domain, so imap.<domain>
+	// fails hostname verification. Fall back to the plain domain in that case.
+	imapHost := pickHost(ctx, probeTLSText, "imap."+domain, domain, 993, imapBanner)
+	smtpHost := pickHost(ctx, probeTLSText, "smtp."+domain, domain, 465, smtpBanner)
 	return &Result{
 		Provider: domain,
-		IMAP:     Server{Host: "imap." + domain, Port: 993, Security: "tls", Username: addr.Address},
-		SMTP:     Server{Host: "smtp." + domain, Port: 465, Security: "tls", Username: addr.Address},
+		IMAP:     Server{Host: imapHost, Port: 993, Security: "tls", Username: addr.Address},
+		SMTP:     Server{Host: smtpHost, Port: 465, Security: "tls", Username: addr.Address},
 		Source:   "guess",
 	}, nil
+}
+
+const probeTimeout = 3 * time.Second
+
+func imapBanner(b string) bool {
+	return strings.HasPrefix(b, "* OK") || strings.HasPrefix(b, "* PREAUTH")
+}
+func smtpBanner(b string) bool { return strings.HasPrefix(b, "220") }
+
+// pickHost returns prefixed when it answers as expected, otherwise domain if
+// it does, otherwise prefixed (the conventional guess) unchanged.
+func pickHost(ctx context.Context, probe func(context.Context, string, int, func(string) bool) bool, prefixed, domain string, port int, ok func(string) bool) string {
+	type answer struct {
+		host string
+		live bool
+	}
+	ch := make(chan answer, 2)
+	for _, h := range []string{prefixed, domain} {
+		go func(h string) { ch <- answer{h, probe(ctx, h, port, ok)} }(h)
+	}
+	reachable := map[string]bool{}
+	for range 2 {
+		a := <-ch
+		reachable[a.host] = a.live
+	}
+	if reachable[prefixed] || !reachable[domain] {
+		return prefixed
+	}
+	return domain
+}
+
+// probeTLSText dials host:port with certificate and hostname verification and
+// checks the server greeting against ok.
+func probeTLSText(ctx context.Context, host string, port int, ok func(string) bool) bool {
+	dctx, cancel := context.WithTimeout(ctx, probeTimeout)
+	defer cancel()
+	d := &tls.Dialer{Config: &tls.Config{ServerName: host}}
+	conn, err := d.DialContext(dctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
+	if err != nil {
+		return false
+	}
+	defer conn.Close()
+	conn.SetReadDeadline(time.Now().Add(probeTimeout))
+	buf := make([]byte, 128)
+	n, err := conn.Read(buf)
+	if err != nil {
+		return false
+	}
+	return ok(string(buf[:n]))
 }
 
 func fromProvider(p mailservers.Provider, email, source string) (*Result, bool) {

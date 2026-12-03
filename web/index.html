@@ -64,7 +64,7 @@
     <div class="setup-head">
       <img src="/favicon.svg" alt="" class="auth-logo">
       <h1 id="setup-title" data-i18n="setup.title">Sign in to your mailbox</h1>
-      <p data-i18n="setup.intro">Enter your email address and password (use an app password for QQ / 163 etc.). Pigeon detects the provider and performs the first sync via the REST API.</p>
+      <p data-i18n="setup.intro">Pigeon automatically adapts to the email account you enter.</p>
     </div>
     <form id="setup-form" class="form" novalidate>
       <label><span data-i18n="setup.email">Email address</span>
@@ -81,6 +81,9 @@
       <details class="advanced" id="setup-advanced">
         <summary data-i18n="setup.advanced">Server settings (skip if detected automatically)</summary>
         <div class="form">
+          <label><span data-i18n="setup.username">Login username (optional)</span>
+            <input id="setup-username" placeholder="Defaults to the email address" data-i18n-ph="setup.usernamePh" spellcheck="false" autocomplete="off">
+          </label>
           <label><span data-i18n="setup.imapServer">IMAP server</span>
             <div class="row">
               <input id="setup-imap-host" placeholder="imap.example.com" spellcheck="false">

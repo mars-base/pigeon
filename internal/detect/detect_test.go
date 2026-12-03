@@ -1,0 +1,52 @@
+package detect
+
+import (
+	"context"
+	"testing"
+)
+
+func stubProbe(live map[string]bool) func(context.Context, string, int, func(string) bool) bool {
+	return func(_ context.Context, host string, _ int, _ func(string) bool) bool {
+		return live[host]
+	}
+}
+
+func TestPickHost(t *testing.T) {
+	ctx := context.Background()
+	cases := []struct {
+		name     string
+		live     map[string]bool
+		expected string
+	}{
+		{"conventional host reachable", map[string]bool{"imap.example.com": true}, "imap.example.com"},
+		{"both reachable", map[string]bool{"imap.example.com": true, "example.com": true}, "imap.example.com"},
+		{"bare domain only", map[string]bool{"example.com": true}, "example.com"},
+		{"none reachable", map[string]bool{}, "imap.example.com"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := pickHost(ctx, stubProbe(c.live), "imap.example.com", "example.com", 993, imapBanner)
+			if got != c.expected {
+				t.Fatalf("pickHost = %q, want %q", got, c.expected)
+			}
+		})
+	}
+}
+
+func TestBanners(t *testing.T) {
+	if !imapBanner("* OK Coremail IMap Server Ready\r\n") {
+		t.Error("imapBanner rejected a valid IMAP greeting")
+	}
+	if !imapBanner("* PREAUTH welcome\r\n") {
+		t.Error("imapBanner rejected a PREAUTH greeting")
+	}
+	if imapBanner("220 smtp.example.com ESMTP\r\n") {
+		t.Error("imapBanner accepted an SMTP greeting")
+	}
+	if !smtpBanner("220 smtp.example.com ESMTP\r\n") {
+		t.Error("smtpBanner rejected a valid SMTP greeting")
+	}
+	if smtpBanner("* OK IMAP ready\r\n") {
+		t.Error("smtpBanner accepted an IMAP greeting")
+	}
+}

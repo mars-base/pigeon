@@ -94,7 +94,7 @@ const I18N = {
     'auth.intro': 'Remote access requires an API token. Create one on the server with <code>pigeon token create</code>, or use the initial token from the startup log.',
     'auth.connect': 'Connect',
     'setup.title': 'Sign in to your mailbox',
-    'setup.intro': 'Enter your email address and password (Gmail needs an app password; QQ / 163 etc. need an authorization code). Pigeon detects the provider and performs the first sync via the REST API.',
+    'setup.intro': 'Pigeon automatically adapts to the email account you enter.',
     'setup.email': 'Email address',
     'setup.password': 'Password / app password',
     'setup.passwordPh': 'Mailbox password or app password',
@@ -106,6 +106,8 @@ const I18N = {
     'setup.security.none': 'No encryption',
     'setup.displayName': 'Display name (optional)',
     'setup.displayNamePh': 'Defaults to the email address',
+    'setup.username': 'Login username (optional)',
+    'setup.usernamePh': 'Defaults to the email address',
     'setup.submit': 'Sign in',
     'setup.showPassword': 'Show password',
     'setup.hidePassword': 'Hide password',
@@ -238,7 +240,7 @@ const I18N = {
     'auth.intro': '远程访问需要 API Token。可在服务器上运行 <code>pigeon token create</code> 生成，或从启动日志中获取初始 Token。',
     'auth.connect': '连接',
     'setup.title': '登录邮箱',
-    'setup.intro': '输入邮箱地址与密码（Gmail 需应用专用密码；QQ / 163 等需授权码），Pigeon 会自动识别服务商并通过 API 完成首次同步。',
+    'setup.intro': 'Pigeon 会自动适配你输入的邮箱账号。',
     'setup.email': '邮箱地址',
     'setup.password': '密码 / 授权码',
     'setup.passwordPh': '邮箱密码或服务商授权码',
@@ -250,6 +252,8 @@ const I18N = {
     'setup.security.none': '无加密',
     'setup.displayName': '显示名称（可选）',
     'setup.displayNamePh': '默认使用邮箱地址',
+    'setup.username': '登录用户名（可选）',
+    'setup.usernamePh': '默认使用邮箱地址',
     'setup.submit': '登录',
     'setup.showPassword': '显示密码',
     'setup.hidePassword': '隐藏密码',
@@ -686,9 +690,30 @@ function renderSidebar() {
 }
 
 function toggleAccount(accountId) {
-  if (state.expandedAccounts.has(accountId)) state.expandedAccounts.delete(accountId);
-  else state.expandedAccounts.add(accountId);
+  if (state.expandedAccounts.has(accountId)) {
+    state.expandedAccounts.delete(accountId);
+    renderSidebar();
+    return;
+  }
+  state.expandedAccounts.add(accountId);
   renderSidebar();
+  openAccountInbox(accountId);
+}
+
+// Opening an account switches the message list to that account's INBOX.
+async function openAccountInbox(accountId) {
+  let list = state.mailboxes.get(accountId);
+  if (!list || !list.length) {
+    try {
+      list = await api(`/api/accounts/${accountId}/mailboxes`);
+      state.mailboxes.set(accountId, list);
+      renderSidebar();
+    } catch {
+      return;
+    }
+  }
+  const inbox = list.find((m) => !isNoselect(m) && isInbox(m)) || list.find((m) => !isNoselect(m));
+  if (inbox) await selectMailbox(accountId, inbox);
 }
 
 async function refreshMailboxes(accountId, { silent = false } = {}) {
@@ -1411,7 +1436,10 @@ async function submitSetup(ev) {
 
   let imapHost = $('setup-imap-host').value.trim();
   let smtpHost = $('setup-smtp-host').value.trim();
-  if (!imapHost || !smtpHost) {
+  // Auto-filled server settings are re-detected on every submit so stale
+  // guesses from a previous attempt never get reused.
+  const autoServers = $('setup-imap-host').dataset.auto === '1' && $('setup-smtp-host').dataset.auto === '1';
+  if (!imapHost || !smtpHost || autoServers) {
     setupBusy(true, t('setup.busyDetect'));
     await runDetect(email);
     setupBusy(false);
@@ -1432,6 +1460,7 @@ async function submitSetup(ev) {
         email,
         password,
         name: $('setup-name').value.trim(),
+        username: $('setup-username').value.trim(),
         imapHost,
         imapPort: Number($('setup-imap-port').value) || 0,
         imapSecurity: $('setup-imap-sec').value,

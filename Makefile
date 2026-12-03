@@ -1,6 +1,7 @@
 VERSION    ?= 0.1.0
 PREFIX     ?= /usr/local
 LOCAL_BIN  ?= $(HOME)/.local/bin
+LOG        ?= /tmp/pigeon-serve.log
 LDFLAGS    := -s -w -X github.com/mars-base/pigeon/internal/version.Version=$(VERSION)
 
 ifeq ($(shell [ -w $(PREFIX)/bin ] && echo yes),yes)
@@ -14,7 +15,7 @@ INSTALL_BIN  := $(LOCAL_BIN)
 INSTALL_SUDO :=
 endif
 
-.PHONY: build install run dev test vet tidy fmt docs docs-build
+.PHONY: build install run dev restart test vet tidy fmt docs docs-build
 
 build:
 	go build -trimpath -ldflags '$(LDFLAGS)' -o pigeon ./cmd/pigeon
@@ -30,6 +31,14 @@ run: build
 
 dev: build
 	./pigeon serve --web web
+
+# Rebuild and restart the running server in dev mode (web/ served from disk).
+restart: build
+	-pkill -x pigeon
+	@sleep 0.5
+	@nohup ./pigeon serve --web web >> $(LOG) 2>&1 & echo "pigeon restarted in dev mode (log: $(LOG))"
+	@sleep 1
+	@curl -fsS http://127.0.0.1:8787/api/health && echo
 
 test:
 	go test ./...
