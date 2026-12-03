@@ -602,3 +602,80 @@ func TestMessageUIDsInRange(t *testing.T) {
 		t.Fatalf("MessageUIDsInRange(10,20) = %v, %v; want empty", uids, err)
 	}
 }
+
+func TestMessageReplyToRoundTrip(t *testing.T) {
+	s := newTestStore(t)
+	acctID := createAccount(t, s, "alice@example.com")
+	mbID := createMailbox(t, s, acctID, "INBOX")
+
+	m := testMessage(acctID, mbID, 1, "Support ticket")
+	m.ReplyTo = []Address{{Name: "Support", Address: "reply@example.com"}}
+	id, err := s.UpsertMessageID(m)
+	if err != nil {
+		t.Fatalf("UpsertMessageID: %v", err)
+	}
+
+	got, err := s.GetMessage(id)
+	if err != nil {
+		t.Fatalf("GetMessage: %v", err)
+	}
+	if len(got.ReplyTo) != 1 || got.ReplyTo[0].Address != "reply@example.com" || got.ReplyTo[0].Name != "Support" {
+		t.Fatalf("GetMessage ReplyTo = %+v", got.ReplyTo)
+	}
+
+	list, err := s.ListMessages(mbID, ListOptions{})
+	if err != nil {
+		t.Fatalf("ListMessages: %v", err)
+	}
+	if len(list) != 1 || len(list[0].ReplyTo) != 1 || list[0].ReplyTo[0].Address != "reply@example.com" {
+		t.Fatalf("ListMessages ReplyTo = %+v", list)
+	}
+
+	m.ReplyTo = []Address{{Address: "updated@example.com"}}
+	if _, err := s.UpsertMessageID(m); err != nil {
+		t.Fatalf("UpsertMessageID update: %v", err)
+	}
+	got, err = s.GetMessage(id)
+	if err != nil {
+		t.Fatalf("GetMessage after update: %v", err)
+	}
+	if len(got.ReplyTo) != 1 || got.ReplyTo[0].Address != "updated@example.com" {
+		t.Fatalf("updated ReplyTo = %+v", got.ReplyTo)
+	}
+}
+
+func TestMigrateAddsReplyToColumn(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	if _, err := s.db.Exec(`ALTER TABLE messages DROP COLUMN reply_to`); err != nil {
+		t.Fatalf("DROP COLUMN reply_to: %v", err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	s2, err := Open(dir)
+	if err != nil {
+		t.Fatalf("re-Open after dropping reply_to: %v", err)
+	}
+	defer s2.Close()
+
+	acctID := createAccount(t, s2, "alice@example.com")
+	mbID := createMailbox(t, s2, acctID, "INBOX")
+	m := testMessage(acctID, mbID, 1, "Migrated")
+	m.ReplyTo = []Address{{Address: "migrated@example.com"}}
+	id, err := s2.UpsertMessageID(m)
+	if err != nil {
+		t.Fatalf("UpsertMessageID after migrate: %v", err)
+	}
+	got, err := s2.GetMessage(id)
+	if err != nil {
+		t.Fatalf("GetMessage after migrate: %v", err)
+	}
+	if len(got.ReplyTo) != 1 || got.ReplyTo[0].Address != "migrated@example.com" {
+		t.Fatalf("ReplyTo after migrate = %+v", got.ReplyTo)
+	}
+}

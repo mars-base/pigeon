@@ -71,6 +71,18 @@ const I18N = {
     'reader.attachFailed': 'Attachment download failed',
     'reader.loading': 'Loading message…',
     'reader.loadFailed': 'Failed to load: {error}',
+    'reader.reply': 'Reply',
+    'compose.title': 'Reply',
+    'compose.to': 'To',
+    'compose.subject': 'Subject',
+    'compose.body': 'Message',
+    'compose.send': 'Send',
+    'compose.sending': 'Sending…',
+    'compose.sent': 'Reply sent',
+    'compose.sendFailed': 'Failed to send: {error}',
+    'compose.noRecipient': 'Enter a recipient email address',
+    'compose.quoteMarker': 'On {date}, {from} wrote:',
+    'compose.quoteTruncated': '… (truncated)',
     'sync.syncing': 'Syncing…',
     'sync.lastAt': 'Last synced {ago}',
     'sync.never': 'Never synced',
@@ -236,6 +248,18 @@ const I18N = {
     'reader.attachFailed': '附件下载失败',
     'reader.loading': '正在加载邮件…',
     'reader.loadFailed': '加载失败：{error}',
+    'reader.reply': '回复',
+    'compose.title': '回复邮件',
+    'compose.to': '收件人',
+    'compose.subject': '主题',
+    'compose.body': '正文',
+    'compose.send': '发送',
+    'compose.sending': '发送中…',
+    'compose.sent': '回复已发送',
+    'compose.sendFailed': '发送失败：{error}',
+    'compose.noRecipient': '请填写收件人邮箱地址',
+    'compose.quoteMarker': '在 {date}，{from} 写道：',
+    'compose.quoteTruncated': '……（已截断）',
     'sync.syncing': '同步中…',
     'sync.lastAt': '上次同步 {ago}',
     'sync.never': '尚未同步',
@@ -377,6 +401,7 @@ const ICON_PATHS = {
   eyeOff: '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
   copy: '<rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
 };
 
 function icon(name, size = 18, filled = false) {
@@ -1222,6 +1247,7 @@ function readerMarkup(msg, { embedded = false } = {}) {
           <div class="reader-to">${t('reader.to', { to: esc(to || '—') })}</div>
         </span>
         <span class="reader-date">${fmtFull(msg.date)}</span>
+        <button type="button" class="ghost-btn reader-reply btn-reply" title="${esc(t('reader.reply'))}" aria-label="${esc(t('reader.reply'))}">${icon('send', 14)}<span>${esc(t('reader.reply'))}</span></button>
       </div>
     </div>
     ${banners.join('')}
@@ -1238,6 +1264,7 @@ function bindReaderEvents(root, msg, rerender) {
   rerender = rerender || (() => renderReader(msg));
   root.querySelector('#btn-reader-back')?.addEventListener('click', () => document.body.classList.remove('reading'));
   root.querySelector('.btn-reader-star')?.addEventListener('click', () => toggleStar(msg.id));
+  root.querySelector('.btn-reply')?.addEventListener('click', () => openReplyCompose(msg));
   root.querySelector('.btn-show-images')?.addEventListener('click', () => {
     state.allowImages = true;
     rerender();
@@ -1245,6 +1272,135 @@ function bindReaderEvents(root, msg, rerender) {
   root.querySelectorAll('.att').forEach((el) => {
     el.addEventListener('click', () => downloadAttachment(el.dataset.att, el.dataset.name));
   });
+}
+
+// ---------- reply compose ----------
+
+const MAX_QUOTE_CHARS = 20000;
+
+function replySubject(subject) {
+  const s = (subject || '').trim();
+  if (!s) return 'Re: ';
+  return /^re:\s*/i.test(s) ? s : 'Re: ' + s;
+}
+
+function buildReplyQuote(msg) {
+  let raw = (msg.bodyText || '').replace(/\r\n?/g, '\n');
+  if (!raw.trim()) return '';
+  if (raw.length > MAX_QUOTE_CHARS) {
+    raw = raw.slice(0, MAX_QUOTE_CHARS) + '\n' + t('compose.quoteTruncated');
+  }
+  const from = msg.from?.[0];
+  const fromLabel = from ? (from.name ? `${from.name} <${from.address}>` : from.address) : '';
+  const marker = t('compose.quoteMarker', { date: fmtFull(msg.date), from: fromLabel });
+  const quoted = raw.split('\n').map((line) => '> ' + line).join('\n');
+  return `\n\n${marker}\n${quoted}`;
+}
+
+function openReplyCompose(msg) {
+  const recipient = msg.replyTo?.[0]?.address || msg.from?.[0]?.address || '';
+  const subject = replySubject(msg.subject);
+  const body = buildReplyQuote(msg);
+  const root = $('modal-root');
+  root.innerHTML = `
+    <div class="modal-overlay">
+      <div class="modal wide" role="dialog" aria-modal="true" aria-labelledby="reply-title">
+        <div class="modal-head">
+          <h2 id="reply-title">${esc(t('compose.title'))}</h2>
+          <button type="button" class="icon-btn" id="reply-close" title="${esc(t('common.cancel'))}" aria-label="${esc(t('common.cancel'))}">${icon('x', 16)}</button>
+        </div>
+        <form id="reply-form" novalidate>
+          <div class="modal-body form">
+            <label><span>${esc(t('compose.to'))}</span>
+              <input id="reply-to" type="email" value="${esc(recipient)}" autocomplete="off" spellcheck="false">
+            </label>
+            <label><span>${esc(t('compose.subject'))}</span>
+              <input id="reply-subject" type="text" value="${esc(subject)}">
+            </label>
+            <label><span>${esc(t('compose.body'))}</span>
+              <textarea id="reply-text" rows="12"></textarea>
+            </label>
+          </div>
+          <div class="modal-foot">
+            <button type="button" class="text-btn" id="reply-cancel">${esc(t('common.cancel'))}</button>
+            <button type="submit" class="primary-btn" id="reply-send">${esc(t('compose.send'))}</button>
+          </div>
+        </form>
+      </div>
+    </div>`;
+  const ta = $('reply-text');
+  ta.value = body;
+  root.hidden = false;
+  ta.focus();
+  ta.setSelectionRange(0, 0);
+  ta.scrollTop = 0;
+
+  const overlay = root.querySelector('.modal-overlay');
+  overlay.addEventListener('click', (ev) => {
+    if (ev.target === overlay) closeReplyCompose();
+  });
+  $('reply-close').addEventListener('click', closeReplyCompose);
+  $('reply-cancel').addEventListener('click', closeReplyCompose);
+  $('reply-form').addEventListener('submit', (ev) => submitReply(msg, ev));
+}
+
+function closeReplyCompose() {
+  const root = $('modal-root');
+  root.hidden = true;
+  root.innerHTML = '';
+}
+
+async function submitReply(msg, ev) {
+  ev.preventDefault();
+  const to = $('reply-to').value.trim();
+  if (!to) {
+    toast(t('compose.noRecipient'), 'error');
+    $('reply-to').focus();
+    return;
+  }
+  const subject = $('reply-subject').value;
+  const text = $('reply-text').value;
+  const sendBtn = $('reply-send');
+  const cancelBtn = $('reply-cancel');
+  if (sendBtn.disabled) return;
+  sendBtn.disabled = true;
+  cancelBtn.disabled = true;
+  sendBtn.textContent = t('compose.sending');
+  try {
+    const payload = { to: [to], subject, text };
+    if (msg.messageId) payload.inReplyTo = msg.messageId;
+    await api(`/api/accounts/${msg.accountId}/send`, { method: 'POST', body: payload });
+    toast(t('compose.sent'), 'success');
+    closeReplyCompose();
+    syncSentCopy(msg.accountId);
+  } catch (err) {
+    toast(t('compose.sendFailed', { error: err.message }), 'error');
+    if (document.contains(sendBtn)) {
+      sendBtn.disabled = false;
+      cancelBtn.disabled = false;
+      sendBtn.textContent = t('compose.send');
+    }
+  }
+}
+
+async function syncSentCopy(accountId) {
+  const acc = state.accounts.find((a) => a.id === accountId);
+  const mbs = state.mailboxes.get(accountId) || [];
+  const sentMb = mbs.find((m) => acc?.sentMailbox && m.path === acc.sentMailbox)
+    || mbs.find((m) => (m.attrs || []).some((a) => a.toLowerCase() === '\\sent'));
+  const mailbox = sentMb?.path || acc?.sentMailbox;
+  if (!mailbox) return;
+  try {
+    await api(`/api/accounts/${accountId}/sync`, { method: 'POST', body: { mailbox } });
+    await refreshMailboxes(accountId, { silent: true });
+    if (state.sel && state.sel.accountId === accountId && state.sel.mailbox.path === mailbox) {
+      const mb = (state.mailboxes.get(accountId) || []).find((m) => m.id === state.sel.mailbox.id);
+      if (mb) state.sel.mailbox = mb;
+      await loadMessages();
+    }
+  } catch {
+    // Sent sync is best-effort after delivery
+  }
 }
 
 // Attachments are fetched only when clicked — message detail carries metadata
@@ -1470,7 +1626,7 @@ let autoRefreshBound = false;
 async function autoRefresh() {
   if (!state.refreshMs) return;
   if (state.syncingAccounts.size > 0 || document.hidden || !state.accounts.length) return;
-  if (!$('setup-overlay').hidden || !$('settings-overlay').hidden || !$('auth-overlay').hidden) return;
+  if (!$('setup-overlay').hidden || !$('settings-overlay').hidden || !$('auth-overlay').hidden || !$('modal-root').hidden) return;
   for (const acc of state.accounts) {
     if (state.syncingAccounts.size > 0) return;
     await autoSyncAccount(acc);
@@ -1890,6 +2046,7 @@ function closeSettings() {
 }
 
 function changeLang(lang) {
+  if (!$('modal-root').hidden) closeReplyCompose();
   state.lang = lang === 'zh' ? 'zh' : 'en';
   localStorage.setItem('pigeon.lang', state.lang);
   applyLang();
@@ -2016,6 +2173,10 @@ function bindStatic() {
 
   document.addEventListener('keydown', (ev) => {
     if (ev.key !== 'Escape') return;
+    if (!$('modal-root').hidden) {
+      closeReplyCompose();
+      return;
+    }
     if (!$('settings-overlay').hidden) {
       closeSettings();
       return;
@@ -2026,7 +2187,7 @@ function bindStatic() {
   document.addEventListener('keydown', (ev) => {
     if ((ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown') || ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
     if (!state.sel) return;
-    if (!$('setup-overlay').hidden || !$('settings-overlay').hidden || !$('auth-overlay').hidden) return;
+    if (!$('setup-overlay').hidden || !$('settings-overlay').hidden || !$('auth-overlay').hidden || !$('modal-root').hidden) return;
     const el = document.activeElement;
     if (el && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')) return;
     ev.preventDefault();

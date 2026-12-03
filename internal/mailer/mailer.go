@@ -486,6 +486,7 @@ func messageFromFetch(acct *store.Account, mailboxID int64, buf *imapclient.Fetc
 		m.From = convertAddresses(env.From)
 		m.To = convertAddresses(env.To)
 		m.Cc = convertAddresses(env.Cc)
+		m.ReplyTo = convertAddresses(env.ReplyTo)
 		if !env.Date.IsZero() {
 			m.Date = env.Date.Unix()
 		}

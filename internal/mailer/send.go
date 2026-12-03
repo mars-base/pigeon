@@ -51,7 +51,7 @@ func (s *Service) Send(ctx context.Context, accountID int64, req SendRequest) (*
 		return nil, err
 	}
 	if len(req.To)+len(req.Cc)+len(req.Bcc) == 0 {
-		return nil, errors.New("at least one recipient is required")
+		return nil, fmt.Errorf("%w: at least one recipient is required", ErrInvalidSendRequest)
 	}
 	password, err := s.Store.AccountPassword(accountID)
 	if err != nil {

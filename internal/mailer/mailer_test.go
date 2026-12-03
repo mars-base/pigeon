@@ -10,7 +10,10 @@ import (
 	"time"
 
 	"github.com/emersion/go-imap/v2"
+	"github.com/emersion/go-imap/v2/imapclient"
 	gomail "github.com/wneessen/go-mail"
+
+	"github.com/mars-base/pigeon/internal/store"
 )
 
 func crlf(lines ...string) string {
@@ -210,5 +213,22 @@ func TestAttachFiles(t *testing.T) {
 		if !errors.Is(err, ErrInvalidSendRequest) {
 			t.Errorf("%s: error %v is not ErrInvalidSendRequest", c.name, err)
 		}
+	}
+}
+
+func TestMessageFromFetchReplyTo(t *testing.T) {
+	acct := &store.Account{ID: 1}
+	buf := &imapclient.FetchMessageBuffer{
+		UID: 42,
+		Envelope: &imap.Envelope{
+			Subject:   "Need help",
+			MessageID: "msg-42@example.com",
+			From:      []imap.Address{{Name: "Bot", Mailbox: "noreply", Host: "example.com"}},
+			ReplyTo:   []imap.Address{{Name: "Human", Mailbox: "support", Host: "example.com"}},
+		},
+	}
+	msg, _ := messageFromFetch(acct, 7, buf, nil)
+	if len(msg.ReplyTo) != 1 || msg.ReplyTo[0].Address != "support@example.com" || msg.ReplyTo[0].Name != "Human" {
+		t.Fatalf("ReplyTo = %+v, want support@example.com (Human)", msg.ReplyTo)
 	}
 }

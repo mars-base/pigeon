@@ -449,3 +449,29 @@ func TestFetchOlder(t *testing.T) {
 		t.Fatalf("bad body status = %d, want 400; body=%s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestSendEmptyRecipientReturns400(t *testing.T) {
+	s, h := newTestHandler(t)
+	acctID, err := s.Store.CreateAccount(&store.Account{
+		Email:        "sender@example.com",
+		IMAPHost:     "imap.example.com",
+		IMAPPort:     993,
+		IMAPSecurity: "tls",
+		SMTPHost:     "smtp.example.com",
+		SMTPPort:     465,
+		SMTPSecurity: "tls",
+		Username:     "sender@example.com",
+	}, "secret")
+	if err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+
+	rec := request(t, h, http.MethodPost, "/api/accounts/"+itoa(acctID)+"/send", map[string]any{
+		"to":      []string{},
+		"subject": "No recipient",
+		"text":    "hello",
+	}, loopbackAddr, "")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("empty recipient status = %d, want 400; body=%s", rec.Code, rec.Body.String())
+	}
+}

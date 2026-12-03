@@ -84,6 +84,7 @@ type Message struct {
 	From           []Address    `json:"from"`
 	To             []Address    `json:"to"`
 	Cc             []Address    `json:"cc"`
+	ReplyTo        []Address    `json:"replyTo,omitempty"`
 	Date           int64        `json:"date"`
 	Snippet        string       `json:"snippet"`
 	BodyText       string       `json:"bodyText,omitempty"`
@@ -177,6 +178,7 @@ CREATE TABLE IF NOT EXISTS messages (
 	from_json       TEXT NOT NULL DEFAULT '[]',
 	to_json         TEXT NOT NULL DEFAULT '[]',
 	cc_json         TEXT NOT NULL DEFAULT '[]',
+	reply_to        TEXT NOT NULL DEFAULT '[]',
 	date            INTEGER NOT NULL DEFAULT 0,
 	snippet         TEXT NOT NULL DEFAULT '',
 	body_text       TEXT NOT NULL DEFAULT '',
@@ -246,6 +248,10 @@ func Open(dir string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
+	if err := migrate(db); err != nil {
+		db.Close()
+		return nil, err
+	}
 	for k, v := range DefaultSettings {
 		if _, err := db.Exec(`INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)`, k, v); err != nil {
 			db.Close()
@@ -256,6 +262,39 @@ func Open(dir string) (*Store, error) {
 }
 
 func (s *Store) Close() error { return s.db.Close() }
+
+func migrate(db *sql.DB) error {
+	rows, err := db.Query(`PRAGMA table_info(messages)`)
+	if err != nil {
+		return err
+	}
+	hasReplyTo := false
+	for rows.Next() {
+		var cid, notnull, pk int
+		var name, ctype string
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+			rows.Close()
+			return err
+		}
+		if name == "reply_to" {
+			hasReplyTo = true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	if !hasReplyTo {
+		if _, err := db.Exec(`ALTER TABLE messages ADD COLUMN reply_to TEXT NOT NULL DEFAULT '[]'`); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 func loadOrCreateKey(path string) ([]byte, error) {
 	key, err := os.ReadFile(path)
@@ -634,13 +673,13 @@ func (s *Store) UpsertMessageID(m *Message) (int64, error) {
 	}
 	var id int64
 	err := s.db.QueryRow(`
-		INSERT INTO messages (account_id, mailbox_id, uid, message_id, subject, from_json, to_json, cc_json,
+		INSERT INTO messages (account_id, mailbox_id, uid, message_id, subject, from_json, to_json, cc_json, reply_to,
 			date, snippet, body_text, body_html, flags, seen, flagged, answered, has_attachments, size,
 			body_loaded, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(mailbox_id, uid) DO UPDATE SET
 			message_id=excluded.message_id, subject=excluded.subject, from_json=excluded.from_json,
-			to_json=excluded.to_json, cc_json=excluded.cc_json, date=excluded.date, flags=excluded.flags,
+			to_json=excluded.to_json, cc_json=excluded.cc_json, reply_to=excluded.reply_to, date=excluded.date, flags=excluded.flags,
 			seen=excluded.seen, flagged=excluded.flagged, answered=excluded.answered, size=excluded.size,
 			snippet=CASE WHEN excluded.body_loaded THEN excluded.snippet ELSE messages.snippet END,
 			body_text=CASE WHEN excluded.body_loaded THEN excluded.body_text ELSE messages.body_text END,
@@ -649,7 +688,7 @@ func (s *Store) UpsertMessageID(m *Message) (int64, error) {
 			body_loaded=CASE WHEN excluded.body_loaded THEN 1 ELSE messages.body_loaded END
 		RETURNING id`,
 		m.AccountID, m.MailboxID, m.UID, m.MessageID, m.Subject, marshalList(m.From), marshalList(m.To),
-		marshalList(m.Cc), date, m.Snippet, m.BodyText, m.BodyHTML, flags, boolInt(m.Seen), boolInt(m.Flagged),
+		marshalList(m.Cc), marshalList(m.ReplyTo), date, m.Snippet, m.BodyText, m.BodyHTML, flags, boolInt(m.Seen), boolInt(m.Flagged),
 		boolInt(m.Answered), boolInt(m.HasAttachments), m.Size, boolInt(m.BodyLoaded), time.Now().Unix()).Scan(&id)
 	return id, err
 }
@@ -662,14 +701,14 @@ func boolInt(b bool) int {
 }
 
 const messageColumns = `m.id, m.account_id, m.mailbox_id, m.uid, m.message_id, m.subject,
-	m.from_json, m.to_json, m.cc_json, m.date, m.snippet, m.flags, m.seen, m.flagged, m.answered,
+	m.from_json, m.to_json, m.cc_json, m.reply_to, m.date, m.snippet, m.flags, m.seen, m.flagged, m.answered,
 	m.has_attachments, m.size, m.body_loaded`
 
 func scanMessage(sc interface{ Scan(...any) error }, withBody bool) (*Message, error) {
 	var m Message
-	var from, to, cc, flags string
+	var from, to, cc, replyTo, flags string
 	dest := []any{&m.ID, &m.AccountID, &m.MailboxID, &m.UID, &m.MessageID, &m.Subject,
-		&from, &to, &cc, &m.Date, &m.Snippet, &flags, &m.Seen, &m.Flagged, &m.Answered,
+		&from, &to, &cc, &replyTo, &m.Date, &m.Snippet, &flags, &m.Seen, &m.Flagged, &m.Answered,
 		&m.HasAttachments, &m.Size, &m.BodyLoaded}
 	var bodyText, bodyHTML, mailboxPath sql.NullString
 	if withBody {
@@ -681,10 +720,12 @@ func scanMessage(sc interface{ Scan(...any) error }, withBody bool) (*Message, e
 	_ = json.Unmarshal([]byte(from), &m.From)
 	_ = json.Unmarshal([]byte(to), &m.To)
 	_ = json.Unmarshal([]byte(cc), &m.Cc)
+	_ = json.Unmarshal([]byte(replyTo), &m.ReplyTo)
 	_ = json.Unmarshal([]byte(flags), &m.Flags)
 	m.From = nonNil(m.From)
 	m.To = nonNil(m.To)
 	m.Cc = nonNil(m.Cc)
+	m.ReplyTo = nonNil(m.ReplyTo)
 	m.Flags = nonNil(m.Flags)
 	if withBody {
 		m.BodyText = bodyText.String
