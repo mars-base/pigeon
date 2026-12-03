@@ -695,6 +695,8 @@ function toggleAccount(accountId) {
     renderSidebar();
     return;
   }
+  // Accordion: only one account stays expanded at a time.
+  state.expandedAccounts.clear();
   state.expandedAccounts.add(accountId);
   renderSidebar();
   openAccountInbox(accountId);
