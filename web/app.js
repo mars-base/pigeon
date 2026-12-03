@@ -678,6 +678,11 @@ function mailboxIcon(mb) {
   return 'folder';
 }
 
+// Prefer the configured display name, falling back to the email address.
+function accountLabel(acc) {
+  return acc.name && acc.name !== acc.email ? acc.name : acc.email;
+}
+
 function renderSidebar() {
   const nav = $('accounts');
   if (!state.accounts.length) {
@@ -1422,7 +1427,7 @@ async function autoSyncAccount(acc) {
     }
     if (res && res.newMessages > 0) {
       const key = state.accounts.length > 1 ? 'toast.newMailAccount' : 'toast.newMail';
-      toast(t(key, { n: res.newMessages, account: acc.email }), 'success');
+      toast(t(key, { n: res.newMessages, account: accountLabel(acc) }), 'success');
     }
   } catch {
     // transient network or IMAP errors: retry on the next tick
