@@ -129,3 +129,21 @@ func TestStartOfDay(t *testing.T) {
 		t.Fatalf("startOfDay = %v; want %v", got, want)
 	}
 }
+
+func TestUnquoteDisplayName(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"Kitty", "Kitty"},
+		{`"Kitty"`, "Kitty"},
+		{`"Dw Wang"`, "Dw Wang"},
+		{`"Kitty \"Admin\""`, `Kitty "Admin"`},
+		{`"Kitty" "Admin"`, `"Kitty" "Admin"`},
+		{`Kitty "Admin"`, `Kitty "Admin"`},
+		{`"unbalanced`, `"unbalanced`},
+		{`""`, ""},
+	}
+	for _, c := range cases {
+		if got := unquoteDisplayName(c.in); got != c.want {
+			t.Errorf("unquoteDisplayName(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}

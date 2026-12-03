@@ -673,9 +673,37 @@ func convertAddresses(addrs []imap.Address) []store.Address {
 		if a.Host != "" {
 			addr += "@" + a.Host
 		}
-		out = append(out, store.Address{Name: a.Name, Address: addr})
+		out = append(out, store.Address{Name: unquoteDisplayName(a.Name), Address: addr})
 	}
 	return out
+}
+
+// unquoteDisplayName strips the RFC 5322 quoted-string wrapping that servers
+// keep in the IMAP ENVELOPE display name, e.g. `"Kitty"` becomes `Kitty`.
+// Multi-word phrases such as `"Kitty" "Admin"` are left untouched.
+func unquoteDisplayName(name string) string {
+	if len(name) < 2 || name[0] != '"' || name[len(name)-1] != '"' {
+		return name
+	}
+	var b strings.Builder
+	escaped := false
+	for _, r := range name[1 : len(name)-1] {
+		switch {
+		case escaped:
+			b.WriteRune(r)
+			escaped = false
+		case r == '\\':
+			escaped = true
+		case r == '"':
+			return name
+		default:
+			b.WriteRune(r)
+		}
+	}
+	if escaped {
+		return name
+	}
+	return b.String()
 }
 
 func flagStrings(flags []imap.Flag) []string {
