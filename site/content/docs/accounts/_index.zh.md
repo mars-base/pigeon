@@ -37,7 +37,7 @@ menus:
 | 字段 | 说明 |
 | --- | --- |
 | `id` | 账号 ID，其他接口用它引用账号 |
-| `name` | 显示名称（默认等于邮箱地址） |
+| `name` | 显示名称（默认为邮箱 @ 前的部分） |
 | `email` | 邮箱地址 |
 | `username` | IMAP/SMTP 登录名（默认等于邮箱地址） |
 | `imapHost`、`imapPort`、`imapSecurity` | 收件服务器；security 取 `tls`、`starttls`、`none` |
@@ -74,7 +74,7 @@ curl -X POST http://127.0.0.1:8787/api/accounts \
 
 必填字段为 `email`、`password`、`imapHost` 和 `smtpHost`，其余自动补默认值：
 
-- `name`、`username` 默认等于 `email`
+- `name` 默认为邮箱 @ 前的部分，`username` 默认等于 `email`
 - `imapPort`/`smtpPort` 默认 `993`/`465`
 - `imapSecurity`/`smtpSecurity` 默认 `tls`
 - `sentMailbox` 默认 `Sent`（同步时发现带 `\Sent` 标记的邮箱会自动更新）

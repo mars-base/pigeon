@@ -38,7 +38,7 @@ Pigeon supports any standard IMAP/SMTP provider.
 | Field | Description |
 | --- | --- |
 | `id` | Account ID used in other endpoints |
-| `name` | Display name (defaults to the email address) |
+| `name` | Display name (defaults to the part of the email before @) |
 | `email` | Mail address |
 | `username` | IMAP/SMTP login (defaults to the email address) |
 | `imapHost`, `imapPort`, `imapSecurity` | Incoming server; security is `tls`, `starttls` or `none` |
@@ -78,7 +78,7 @@ curl -X POST http://127.0.0.1:8787/api/accounts \
 Required fields are `email` and `password` plus `imapHost` and `smtpHost`.
 Defaults fill in the rest:
 
-- `name` and `username` default to `email`
+- `name` defaults to the part of the email before `@`, `username` defaults to `email`
 - `imapPort`/`smtpPort` default to `993`/`465`
 - `imapSecurity`/`smtpSecurity` default to `tls`
 - `sentMailbox` defaults to `Sent` (it is updated automatically when sync

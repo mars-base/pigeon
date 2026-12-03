@@ -323,6 +323,9 @@ type accountRequest struct {
 func normalizeAccount(a *store.Account) {
 	if a.Name == "" {
 		a.Name = a.Email
+		if i := strings.LastIndex(a.Email, "@"); i > 0 {
+			a.Name = a.Email[:i]
+		}
 	}
 	if a.Username == "" {
 		a.Username = a.Email

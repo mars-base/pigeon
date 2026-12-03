@@ -153,7 +153,7 @@ func TestAccountCRUD(t *testing.T) {
 		t.Fatalf("create status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 	created := decode[store.Account](t, rec)
-	if created.ID == 0 || created.Name != "alice@example.com" {
+	if created.ID == 0 || created.Name != "alice" {
 		t.Fatalf("created account = %+v", created)
 	}
 	if created.IMAPPort != 993 || created.SMTPPort != 465 || created.IMAPSecurity != "tls" {
