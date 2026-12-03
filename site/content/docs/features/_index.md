@@ -56,8 +56,10 @@ MCP for AI agents. Everything below ships in one Go binary.
   offers one-click reveal, and a setting can auto-load them instead.
 - **Bilingual and themed.** English and Chinese UI, light and dark themes and
   a mobile-friendly layout.
-- **Keyboard navigation.** ↑/↓ walk the message list (or sender groups) and
-  the reader follows.
+- **Keyboard navigation.** Browse with the arrow keys instead of the mouse:
+  ↑/↓ move through the message list (or sender groups when grouping is on)
+  and the reader follows; Enter/Space opens a focused sender group; Esc
+  closes the settings and add-account dialogs.
 - **Shared settings.** Language, sync interval, image policy and sender
   grouping are stored server-side and shared by every browser.
 
