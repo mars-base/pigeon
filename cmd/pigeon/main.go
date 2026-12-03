@@ -84,11 +84,11 @@ func envOr(key, fallback string) string {
 }
 
 func defaultDataDir() string {
-	if dir, err := os.UserConfigDir(); err == nil {
-		return filepath.Join(dir, "pigeon")
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return ".pigeon"
 	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".config", "pigeon")
+	return filepath.Join(home, ".pigeon")
 }
 
 func newLogger(w io.Writer) *slog.Logger {

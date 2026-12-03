@@ -37,7 +37,7 @@ pigeon help
 | `--unread` | — | 只看未读 |
 | `--sync` | — | 打印前先同步；同步失败时回退到缓存并提示 |
 | `--json` | — | 输出 JSON 而不是表格 |
-| `--data` | `~/.config/pigeon` | 数据目录 |
+| `--data` | `~/.pigeon` | 数据目录 |
 
 ```bash
 pigeon digest                          # 最近的收件箱邮件

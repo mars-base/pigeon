@@ -38,7 +38,7 @@ the data directory directly.
 | `--unread` | — | Only unread messages |
 | `--sync` | — | Sync before printing; falls back to cached mail if sync fails |
 | `--json` | — | Emit JSON instead of a table |
-| `--data` | `~/.config/pigeon` | Data directory |
+| `--data` | `~/.pigeon` | Data directory |
 
 ```bash
 pigeon digest                          # recent inbox mail

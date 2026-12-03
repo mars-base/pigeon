@@ -29,7 +29,7 @@ Pigeon 内置 MCP Server，提供 8 个邮件工具。本地客户端可用 stdi
 ```
 
 该进程从 stdin/stdout 收发 MCP JSON-RPC，日志写入 stderr。它打开与
-`pigeon serve` 相同的数据目录（默认 `~/.config/pigeon`）；自定义目录时在
+`pigeon serve` 相同的数据目录（默认 `~/.pigeon`）；自定义目录时在
 `args` 中加 `--data DIR`。
 
 ## Streamable HTTP

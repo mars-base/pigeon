@@ -34,7 +34,7 @@ pigeon serve      # http://127.0.0.1:8787
 
 ## API Token
 
-首次启动时 Pigeon 会创建 `~/.config/pigeon` 数据目录、生成加密密钥，并打印一次
+首次启动时 Pigeon 会创建 `~/.pigeon` 数据目录、生成加密密钥，并打印一次
 初始 API Token：
 
 ```

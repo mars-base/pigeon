@@ -29,7 +29,7 @@ local clients, or use the `/mcp` HTTP endpoint of `pigeon serve`.
 ```
 
 The process reads MCP JSON-RPC on stdin/stdout and logs to stderr. It opens the
-same data directory as `pigeon serve` (`~/.config/pigeon` by default); pass
+same data directory as `pigeon serve` (`~/.pigeon` by default); pass
 `--data DIR` in `args` if you use a custom location.
 
 ## Streamable HTTP

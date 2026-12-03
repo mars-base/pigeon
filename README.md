@@ -195,7 +195,7 @@ pigeon token create --name ci    # 创建 API Token（仅输出一次）
 pigeon token list                # 列出 Token
 ```
 
-环境变量：`PIGEON_ADDR`（默认 `127.0.0.1:8787`）、`PIGEON_DATA`（默认 `~/.config/pigeon`）、
+环境变量：`PIGEON_ADDR`（默认 `127.0.0.1:8787`）、`PIGEON_DATA`（默认 `~/.pigeon`）、
 `PIGEON_DEBUG=1`。例如与默认实例并行起一个开发实例：
 
 ```bash

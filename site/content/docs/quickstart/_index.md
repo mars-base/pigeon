@@ -34,7 +34,7 @@ pigeon serve      # http://127.0.0.1:8787
 
 ## API Token
 
-On first start Pigeon creates `~/.config/pigeon`, generates an encryption key
+On first start Pigeon creates `~/.pigeon`, generates an encryption key
 and prints an initial API token once:
 
 ```
