@@ -1096,6 +1096,66 @@ html[data-theme="dark"] .reader-body iframe {
   background: var(--pane-2);
 }
 
+/* Load-more progress prompt: appears only for slow backfills, then morphs
+   into a success checkmark. */
+.load-prompt {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--scrim);
+  backdrop-filter: blur(4px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur) ease;
+}
+.load-prompt.visible { opacity: 1; pointer-events: auto; }
+.load-prompt-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  min-width: 200px;
+  max-width: 320px;
+  padding: 26px 28px 24px;
+  background: var(--pane);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: var(--shadow-lg);
+  animation: pop-in 160ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+.load-prompt-card .spinner { width: 26px; height: 26px; border-width: 3px; }
+.load-prompt-check {
+  display: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  background: #10b981;
+  box-shadow: 0 0 0 6px rgba(16, 185, 129, 0.16);
+}
+.load-prompt.done .spinner { display: none; }
+.load-prompt.done .load-prompt-check {
+  display: flex;
+  animation: load-pop 320ms cubic-bezier(0.2, 1.2, 0.4, 1);
+}
+.load-prompt.done .load-prompt-card {
+  border-color: rgba(16, 185, 129, 0.5);
+  color: var(--text);
+}
+@keyframes load-pop {
+  from { opacity: 0; transform: scale(0.3); }
+  60% { transform: scale(1.12); }
+  to { opacity: 1; transform: scale(1); }
+}
+
 .compose-attach-btn {
   margin-right: auto;
   display: inline-flex;

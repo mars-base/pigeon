@@ -38,6 +38,8 @@ const I18N = {
     'list.keysHint': '↑/↓ browse the list',
     'list.loadMore': 'Load more',
     'list.fetchingOlder': 'Fetching older mail…',
+    'list.loadedOlder': 'Loaded {n} older messages',
+    'list.noOlderLeft': 'No older mail found',
     'list.olderStale': 'Mailbox cache was rebuilt — click Load more again.',
     'list.emptyTitle': 'No messages',
     'list.emptyHint': 'Click the sync button in the top right to fetch mail',
@@ -248,6 +250,8 @@ const I18N = {
     'list.keysHint': '↑/↓ 浏览邮件列表',
     'list.loadMore': '加载更多',
     'list.fetchingOlder': '正在拉取更早邮件…',
+    'list.loadedOlder': '已加载 {n} 封更早邮件',
+    'list.noOlderLeft': '没有更早的邮件了',
     'list.olderStale': '邮箱缓存已重建，请再次点击加载更多。',
     'list.emptyTitle': '没有邮件',
     'list.emptyHint': '点击右上角同步按钮拉取最新邮件',
@@ -1062,6 +1066,50 @@ function updateMoreButton() {
   btn.textContent = state.fetchingOlder ? t('list.fetchingOlder') : t('list.loadMore');
 }
 
+// Transient overlay for server-side backfills: only appears if the fetch is
+// slower than a blink, morphs into a checkmark when it finishes.
+const loadPrompt = {
+  el: null,
+  showTimer: 0,
+  hideTimer: 0,
+  start() {
+    this.cancel();
+    this.showTimer = setTimeout(() => this.show(), 200);
+  },
+  show() {
+    const el = document.createElement('div');
+    el.className = 'load-prompt';
+    el.innerHTML = `<div class="load-prompt-card" role="status" aria-live="polite">
+        <span class="spinner"></span>
+        <span class="load-prompt-check">${icon('check', 22)}</span>
+        <span class="load-prompt-text"></span>
+      </div>`;
+    el.querySelector('.load-prompt-text').textContent = t('list.fetchingOlder');
+    document.body.appendChild(el);
+    this.el = el;
+    requestAnimationFrame(() => { if (this.el === el) el.classList.add('visible'); });
+  },
+  done(n) {
+    clearTimeout(this.showTimer);
+    if (!this.el) return;
+    this.el.classList.add('done');
+    this.el.querySelector('.load-prompt-text').textContent = n > 0
+      ? t('list.loadedOlder', { n })
+      : t('list.noOlderLeft');
+    this.hideTimer = setTimeout(() => this.cancel(), 1000);
+  },
+  cancel() {
+    clearTimeout(this.showTimer);
+    clearTimeout(this.hideTimer);
+    const el = this.el;
+    this.el = null;
+    if (el) {
+      el.classList.remove('visible');
+      setTimeout(() => el.remove(), 200);
+    }
+  },
+};
+
 async function loadMore() {
   if (!state.sel || state.loading || state.fetchingOlder) return;
   const sel = state.sel;
@@ -1076,15 +1124,18 @@ async function loadMore() {
   }
   state.fetchingOlder = true;
   updateMoreButton();
+  loadPrompt.start();
   try {
     const res = await api(`/api/mailboxes/${mb.id}/fetch-older`, { method: 'POST', body: {} });
-    if (state.sel !== sel) return;
+    if (state.sel !== sel) return loadPrompt.cancel();
     state.olderState.set(mb.id, !!res.hasOlder);
     if (typeof res.total === 'number') mb.total = res.total;
     if (typeof res.unread === 'number') mb.unread = res.unread;
     updateMailboxSub();
     if (res.newMessages > 0) await loadMessages(true);
+    loadPrompt.done(res.newMessages);
   } catch (err) {
+    loadPrompt.cancel();
     if (state.sel !== sel) return;
     if (err.status === 409) {
       state.olderState.delete(mb.id);
@@ -1109,31 +1160,38 @@ async function loadMoreUnified(sel) {
   }
   state.fetchingOlder = true;
   updateMoreButton();
+  loadPrompt.start();
   try {
     let grew = false;
+    let fresh = 0;
     for (const { mailbox } of targets) {
-      if (state.sel !== sel) return;
+      if (state.sel !== sel) return loadPrompt.cancel();
       try {
         const res = await api(`/api/mailboxes/${mailbox.id}/fetch-older`, { method: 'POST', body: {} });
-        if (state.sel !== sel) return;
+        if (state.sel !== sel) return loadPrompt.cancel();
         state.olderState.set(mailbox.id, !!res.hasOlder);
         if (typeof res.total === 'number') mailbox.total = res.total;
         if (typeof res.unread === 'number') mailbox.unread = res.unread;
-        if (res.newMessages > 0) grew = true;
+        if (res.newMessages > 0) {
+          grew = true;
+          fresh += res.newMessages;
+        }
       } catch (err) {
-        if (state.sel !== sel) return;
+        if (state.sel !== sel) return loadPrompt.cancel();
         if (err.status === 409) {
           state.olderState.delete(mailbox.id);
           toast(t('list.olderStale'), 'error');
         } else {
           toast(t('list.moreFailed', { error: err.message }), 'error');
+          loadPrompt.cancel();
           break;
         }
       }
     }
-    if (state.sel !== sel) return;
+    if (state.sel !== sel) return loadPrompt.cancel();
     updateMailboxSub();
     if (grew) await loadMessages(true);
+    loadPrompt.done(fresh);
   } finally {
     state.fetchingOlder = false;
     updateMoreButton();
