@@ -22,6 +22,7 @@ REST API、MCP Server 和命令行摘要对外提供能力。
 - [快速开始](quickstart/) — 安装、运行并添加第一个账号
 - [Token 与鉴权](tokens/) — 管理远程访问用的 API Token
 - [CLI](cli/) — `pigeon digest` 等命令
+- [数据备份](backup/) — 备份数据库与 secret.key，并安全恢复
 - [支持的服务商](providers/) — 开箱即用的邮箱服务商
 - [REST API 基础](api/) — 地址、鉴权、错误与通用约定
 - [账号与自动探测](accounts/) — 创建账号与探测服务商配置

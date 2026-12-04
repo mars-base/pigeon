@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -245,15 +246,21 @@ var DefaultSettings = map[string]string{
 	"unifiedInbox":      "false",
 }
 
+// Files kept in the data directory. Backup tooling relies on these names.
+const (
+	DBFile        = "pigeon.db"
+	SecretKeyFile = "secret.key"
+)
+
 func Open(dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	key, err := loadOrCreateKey(filepath.Join(dir, "secret.key"))
+	key, err := loadOrCreateKey(filepath.Join(dir, SecretKeyFile))
 	if err != nil {
 		return nil, err
 	}
-	dsn := "file:" + filepath.ToSlash(filepath.Join(dir, "pigeon.db")) +
+	dsn := "file:" + filepath.ToSlash(filepath.Join(dir, DBFile)) +
 		"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
@@ -278,6 +285,19 @@ func Open(dir string) (*Store, error) {
 }
 
 func (s *Store) Close() error { return s.db.Close() }
+
+// Snapshot writes a transactionally consistent copy of the database to dest
+// using SQLite's VACUUM INTO. dest must not exist.
+func (s *Store) Snapshot(dest string) error {
+	quoted := "'" + strings.ReplaceAll(filepath.ToSlash(dest), "'", "''") + "'"
+	_, err := s.db.Exec("VACUUM INTO " + quoted)
+	return err
+}
+
+// SecretKey returns a copy of the AES key used to encrypt account passwords.
+func (s *Store) SecretKey() []byte {
+	return slices.Clone(s.key)
+}
 
 func migrate(db *sql.DB) error {
 	rows, err := db.Query(`PRAGMA table_info(messages)`)

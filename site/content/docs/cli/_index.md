@@ -18,6 +18,7 @@ The `pigeon` binary is both the server and a small mail client.
 pigeon serve [--addr ADDR] [--data DIR]   # Web UI + REST API + MCP HTTP
 pigeon mcp [--data DIR]                   # MCP server over stdio
 pigeon digest [flags]                     # print a mail summary
+pigeon backup [-o FILE]                   # back up the database and secret key
 pigeon token create|list|delete ...       # manage API tokens
 pigeon version
 pigeon help
@@ -70,6 +71,13 @@ Sample output:
   ]
 }
 ```
+
+## backup
+
+`pigeon backup` writes a gzip-compressed tar archive containing a consistent
+`pigeon.db` snapshot, the `secret.key` used to decrypt account passwords, and a
+`manifest.json`. See [Backup & Restore](../backup/) for flags, restore steps
+and security notes.
 
 ## token
 

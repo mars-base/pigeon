@@ -24,6 +24,7 @@ The REST API guides are split by business area.
 - [Quick Start](quickstart/) — Install, run and add your first account
 - [Tokens & Auth](tokens/) — Manage API tokens for remote access
 - [CLI](cli/) — `pigeon digest` and other commands
+- [Backup & Restore](backup/) — Back up the database and secret key, and restore safely
 - [Supported Providers](providers/) — Mailbox providers recognised out of the box
 - [REST API Basics](api/) — Base URL, authentication, errors and conventions
 - [Accounts & Autodetection](accounts/) — Create accounts and detect provider settings

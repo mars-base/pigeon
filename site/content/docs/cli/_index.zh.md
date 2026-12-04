@@ -18,6 +18,7 @@ menus:
 pigeon serve [--addr ADDR] [--data DIR]   # Web UI + REST API + MCP HTTP
 pigeon mcp [--data DIR]                   # stdio 方式的 MCP Server
 pigeon digest [flags]                     # 打印邮件摘要
+pigeon backup [-o FILE]                   # 备份数据库与 secret.key
 pigeon token create|list|delete ...       # 管理 API Token
 pigeon version
 pigeon help
@@ -69,6 +70,12 @@ pigeon digest --mailbox Sent           # 查看已发送
   ]
 }
 ```
+
+## backup
+
+`pigeon backup` 把 `pigeon.db` 的一致性快照、解密账号密码用的 `secret.key` 以及
+`manifest.json` 打包成 gzip 压缩的 tar 归档。参数、恢复步骤与安全提示见
+[数据备份](../backup/)。
 
 ## token
 
