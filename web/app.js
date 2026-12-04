@@ -79,6 +79,8 @@ const I18N = {
     'reader.reply': 'Reply',
     'compose.title': 'Reply',
     'compose.to': 'To',
+    'compose.cc': 'Cc',
+    'compose.ccPlaceholder': 'Optional, separate multiple addresses with commas',
     'compose.subject': 'Subject',
     'compose.body': 'Message',
     'compose.send': 'Send',
@@ -262,6 +264,8 @@ const I18N = {
     'reader.reply': '回复',
     'compose.title': '回复邮件',
     'compose.to': '收件人',
+    'compose.cc': '抄送',
+    'compose.ccPlaceholder': '选填，多个地址用逗号分隔',
     'compose.subject': '主题',
     'compose.body': '正文',
     'compose.send': '发送',
@@ -1309,6 +1313,25 @@ function readFileBase64(file) {
   });
 }
 
+function parseAddressList(raw) {
+  const out = [];
+  let cur = '';
+  let inQuote = false;
+  for (const ch of String(raw ?? '')) {
+    if (ch === '"') inQuote = !inQuote;
+    if (!inQuote && (ch === ',' || ch === '，' || ch === ';' || ch === '；')) {
+      const addr = trimInput(cur);
+      if (addr) out.push(addr);
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  const last = trimInput(cur);
+  if (last) out.push(last);
+  return out;
+}
+
 function replySubject(subject) {
   const s = (subject || '').trim();
   if (!s) return 'Re: ';
@@ -1344,7 +1367,10 @@ function openReplyCompose(msg) {
         <form id="reply-form" novalidate>
           <div class="modal-body form">
             <label><span>${esc(t('compose.to'))}</span>
-              <input id="reply-to" type="email" value="${esc(recipient)}" autocomplete="off" spellcheck="false">
+              <input id="reply-to" type="text" value="${esc(recipient)}" autocomplete="off" spellcheck="false">
+            </label>
+            <label><span>${esc(t('compose.cc'))}</span>
+              <input id="reply-cc" type="text" value="" placeholder="${esc(t('compose.ccPlaceholder'))}" autocomplete="off" spellcheck="false">
             </label>
             <label><span>${esc(t('compose.subject'))}</span>
               <input id="reply-subject" type="text" value="${esc(subject)}">
@@ -1463,13 +1489,15 @@ function closeReplyCompose() {
 
 async function submitReply(msg, attachments, ev) {
   ev.preventDefault();
-  const to = trimInput($('reply-to').value);
-  $('reply-to').value = to;
-  if (!to) {
+  const toList = parseAddressList($('reply-to').value);
+  $('reply-to').value = toList.join(', ');
+  if (!toList.length) {
     toast(t('compose.noRecipient'), 'error');
     $('reply-to').focus();
     return;
   }
+  const ccList = parseAddressList($('reply-cc').value);
+  $('reply-cc').value = ccList.join(', ');
   const subject = trimInput($('reply-subject').value);
   $('reply-subject').value = subject;
   const text = $('reply-text').value;
@@ -1486,7 +1514,8 @@ async function submitReply(msg, attachments, ev) {
   };
   setBusy(true);
   try {
-    const payload = { to: [to], subject, text };
+    const payload = { to: toList, subject, text };
+    if (ccList.length) payload.cc = ccList;
     if (msg.messageId) payload.inReplyTo = msg.messageId;
     if (attachments.length) {
       const encoded = [];
