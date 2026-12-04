@@ -21,7 +21,6 @@ const I18N = {
   en: {
     'common.cancel': 'Cancel',
     'common.done': 'Done',
-    'common.save': 'Save',
     'common.escHint': 'Press Esc to close',
     'common.colon': ': ',
     'common.listSep': ', ',
@@ -229,9 +228,8 @@ const I18N = {
     'settings.nameSaved': 'Display name updated',
     'settings.nameSaveFailed': 'Could not save the display name',
     'settings.passwordAccount': 'Account',
-    'settings.passwordHint': 'Enter the new app password for the selected account. A sync runs right after saving to verify it.',
+    'settings.passwordHint': 'Enter the new app password for the selected account, then press Done to save it. A sync runs right after saving to verify it.',
     'settings.passwordLabel': 'New app password',
-    'settings.passwordRequired': 'Enter the new password',
     'settings.passwordSaved': 'Password updated',
     'settings.passwordSaveFailed': 'Could not update the password: {error}',
     'group.count': '{n} messages',
@@ -241,7 +239,6 @@ const I18N = {
   zh: {
     'common.cancel': '取消',
     'common.done': '完成',
-    'common.save': '保存',
     'common.escHint': '按 Esc 关闭',
     'common.colon': '：',
     'common.listSep': '，',
@@ -449,9 +446,8 @@ const I18N = {
     'settings.nameSaved': '显示名称已更新',
     'settings.nameSaveFailed': '保存显示名称失败',
     'settings.passwordAccount': '账号',
-    'settings.passwordHint': '输入所选账号的新密码（或客户端授权密码）。保存后会立即同步一次以验证。',
+    'settings.passwordHint': '输入所选账号的新密码（或客户端授权密码），点「完成」保存后会自动同步一次以验证。',
     'settings.passwordLabel': '新密码',
-    'settings.passwordRequired': '请输入新密码',
     'settings.passwordSaved': '密码已更新',
     'settings.passwordSaveFailed': '更新密码失败：{error}',
     'group.count': '{n} 封邮件',
@@ -2884,39 +2880,40 @@ function renderSettingsPassword() {
   if (state.accounts.some((a) => String(a.id) === prev)) select.value = prev;
   $('settings-password').value = '';
   $('settings-password').type = 'password';
+  $('settings-password').disabled = state.accounts.length === 0;
   $('settings-password-error').hidden = true;
-  $('settings-password-save').disabled = state.accounts.length === 0;
   renderSettingsPwToggle();
 }
 
-async function saveAccountPassword() {
-  const accountId = Number($('settings-password-account').value);
+async function savePendingPassword() {
   const input = $('settings-password');
-  const errEl = $('settings-password-error');
   const password = trimInput(input.value);
-  if (!password) {
-    errEl.hidden = false;
-    errEl.textContent = t('settings.passwordRequired');
-    input.focus();
-    return;
-  }
-  const btn = $('settings-password-save');
-  btn.disabled = true;
+  if (!password) return true;
+  const accountId = Number($('settings-password-account').value);
+  const errEl = $('settings-password-error');
   errEl.hidden = true;
   try {
     await api(`/api/accounts/${accountId}`, { method: 'PATCH', body: { password } });
   } catch (err) {
-    btn.disabled = false;
     errEl.hidden = false;
     errEl.textContent = t('settings.passwordSaveFailed', { error: err.message });
-    return;
+    return false;
   }
-  btn.disabled = false;
   input.value = '';
   toast(t('settings.passwordSaved'), 'success');
   // Verify the new credential right away; a wrong password surfaces as a
   // sync failure toast instead of silently failing on the next refresh.
   syncAccount(accountId);
+  return true;
+}
+
+async function doneSettings() {
+  const btn = $('settings-close');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  const ok = await savePendingPassword();
+  btn.disabled = false;
+  if (ok) closeSettings();
 }
 
 function openSettings() {
@@ -3005,7 +3002,7 @@ function bindStatic() {
   });
   $('btn-add-account').addEventListener('click', () => showSetup({ first: false }));
   $('btn-settings').addEventListener('click', openSettings);
-  $('settings-close').addEventListener('click', closeSettings);
+  $('settings-close').addEventListener('click', doneSettings);
   for (const btn of document.querySelectorAll('[data-settings-tab]')) {
     btn.addEventListener('click', () => switchSettingsTab(btn.dataset.settingsTab));
   }
@@ -3017,7 +3014,12 @@ function bindStatic() {
     input.type = input.type === 'password' ? 'text' : 'password';
     renderSettingsPwToggle();
   });
-  $('settings-password-save').addEventListener('click', saveAccountPassword);
+  $('settings-password').addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      doneSettings();
+    }
+  });
   $('settings-accounts').addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter' && ev.target.matches('[data-acct-name]')) ev.target.blur();
   });
