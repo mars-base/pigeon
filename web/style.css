@@ -148,6 +148,17 @@ code {
   padding: 18px 14px 12px 18px;
 }
 
+.side-compose {
+  padding: 0 14px 10px;
+}
+.compose-btn {
+  width: 100%;
+}
+.compose-btn .btn-icon {
+  display: inline-flex;
+  align-items: center;
+}
+
 .brand {
   display: flex;
   align-items: center;
@@ -1190,11 +1201,17 @@ html[data-theme="dark"] .reader-body iframe {
   font-weight: 600;
   color: var(--muted);
 }
+.field-group[hidden] { display: none; }
 .field-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+.field-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 .field-head label {
   flex-direction: row;
@@ -1212,6 +1229,7 @@ html[data-theme="dark"] .reader-body iframe {
   color: var(--accent);
   transition: background var(--dur), color var(--dur);
 }
+.field-add-btn[hidden] { display: none; }
 .field-add-btn:hover:not(:disabled) { background: var(--accent-soft); }
 .field-add-btn:disabled { opacity: 0.5; cursor: default; }
 .cc-input-list {

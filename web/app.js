@@ -25,6 +25,7 @@ const I18N = {
     'common.colon': ': ',
     'common.listSep': ', ',
     'sidebar.accountsAria': 'Accounts and mailboxes',
+    'sidebar.compose': 'Compose',
     'sidebar.menu': 'Menu',
     'sidebar.theme': 'Toggle theme',
     'sidebar.addAccount': 'Add account',
@@ -101,6 +102,20 @@ const I18N = {
     'compose.attachSummary': '{n} attached · {size} / 25 MB',
     'compose.attachTooLarge': 'Attachments cannot exceed 25 MB total',
     'compose.attachReadFailed': 'Failed to read attachment: {name}',
+    'newMail.title': 'New message',
+    'newMail.from': 'From',
+    'newMail.toPlaceholder': 'Separate multiple addresses with commas or spaces',
+    'newMail.showBcc': 'Bcc',
+    'newMail.bcc': 'Bcc',
+    'newMail.bccPlaceholder': 'Optional, hidden from other recipients',
+    'newMail.addBcc': 'Add Bcc',
+    'newMail.removeBcc': 'Remove Bcc',
+    'newMail.bccExtraPlaceholder': 'Enter another Bcc email address',
+    'newMail.subjectPlaceholder': 'Subject',
+    'newMail.bodyPlaceholder': 'Write your message…',
+    'newMail.sent': 'Message sent',
+    'newMail.noRecipient': 'Enter at least one recipient (To, Cc, or Bcc)',
+    'newMail.noAccount': 'Sign in to an account first',
     'sync.syncing': 'Syncing…',
     'sync.lastAt': 'Last synced {ago}',
     'sync.never': 'Never synced',
@@ -216,6 +231,7 @@ const I18N = {
     'common.colon': '：',
     'common.listSep': '，',
     'sidebar.accountsAria': '账号与邮箱',
+    'sidebar.compose': '写信',
     'sidebar.menu': '菜单',
     'sidebar.theme': '切换主题',
     'sidebar.addAccount': '添加账号',
@@ -292,6 +308,20 @@ const I18N = {
     'compose.attachSummary': '已添加 {n} 个附件 · {size} / 25 MB',
     'compose.attachTooLarge': '附件总大小不能超过 25 MB',
     'compose.attachReadFailed': '读取附件失败：{name}',
+    'newMail.title': '写信',
+    'newMail.from': '发件人',
+    'newMail.toPlaceholder': '多个地址可用逗号或空格分隔',
+    'newMail.showBcc': '密送',
+    'newMail.bcc': '密送',
+    'newMail.bccPlaceholder': '选填，对其他收件人隐藏',
+    'newMail.addBcc': '可追加 Bcc',
+    'newMail.removeBcc': '移除密送',
+    'newMail.bccExtraPlaceholder': '输入要追加的密送邮箱地址',
+    'newMail.subjectPlaceholder': '请输入邮件主题',
+    'newMail.bodyPlaceholder': '请输入邮件正文…',
+    'newMail.sent': '邮件已发送',
+    'newMail.noRecipient': '请至少填写一位收件人（收件人、抄送或密送）',
+    'newMail.noAccount': '请先登录一个邮箱账号',
     'sync.syncing': '同步中…',
     'sync.lastAt': '上次同步 {ago}',
     'sync.never': '尚未同步',
@@ -437,6 +467,7 @@ const ICON_PATHS = {
   copy: '<rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
   plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  pen: '<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/>',
   x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
 };
 
@@ -1577,10 +1608,14 @@ function openReplyCompose(msg, { all = false } = {}) {
   $('reply-form').addEventListener('submit', (ev) => submitReply(msg, attachments, ev));
 }
 
-function closeReplyCompose() {
+function closeModal() {
   const root = $('modal-root');
   root.hidden = true;
   root.innerHTML = '';
+}
+
+function closeReplyCompose() {
+  closeModal();
 }
 
 async function submitReply(msg, attachments, ev) {
@@ -1666,6 +1701,288 @@ async function syncSentCopy(accountId) {
     }
   } catch {
     // Sent sync is best-effort after delivery
+  }
+}
+
+function formatAccountOption(acc) {
+  return acc.name && acc.name !== acc.email ? `${acc.name} <${acc.email}>` : acc.email;
+}
+
+function openNewCompose() {
+  if (!state.accounts.length) {
+    toast(t('newMail.noAccount'), 'error');
+    showSetup({ first: false });
+    return;
+  }
+  const activeId = state.sel && state.accounts.some((a) => a.id === state.sel.accountId)
+    ? state.sel.accountId
+    : state.accounts[0].id;
+  const fromOptions = state.accounts.map((acc) => (
+    `<option value="${acc.id}"${acc.id === activeId ? ' selected' : ''}>${esc(formatAccountOption(acc))}</option>`
+  )).join('');
+
+  const attachments = [];
+  const root = $('modal-root');
+  root.innerHTML = `
+    <div class="modal-overlay">
+      <div class="modal wide" role="dialog" aria-modal="true" aria-labelledby="compose-title">
+        <div class="modal-head">
+          <h2 id="compose-title">${esc(t('newMail.title'))}</h2>
+          <button type="button" class="icon-btn" id="compose-close" title="${esc(t('common.cancel'))}" aria-label="${esc(t('common.cancel'))}">${icon('x', 16)}</button>
+        </div>
+        <form id="compose-form" novalidate>
+          <div class="modal-body form">
+            <label><span>${esc(t('newMail.from'))}</span>
+              <select id="compose-from">${fromOptions}</select>
+            </label>
+            <label><span>${esc(t('compose.to'))}</span>
+              <input id="compose-to" type="text" placeholder="${esc(t('newMail.toPlaceholder'))}" autocomplete="off" spellcheck="false">
+            </label>
+            <div class="field-group">
+              <div class="field-head">
+                <label for="compose-cc">${esc(t('compose.cc'))}</label>
+                <div class="field-head-actions">
+                  <button type="button" class="field-add-btn" id="compose-cc-add" title="${esc(t('compose.addCc'))}" aria-label="${esc(t('compose.addCc'))}">${icon('plus', 13)}<span>${esc(t('compose.addCc'))}</span></button>
+                  <button type="button" class="field-add-btn" id="compose-bcc-toggle" title="${esc(t('newMail.showBcc'))}" aria-label="${esc(t('newMail.showBcc'))}">${icon('plus', 13)}<span>${esc(t('newMail.showBcc'))}</span></button>
+                </div>
+              </div>
+              <div id="compose-cc-list" class="cc-input-list">
+                <input id="compose-cc" class="compose-cc-input" type="text" placeholder="${esc(t('compose.ccPlaceholder'))}" autocomplete="off" spellcheck="false">
+              </div>
+            </div>
+            <div class="field-group" id="compose-bcc-group" hidden>
+              <div class="field-head">
+                <label for="compose-bcc">${esc(t('newMail.bcc'))}</label>
+                <button type="button" class="field-add-btn" id="compose-bcc-add" title="${esc(t('newMail.addBcc'))}" aria-label="${esc(t('newMail.addBcc'))}">${icon('plus', 13)}<span>${esc(t('newMail.addBcc'))}</span></button>
+              </div>
+              <div id="compose-bcc-list" class="cc-input-list">
+                <input id="compose-bcc" class="compose-bcc-input" type="text" placeholder="${esc(t('newMail.bccPlaceholder'))}" autocomplete="off" spellcheck="false">
+              </div>
+            </div>
+            <label><span>${esc(t('compose.subject'))}</span>
+              <input id="compose-subject" type="text" placeholder="${esc(t('newMail.subjectPlaceholder'))}">
+            </label>
+            <label><span>${esc(t('compose.body'))}</span>
+              <textarea id="compose-text" rows="12" placeholder="${esc(t('newMail.bodyPlaceholder'))}"></textarea>
+            </label>
+            <div id="compose-attachments" class="compose-atts" hidden></div>
+          </div>
+          <div class="modal-foot">
+            <input type="file" id="compose-files" multiple hidden>
+            <button type="button" class="text-btn compose-attach-btn" id="compose-attach" title="${esc(t('compose.attach'))}" aria-label="${esc(t('compose.attach'))}">${icon('paperclip', 15)}<span>${esc(t('compose.attach'))}</span></button>
+            <button type="button" class="text-btn" id="compose-cancel">${esc(t('common.cancel'))}</button>
+            <button type="submit" class="primary-btn" id="compose-send">${esc(t('compose.send'))}</button>
+          </div>
+        </form>
+      </div>
+    </div>`;
+  root.hidden = false;
+  $('compose-to').focus();
+
+  const attBox = $('compose-attachments');
+  const fileInput = $('compose-files');
+  const attachBtn = $('compose-attach');
+  const ccListBox = $('compose-cc-list');
+  const ccAddBtn = $('compose-cc-add');
+  const bccToggleBtn = $('compose-bcc-toggle');
+  const bccGroup = $('compose-bcc-group');
+  const bccListBox = $('compose-bcc-list');
+  const bccAddBtn = $('compose-bcc-add');
+  const modal = root.querySelector('.modal');
+
+  function appendAddressRow(listBox, inputClass, placeholder, removeLabel) {
+    if ($('compose-send')?.disabled) return;
+    const row = document.createElement('div');
+    row.className = 'cc-extra-row';
+    row.innerHTML = `
+      <input class="${inputClass}" type="text" placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false">
+      <button type="button" class="icon-btn cc-remove-btn" title="${esc(removeLabel)}" aria-label="${esc(removeLabel)}">${icon('x', 14)}</button>`;
+    listBox.appendChild(row);
+    row.querySelector('input')?.focus();
+  }
+
+  ccAddBtn.addEventListener('click', () => {
+    appendAddressRow(ccListBox, 'compose-cc-input', t('compose.ccExtraPlaceholder'), t('compose.removeCc'));
+  });
+  bccToggleBtn.addEventListener('click', () => {
+    if ($('compose-send')?.disabled) return;
+    bccGroup.hidden = false;
+    bccToggleBtn.hidden = true;
+    $('compose-bcc').focus();
+  });
+  bccAddBtn.addEventListener('click', () => {
+    appendAddressRow(bccListBox, 'compose-bcc-input', t('newMail.bccExtraPlaceholder'), t('newMail.removeBcc'));
+  });
+  for (const listBox of [ccListBox, bccListBox]) {
+    listBox.addEventListener('click', (ev) => {
+      const btn = ev.target.closest('.cc-remove-btn');
+      if (!btn || btn.disabled) return;
+      btn.closest('.cc-extra-row')?.remove();
+    });
+  }
+
+  function renderAttachments() {
+    if (!attachments.length) {
+      attBox.hidden = true;
+      attBox.innerHTML = '';
+      return;
+    }
+    const total = attachments.reduce((sum, f) => sum + f.size, 0);
+    attBox.hidden = false;
+    attBox.innerHTML = `
+      <div class="compose-att-summary">${esc(t('compose.attachSummary', { n: attachments.length, size: fmtSize(total) }))}</div>
+      <div class="att-list">
+        ${attachments.map((f, i) => `
+          <span class="compose-att" title="${esc(f.name)}">
+            ${icon('file', 14)}
+            <span class="att-name">${esc(f.name)}</span>
+            <span class="att-size">${fmtSize(f.size)}</span>
+            <button type="button" class="compose-att-remove" data-att-idx="${i}" title="${esc(t('compose.removeAttach'))}" aria-label="${esc(t('compose.removeAttach'))}">${icon('x', 13)}</button>
+          </span>`).join('')}
+      </div>`;
+  }
+
+  function addFiles(fileList) {
+    if ($('compose-send')?.disabled) return;
+    let total = attachments.reduce((sum, f) => sum + f.size, 0);
+    let overflow = false;
+    for (const file of Array.from(fileList || [])) {
+      if (total + file.size > MAX_ATTACH_BYTES) {
+        overflow = true;
+        continue;
+      }
+      attachments.push(file);
+      total += file.size;
+    }
+    if (overflow) toast(t('compose.attachTooLarge'), 'error');
+    renderAttachments();
+  }
+
+  attachBtn.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', () => {
+    addFiles(fileInput.files);
+    fileInput.value = '';
+  });
+  attBox.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('.compose-att-remove');
+    if (!btn || btn.disabled) return;
+    attachments.splice(Number(btn.dataset.attIdx), 1);
+    renderAttachments();
+  });
+
+  let dragDepth = 0;
+  modal.addEventListener('dragenter', (ev) => {
+    if ($('compose-send')?.disabled || !ev.dataTransfer?.types?.includes('Files')) return;
+    ev.preventDefault();
+    dragDepth++;
+    modal.classList.add('dragging');
+  });
+  modal.addEventListener('dragover', (ev) => {
+    if ($('compose-send')?.disabled || !ev.dataTransfer?.types?.includes('Files')) return;
+    ev.preventDefault();
+    ev.dataTransfer.dropEffect = 'copy';
+  });
+  modal.addEventListener('dragleave', () => {
+    if (dragDepth > 0 && --dragDepth === 0) modal.classList.remove('dragging');
+  });
+  modal.addEventListener('drop', (ev) => {
+    ev.preventDefault();
+    dragDepth = 0;
+    modal.classList.remove('dragging');
+    if (ev.dataTransfer?.files?.length) addFiles(ev.dataTransfer.files);
+  });
+
+  const overlay = root.querySelector('.modal-overlay');
+  overlay.addEventListener('click', (ev) => {
+    if (ev.target === overlay) closeModal();
+  });
+  $('compose-close').addEventListener('click', closeModal);
+  $('compose-cancel').addEventListener('click', closeModal);
+  $('compose-form').addEventListener('submit', (ev) => submitNewCompose(attachments, ev));
+}
+
+async function submitNewCompose(attachments, ev) {
+  ev.preventDefault();
+  const fromSelect = $('compose-from');
+  const accountId = Number(fromSelect.value);
+  if (!accountId) {
+    toast(t('newMail.noAccount'), 'error');
+    return;
+  }
+  const toList = uniqueAddresses(parseAddressList($('compose-to').value));
+  $('compose-to').value = toList.join(', ');
+
+  const collectAddresses = (selector) => {
+    const raw = [];
+    for (const input of document.querySelectorAll(selector)) {
+      const parsed = parseAddressList(input.value);
+      input.value = parsed.join(', ');
+      raw.push(...parsed);
+    }
+    return uniqueAddresses(raw);
+  };
+  const ccList = collectAddresses('#compose-cc-list .compose-cc-input');
+  const bccList = collectAddresses('#compose-bcc-list .compose-bcc-input');
+
+  if (toList.length + ccList.length + bccList.length === 0) {
+    toast(t('newMail.noRecipient'), 'error');
+    $('compose-to').focus();
+    return;
+  }
+
+  const subject = trimInput($('compose-subject').value);
+  $('compose-subject').value = subject;
+  const text = $('compose-text').value;
+  const sendBtn = $('compose-send');
+  const cancelBtn = $('compose-cancel');
+  const attachBtn = $('compose-attach');
+  const ccAddBtn = $('compose-cc-add');
+  const bccToggleBtn = $('compose-bcc-toggle');
+  const bccAddBtn = $('compose-bcc-add');
+  if (sendBtn.disabled) return;
+
+  const setBusy = (busy) => {
+    sendBtn.disabled = busy;
+    cancelBtn.disabled = busy;
+    attachBtn.disabled = busy;
+    fromSelect.disabled = busy;
+    if (ccAddBtn) ccAddBtn.disabled = busy;
+    if (bccToggleBtn) bccToggleBtn.disabled = busy;
+    if (bccAddBtn) bccAddBtn.disabled = busy;
+    document.querySelectorAll('#compose-form .cc-remove-btn').forEach((b) => { b.disabled = busy; });
+    document.querySelectorAll('#compose-attachments .compose-att-remove').forEach((b) => { b.disabled = busy; });
+    sendBtn.textContent = busy ? t('compose.sending') : t('compose.send');
+  };
+
+  setBusy(true);
+  try {
+    const payload = { to: toList, subject, text };
+    if (ccList.length) payload.cc = ccList;
+    if (bccList.length) payload.bcc = bccList;
+    if (attachments.length) {
+      const encoded = [];
+      for (const file of attachments) {
+        let content;
+        try {
+          content = await readFileBase64(file);
+        } catch {
+          toast(t('compose.attachReadFailed', { name: file.name }), 'error');
+          if (document.contains(sendBtn)) setBusy(false);
+          return;
+        }
+        const item = { filename: file.name, content };
+        if (file.type) item.contentType = file.type;
+        encoded.push(item);
+      }
+      payload.attachments = encoded;
+    }
+    await api(`/api/accounts/${accountId}/send`, { method: 'POST', body: payload });
+    toast(t('newMail.sent'), 'success');
+    closeModal();
+    syncSentCopy(accountId);
+  } catch (err) {
+    toast(t('compose.sendFailed', { error: err.message }), 'error');
+    if (document.contains(sendBtn)) setBusy(false);
   }
 }
 
@@ -2320,7 +2637,7 @@ function closeSettings() {
 }
 
 function changeLang(lang) {
-  if (!$('modal-root').hidden) closeReplyCompose();
+  if (!$('modal-root').hidden) closeModal();
   state.lang = lang === 'zh' ? 'zh' : 'en';
   localStorage.setItem('pigeon.lang', state.lang);
   applyLang();
@@ -2413,6 +2730,11 @@ function bindStatic() {
     if (state.currentGroup) closeReader();
     renderMessages();
   });
+  $('btn-compose').addEventListener('click', openNewCompose);
+  $('btn-compose-mobile').addEventListener('click', () => {
+    document.body.classList.remove('sidebar-open');
+    openNewCompose();
+  });
   $('btn-sync').addEventListener('click', (ev) => syncCurrent(ev.currentTarget));
   $('btn-more').addEventListener('click', () => loadMore());
   $('btn-menu').addEventListener('click', () => document.body.classList.toggle('sidebar-open'));
@@ -2448,7 +2770,7 @@ function bindStatic() {
   document.addEventListener('keydown', (ev) => {
     if (ev.key !== 'Escape') return;
     if (!$('modal-root').hidden) {
-      closeReplyCompose();
+      closeModal();
       return;
     }
     if (!$('settings-overlay').hidden) {
@@ -2502,6 +2824,8 @@ function bindStatic() {
   $('setup-form').addEventListener('submit', submitSetup);
   $('setup-cancel').addEventListener('click', () => hideSetup());
   $('auth-form').addEventListener('submit', submitAuth);
+  $('btn-compose').querySelector('.btn-icon').innerHTML = icon('pen', 15);
+  $('btn-compose-mobile').innerHTML = icon('pen', 17);
   $('reader-empty').querySelector('.empty-art').innerHTML = icon('mail', 40);
 
   $('btn-toggle-password').addEventListener('click', () => {
