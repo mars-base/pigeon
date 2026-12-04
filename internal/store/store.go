@@ -227,6 +227,7 @@ var DefaultSettings = map[string]string{
 	"refreshIntervalMs": "60000",
 	"imagesBanner":      "false",
 	"groupBySender":     "false",
+	"unifiedInbox":      "false",
 }
 
 func Open(dir string) (*Store, error) {
@@ -821,16 +822,7 @@ func escapeLike(s string) string {
 	return r.Replace(s)
 }
 
-func (s *Store) ListMessages(mailboxID int64, opts ListOptions) ([]Message, error) {
-	limit := opts.Limit
-	if limit <= 0 {
-		limit = 50
-	}
-	if limit > 200 {
-		limit = 200
-	}
-	where := []string{"m.mailbox_id = ?"}
-	args := []any{mailboxID}
+func messageFilters(opts ListOptions, where []string, args []any) ([]string, []any) {
 	if q := strings.TrimSpace(opts.Query); q != "" {
 		pattern := "%" + escapeLike(q) + "%"
 		where = append(where, `(m.subject LIKE ? ESCAPE '\' OR m.snippet LIKE ? ESCAPE '\' OR m.body_text LIKE ? ESCAPE '\')`)
@@ -843,8 +835,53 @@ func (s *Store) ListMessages(mailboxID int64, opts ListOptions) ([]Message, erro
 		where = append(where, "m.date >= ?")
 		args = append(args, opts.Since)
 	}
+	return where, args
+}
+
+func (s *Store) ListMessages(mailboxID int64, opts ListOptions) ([]Message, error) {
+	limit := opts.Limit
+	if limit <= 0 {
+		limit = 50
+	}
+	if limit > 200 {
+		limit = 200
+	}
+	where := []string{"m.mailbox_id = ?"}
+	args := []any{mailboxID}
+	where, args = messageFilters(opts, where, args)
 	query := `SELECT ` + messageColumns + ` FROM messages m WHERE ` + strings.Join(where, " AND ") +
 		` ORDER BY m.date DESC, m.id DESC LIMIT ? OFFSET ?`
+	args = append(args, limit, opts.Offset)
+	rows, err := s.db.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Message{}
+	for rows.Next() {
+		m, err := scanMessage(rows, false)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *m)
+	}
+	return out, rows.Err()
+}
+
+// ListInboxMessages lists messages across every account's INBOX, newest
+// first. The mailbox matching mirrors the web client's isInbox helper.
+func (s *Store) ListInboxMessages(opts ListOptions) ([]Message, error) {
+	limit := opts.Limit
+	if limit <= 0 {
+		limit = 50
+	}
+	if limit > 200 {
+		limit = 200
+	}
+	where := []string{`(lower(mb.path) = 'inbox' OR lower(mb.name) = 'inbox' OR lower(mb.attrs) LIKE '%inbox%')`}
+	where, args := messageFilters(opts, where, nil)
+	query := `SELECT ` + messageColumns + ` FROM messages m JOIN mailboxes mb ON mb.id = m.mailbox_id WHERE ` +
+		strings.Join(where, " AND ") + ` ORDER BY m.date DESC, m.id DESC LIMIT ? OFFSET ?`
 	args = append(args, limit, opts.Offset)
 	rows, err := s.db.Query(query, args...)
 	if err != nil {

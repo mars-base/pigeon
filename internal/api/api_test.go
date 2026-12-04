@@ -397,16 +397,16 @@ func TestSettingsAPI(t *testing.T) {
 		t.Fatalf("GET status = %d, want 200", rec.Code)
 	}
 	got := decode[map[string]any](t, rec)
-	if got["lang"] != "en" || got["refreshIntervalMs"] != float64(60000) || got["imagesBanner"] != false || got["groupBySender"] != false {
+	if got["lang"] != "en" || got["refreshIntervalMs"] != float64(60000) || got["imagesBanner"] != false || got["groupBySender"] != false || got["unifiedInbox"] != false {
 		t.Fatalf("default settings = %v", got)
 	}
 
-	rec = request(t, h, http.MethodPut, "/api/settings", map[string]any{"lang": "zh", "refreshIntervalMs": 300000, "imagesBanner": true, "groupBySender": true}, loopbackAddr, "")
+	rec = request(t, h, http.MethodPut, "/api/settings", map[string]any{"lang": "zh", "refreshIntervalMs": 300000, "imagesBanner": true, "groupBySender": true, "unifiedInbox": true}, loopbackAddr, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("PUT status = %d, want 200: %s", rec.Code, rec.Body)
 	}
 	got = decode[map[string]any](t, rec)
-	if got["lang"] != "zh" || got["refreshIntervalMs"] != float64(300000) || got["imagesBanner"] != true || got["groupBySender"] != true {
+	if got["lang"] != "zh" || got["refreshIntervalMs"] != float64(300000) || got["imagesBanner"] != true || got["groupBySender"] != true || got["unifiedInbox"] != true {
 		t.Fatalf("updated settings = %v", got)
 	}
 
@@ -426,8 +426,59 @@ func TestSettingsAPI(t *testing.T) {
 	// Partial updates leave the other fields untouched.
 	rec = request(t, h, http.MethodGet, "/api/settings", nil, loopbackAddr, "")
 	got = decode[map[string]any](t, rec)
-	if got["lang"] != "zh" || got["refreshIntervalMs"] != float64(0) || got["imagesBanner"] != true || got["groupBySender"] != true {
+	if got["lang"] != "zh" || got["refreshIntervalMs"] != float64(0) || got["imagesBanner"] != true || got["groupBySender"] != true || got["unifiedInbox"] != true {
 		t.Fatalf("settings after partial updates = %v", got)
+	}
+}
+
+func TestInboxMessagesAPI(t *testing.T) {
+	s, h := newTestHandler(t)
+
+	addAccount := func(email string, date int64) {
+		t.Helper()
+		acctID, err := s.Store.CreateAccount(&store.Account{
+			Name: email, Email: email, Username: email,
+			IMAPHost: "imap.example.com", IMAPPort: 993, IMAPSecurity: "tls",
+			SMTPHost: "smtp.example.com", SMTPPort: 465, SMTPSecurity: "tls", SentMailbox: "Sent",
+		}, "pw")
+		if err != nil {
+			t.Fatalf("CreateAccount(%s): %v", email, err)
+		}
+		inboxID, err := s.Store.UpsertMailbox(&store.Mailbox{AccountID: acctID, Name: "INBOX", Path: "INBOX"})
+		if err != nil {
+			t.Fatalf("UpsertMailbox INBOX(%s): %v", email, err)
+		}
+		sentID, err := s.Store.UpsertMailbox(&store.Mailbox{AccountID: acctID, Name: "Sent", Path: "Sent"})
+		if err != nil {
+			t.Fatalf("UpsertMailbox Sent(%s): %v", email, err)
+		}
+		seed := func(boxID int64, uid uint32, subject string, at int64) {
+			t.Helper()
+			if err := s.Store.UpsertMessage(&store.Message{
+				AccountID: acctID, MailboxID: boxID, UID: uid, Subject: subject,
+				From: []store.Address{{Address: "bob@example.com"}},
+				To:   []store.Address{{Address: email}},
+				Date: at, Snippet: subject,
+			}); err != nil {
+				t.Fatalf("UpsertMessage(%s): %v", subject, err)
+			}
+		}
+		seed(inboxID, 1, "inbox "+email, date)
+		seed(sentID, 1, "sent "+email, date+1000)
+	}
+	addAccount("alice@example.com", 200)
+	addAccount("bob@example.com", 100)
+
+	rec := request(t, h, http.MethodGet, "/api/inbox/messages?limit=10", nil, loopbackAddr, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("inbox messages status = %d", rec.Code)
+	}
+	got := decode[[]store.Message](t, rec)
+	if len(got) != 2 || got[0].Subject != "inbox alice@example.com" || got[1].Subject != "inbox bob@example.com" {
+		t.Fatalf("inbox messages = %+v", got)
+	}
+	if got[0].AccountID == got[1].AccountID {
+		t.Fatalf("merged inbox spans a single account: %+v", got)
 	}
 }
 

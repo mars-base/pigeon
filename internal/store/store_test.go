@@ -346,6 +346,64 @@ func TestListAndSearchMessages(t *testing.T) {
 	}
 }
 
+func TestListInboxMessages(t *testing.T) {
+	s := newTestStore(t)
+	alice := createAccount(t, s, "alice@example.com")
+	aliceInbox := createMailbox(t, s, alice, "INBOX", `\Inbox`)
+	aliceSent := createMailbox(t, s, alice, "Sent", `\Sent`)
+	bob := createAccount(t, s, "bob@example.com")
+	bobInbox := createMailbox(t, s, bob, "Inbox")
+	carol := createAccount(t, s, "carol@example.com")
+	carolLocalized := createMailbox(t, s, carol, "Posteingang", `\Inbox`)
+
+	add := func(acctID, boxID int64, uid uint32, subject string, date int64, seen bool) {
+		t.Helper()
+		m := testMessage(acctID, boxID, uid, subject)
+		m.Date = date
+		m.Seen = seen
+		if err := s.UpsertMessage(m); err != nil {
+			t.Fatalf("UpsertMessage(%s): %v", subject, err)
+		}
+	}
+	add(alice, aliceInbox, 1, "Alice old", 100, true)
+	add(alice, aliceInbox, 2, "Alice new", 400, false)
+	add(bob, bobInbox, 1, "Bob middle", 300, false)
+	add(alice, aliceSent, 1, "Sent copy", 500, true)
+	add(bob, bobInbox, 2, "Bob oldest", 200, true)
+	add(carol, carolLocalized, 1, "Carol localized", 50, false)
+
+	list, err := s.ListInboxMessages(ListOptions{})
+	if err != nil {
+		t.Fatalf("ListInboxMessages: %v", err)
+	}
+	var subjects []string
+	for _, m := range list {
+		subjects = append(subjects, m.Subject)
+	}
+	if strings.Join(subjects, "|") != "Alice new|Bob middle|Bob oldest|Alice old|Carol localized" {
+		t.Fatalf("inbox order = %v", subjects)
+	}
+	if list[0].AccountID != alice || list[1].AccountID != bob || list[4].AccountID != carol {
+		t.Fatalf("account ids not preserved: %+v", list)
+	}
+
+	unseen, err := s.ListInboxMessages(ListOptions{UnseenOnly: true})
+	if err != nil {
+		t.Fatalf("ListInboxMessages unseen: %v", err)
+	}
+	if len(unseen) != 3 {
+		t.Fatalf("unseen inbox messages = %d, want 3", len(unseen))
+	}
+
+	page, err := s.ListInboxMessages(ListOptions{Limit: 2, Offset: 2})
+	if err != nil {
+		t.Fatalf("ListInboxMessages page: %v", err)
+	}
+	if len(page) != 2 || page[0].Subject != "Bob oldest" || page[1].Subject != "Alice old" {
+		t.Fatalf("paged inbox = %+v", page)
+	}
+}
+
 func TestSetFlagsUpdatesUnreadCount(t *testing.T) {
 	s := newTestStore(t)
 	acctID := createAccount(t, s, "alice@example.com")

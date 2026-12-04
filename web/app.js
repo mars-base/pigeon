@@ -34,6 +34,7 @@ const I18N = {
     'sidebar.emptyMailboxes': 'No mailboxes yet — click sync',
     'list.defaultTitle': 'Mail',
     'list.syncMailbox': 'Sync this mailbox',
+    'list.syncInboxes': 'Sync all inboxes',
     'list.keysHint': '↑/↓ browse the list',
     'list.loadMore': 'Load more',
     'list.fetchingOlder': 'Fetching older mail…',
@@ -44,6 +45,7 @@ const I18N = {
     'list.moreFailed': 'Failed to load more: {error}',
     'list.counts': '{total} messages · {unread} unread',
     'folder.inbox': 'Inbox',
+    'folder.allInboxes': 'All inboxes',
     'folder.sent': 'Sent',
     'folder.drafts': 'Drafts',
     'folder.trash': 'Trash',
@@ -214,6 +216,8 @@ const I18N = {
     'settings.imagesHint': 'When on, remote images load automatically when a message opens. When off, they are blocked and a banner with a Show images button appears above the message.',
     'settings.groupBySender': 'Group messages by sender',
     'settings.groupBySenderHint': 'Collapse the message list into one row per sender. Click a row to see that sender’s messages and expand them in place.',
+    'settings.unifiedInbox': 'Unified inbox',
+    'settings.unifiedInboxHint': 'Show an “All inboxes” entry that merges every account’s inbox, newest first.',
     'settings.tabGeneral': 'General',
     'settings.tabReading': 'Reading',
     'settings.tabAccounts': 'Accounts',
@@ -240,6 +244,7 @@ const I18N = {
     'sidebar.emptyMailboxes': '暂无邮箱，点击同步',
     'list.defaultTitle': '邮件',
     'list.syncMailbox': '同步当前邮箱',
+    'list.syncInboxes': '同步所有收件箱',
     'list.keysHint': '↑/↓ 浏览邮件列表',
     'list.loadMore': '加载更多',
     'list.fetchingOlder': '正在拉取更早邮件…',
@@ -250,6 +255,7 @@ const I18N = {
     'list.moreFailed': '加载更多失败：{error}',
     'list.counts': '{total} 封 · {unread} 封未读',
     'folder.inbox': '收件箱',
+    'folder.allInboxes': '所有收件箱',
     'folder.sent': '已发送',
     'folder.drafts': '草稿箱',
     'folder.trash': '已删除',
@@ -420,6 +426,8 @@ const I18N = {
     'settings.imagesHint': '开启后打开邮件会自动加载远程图片；关闭时拦截远程图片，并在正文顶部显示带「显示图片」按钮的提示条。',
     'settings.groupBySender': '按发件人聚合邮件',
     'settings.groupBySenderHint': '将邮件列表折叠为每个发件人一行。点击一行查看该发件人的邮件，并可在原处展开阅读。',
+    'settings.unifiedInbox': '统一收件箱',
+    'settings.unifiedInboxHint': '在侧边栏显示「所有收件箱」，把各账号的收件箱按时间倒序合并显示。',
     'settings.tabGeneral': '常规',
     'settings.tabReading': '阅读',
     'settings.tabAccounts': '账号',
@@ -642,7 +650,8 @@ const state = {
   accounts: [],
   mailboxes: new Map(), // accountId -> Mailbox[]
   expandedAccounts: new Set(),
-  sel: null,            // {accountId, mailbox}
+  sel: null,            // {accountId, mailbox} or the unified sentinel {unified: true, accountId: 0, mailbox: null}
+  unifiedInbox: false,
   messages: [],
   listSeq: 0,
   loading: false,
@@ -704,7 +713,8 @@ function applyLang() {
   renderPwToggle();
   if (!$('setup-submit').disabled) $('setup-submit').textContent = t('setup.submit');
   renderSidebar();
-  if (state.sel) $('mailbox-title').textContent = mailboxLabel(state.sel.mailbox);
+  if (state.sel) $('mailbox-title').textContent = isUnifiedSel() ? t('folder.allInboxes') : mailboxLabel(state.sel.mailbox);
+  updateSyncTooltip();
   updateMailboxSub();
   updateAccountSyncInfo();
   if (state.sel && !state.loading) renderMessages();
@@ -720,8 +730,8 @@ async function boot() {
   bindStatic();
   startAutoRefresh();
   try {
-    await enterApp();
     await loadSettings();
+    await enterApp();
   } catch (err) {
     if (err.status === 401) showAuth('');
     else toast(err.message || t('list.failed'), 'error');
@@ -738,6 +748,10 @@ async function enterApp() {
   await loadMailboxes();
   $('app').hidden = false;
   renderSidebar();
+  if (state.unifiedInbox && inboxEntries().length) {
+    await selectUnified();
+    return;
+  }
   const target = findInbox();
   if (target) await selectMailbox(target.accountId, target.mailbox);
 }
@@ -775,6 +789,33 @@ function findInbox() {
   return null;
 }
 
+function isUnifiedSel() {
+  return !!(state.sel && state.sel.unified);
+}
+
+function inboxEntries() {
+  const out = [];
+  for (const acc of state.accounts) {
+    const mb = (state.mailboxes.get(acc.id) || []).find(isInbox);
+    if (mb) out.push({ accountId: acc.id, mailbox: mb });
+  }
+  return out;
+}
+
+function inboxTotals() {
+  let total = 0;
+  let unread = 0;
+  for (const { mailbox } of inboxEntries()) {
+    total += mailbox.total || 0;
+    unread += mailbox.unread || 0;
+  }
+  return { total, unread };
+}
+
+function accountFor(accountId) {
+  return state.accounts.find((a) => a.id === accountId) || null;
+}
+
 // ---------- sidebar ----------
 
 function mailboxIcon(mb) {
@@ -800,7 +841,18 @@ function renderSidebar() {
     nav.innerHTML = '';
     return;
   }
-  nav.innerHTML = state.accounts.map((acc) => {
+  let unified = '';
+  const entries = inboxEntries();
+  if (state.unifiedInbox && entries.length) {
+    const { unread } = inboxTotals();
+    const active = isUnifiedSel();
+    unified = `<div class="unified-entry mailbox${active ? ' active' : ''}" data-unified="1" role="button" tabindex="0" aria-label="${esc(t('folder.allInboxes'))}">
+      <span class="mb-icon">${icon('inbox', 16)}</span>
+      <span class="mb-name">${esc(t('folder.allInboxes'))}</span>
+      ${unread > 0 ? `<span class="badge">${unread}</span>` : ''}
+    </div>`;
+  }
+  nav.innerHTML = unified + state.accounts.map((acc) => {
     const list = (state.mailboxes.get(acc.id) || []).filter((m) => !isNoselect(m));
     const sorted = [...list].sort((a, b) => (isInbox(b) - isInbox(a)));
     const hue = (acc.id * 47) % 360;
@@ -883,8 +935,8 @@ function emptyList(title, hint) {
 
 function updateMailboxSub() {
   if (!state.sel) return;
-  const mb = state.sel.mailbox;
-  $('mailbox-sub').textContent = t('list.counts', { total: mb.total || 0, unread: mb.unread || 0 });
+  const counts = isUnifiedSel() ? inboxTotals() : state.sel.mailbox;
+  $('mailbox-sub').textContent = t('list.counts', { total: counts.total || 0, unread: counts.unread || 0 });
 }
 
 function accountLastSync(accountId) {
@@ -923,17 +975,38 @@ function syncEnd(accountId) {
   updateMailboxSub();
 }
 
-async function selectMailbox(accountId, mailbox) {
-  state.sel = { accountId, mailbox };
+function updateSyncTooltip() {
+  const key = isUnifiedSel() ? 'list.syncInboxes' : 'list.syncMailbox';
+  const btn = $('btn-sync');
+  btn.title = t(key);
+  btn.setAttribute('aria-label', t(key));
+}
+
+function primeList() {
   document.body.classList.remove('reading');
   closeReader();
   renderSidebar();
-  $('mailbox-title').textContent = mailboxLabel(mailbox);
-  updateMailboxSub();
   state.messages = [];
   state.listSeq++;
   $('message-list').innerHTML = skeletonRows(6);
   $('btn-more').hidden = true;
+}
+
+async function selectMailbox(accountId, mailbox) {
+  state.sel = { accountId, mailbox };
+  primeList();
+  $('mailbox-title').textContent = mailboxLabel(mailbox);
+  updateSyncTooltip();
+  updateMailboxSub();
+  await loadMessages();
+}
+
+async function selectUnified() {
+  state.sel = { unified: true, accountId: 0, mailbox: null };
+  primeList();
+  $('mailbox-title').textContent = t('folder.allInboxes');
+  updateSyncTooltip();
+  updateMailboxSub();
   await loadMessages();
 }
 
@@ -941,10 +1014,14 @@ async function loadMessages(append = false) {
   if (!state.sel) return null;
   const seq = ++state.listSeq;
   state.loading = true;
+  const unified = isUnifiedSel();
   const mb = state.sel.mailbox;
   const offset = append ? state.messages.length : 0;
+  const url = unified
+    ? `/api/inbox/messages?limit=${LIST_LIMIT}&offset=${offset}`
+    : `/api/mailboxes/${mb.id}/messages?limit=${LIST_LIMIT}&offset=${offset}`;
   try {
-    const data = await api(`/api/mailboxes/${mb.id}/messages?limit=${LIST_LIMIT}&offset=${offset}`);
+    const data = await api(url);
     if (seq !== state.listSeq) return null;
     if (append) {
       // Backfilled rows slot in according to their date, so an offset page
@@ -971,11 +1048,14 @@ async function loadMessages(append = false) {
 }
 
 function updateMoreButton() {
+  const unified = isUnifiedSel();
   const mb = state.sel && state.sel.mailbox;
   const known = mb ? state.olderState.get(mb.id) : undefined;
-  const more = state.lastPageFull
-    || known === true
-    || (known === undefined && mb && (mb.total || 0) > state.messages.length);
+  const more = unified
+    ? state.lastPageFull || inboxEntries().some((e) => state.olderState.get(e.mailbox.id) !== false)
+    : state.lastPageFull
+      || known === true
+      || (known === undefined && mb && (mb.total || 0) > state.messages.length);
   const btn = $('btn-more');
   btn.hidden = !more;
   btn.disabled = state.fetchingOlder;
@@ -985,6 +1065,7 @@ function updateMoreButton() {
 async function loadMore() {
   if (!state.sel || state.loading || state.fetchingOlder) return;
   const sel = state.sel;
+  if (isUnifiedSel()) return loadMoreUnified(sel);
   const page = await loadMessages(true);
   if (page == null || state.sel !== sel) return;
   if (page.length >= LIST_LIMIT) return; // more local rows to page through
@@ -1017,6 +1098,56 @@ async function loadMore() {
   }
 }
 
+async function loadMoreUnified(sel) {
+  const page = await loadMessages(true);
+  if (page == null || state.sel !== sel) return;
+  if (page.length >= LIST_LIMIT) return; // more local rows to page through
+  const targets = inboxEntries().filter((e) => state.olderState.get(e.mailbox.id) !== false);
+  if (!targets.length) {
+    updateMoreButton();
+    return;
+  }
+  state.fetchingOlder = true;
+  updateMoreButton();
+  try {
+    let grew = false;
+    for (const { mailbox } of targets) {
+      if (state.sel !== sel) return;
+      try {
+        const res = await api(`/api/mailboxes/${mailbox.id}/fetch-older`, { method: 'POST', body: {} });
+        if (state.sel !== sel) return;
+        state.olderState.set(mailbox.id, !!res.hasOlder);
+        if (typeof res.total === 'number') mailbox.total = res.total;
+        if (typeof res.unread === 'number') mailbox.unread = res.unread;
+        if (res.newMessages > 0) grew = true;
+      } catch (err) {
+        if (state.sel !== sel) return;
+        if (err.status === 409) {
+          state.olderState.delete(mailbox.id);
+          toast(t('list.olderStale'), 'error');
+        } else {
+          toast(t('list.moreFailed', { error: err.message }), 'error');
+          break;
+        }
+      }
+    }
+    if (state.sel !== sel) return;
+    updateMailboxSub();
+    if (grew) await loadMessages(true);
+  } finally {
+    state.fetchingOlder = false;
+    updateMoreButton();
+  }
+}
+
+function acctChip(accountId) {
+  const acc = accountFor(accountId);
+  if (!acc) return '';
+  const hue = (acc.id * 47) % 360;
+  const label = accountLabel(acc);
+  return `<span class="acct-chip" title="${esc(label)}"><span class="acct-dot" style="--hue:${hue}"></span><span class="acct-name">${esc(label)}</span></span>`;
+}
+
 function msgRow(m) {
   const from = (m.from && m.from[0]) || {};
   const name = from.name || from.address || t('msg.noSender');
@@ -1026,7 +1157,7 @@ function msgRow(m) {
   return `<div class="msg${m.seen ? '' : ' unread'}${m.flagged ? ' starred' : ''}${active ? ' selected' : ''}" data-id="${m.id}" role="listitem" tabindex="0">
     <span class="avatar sm" style="--hue:${hue}">${esc(initial)}</span>
     <div class="msg-main">
-      <div class="msg-top"><span class="msg-sender">${esc(name)}</span><time>${fmtDate(m.date)}</time></div>
+      <div class="msg-top"><span class="msg-sender">${esc(name)}</span>${isUnifiedSel() ? acctChip(m.accountId) : ''}<time>${fmtDate(m.date)}</time></div>
       <div class="msg-subject">${esc(m.subject || t('msg.noSubject'))}</div>
       <div class="msg-snippet">${esc(m.snippet || '')}</div>
       ${m.hasAttachments ? `<span class="msg-chip">${icon('paperclip', 11)} ${esc(t('msg.attachment'))}</span>` : ''}
@@ -1169,7 +1300,7 @@ function gmsgRow(m) {
   const open = state.openMsgId === m.id;
   return `<div class="gmsg${m.seen ? '' : ' unread'}${m.flagged ? ' starred' : ''}${open ? ' open' : ''}" data-gmid="${m.id}" role="listitem" tabindex="0">
     <div class="msg-main">
-      <div class="msg-top"><span class="msg-subject">${esc(m.subject || t('msg.noSubject'))}</span><time>${fmtDate(m.date)}</time></div>
+      <div class="msg-top"><span class="msg-subject">${esc(m.subject || t('msg.noSubject'))}</span>${isUnifiedSel() ? acctChip(m.accountId) : ''}<time>${fmtDate(m.date)}</time></div>
       <div class="msg-snippet">${esc(m.snippet || '')}</div>
     </div>
     <div class="msg-side">
@@ -2129,7 +2260,9 @@ function adjustUnread(msg, delta) {
   if (mb) mb.unread = Math.max(0, (mb.unread || 0) + delta);
   const acc = state.accounts.find((a) => a.id === msg.accountId);
   if (acc) acc.unread = Math.max(0, (acc.unread || 0) + delta);
-  if (state.sel && state.sel.accountId === msg.accountId && mb && state.sel.mailbox.id === mb.id) {
+  if (isUnifiedSel()) {
+    updateMailboxSub();
+  } else if (state.sel && state.sel.accountId === msg.accountId && mb && state.sel.mailbox.id === mb.id) {
     state.sel.mailbox = mb;
     updateMailboxSub();
   }
@@ -2155,7 +2288,10 @@ async function syncAccount(accountId) {
       { field: 'newMessages', key: 'parts.newMessages' },
     ]) }), 'success');
     await refreshMailboxes(accountId);
-    if (state.sel && state.sel.accountId === accountId) {
+    if (isUnifiedSel()) {
+      updateMailboxSub();
+      await loadMessages();
+    } else if (state.sel && state.sel.accountId === accountId) {
       const mb = (state.mailboxes.get(accountId) || []).find((m) => m.id === state.sel.mailbox.id);
       if (mb) {
         state.sel.mailbox = mb;
@@ -2170,9 +2306,40 @@ async function syncAccount(accountId) {
   }
 }
 
+async function syncAllInboxes(btn) {
+  const entries = inboxEntries();
+  btn?.classList.add('spinning');
+  try {
+    let added = 0;
+    for (const { accountId, mailbox } of entries) {
+      syncBegin(accountId);
+      try {
+        const res = await api(`/api/accounts/${accountId}/sync`, { method: 'POST', body: { mailbox: mailbox.path } });
+        if (res && res.newMessages) added += res.newMessages;
+        await refreshMailboxes(accountId, { silent: true });
+      } catch (err) {
+        toast(t('toast.syncFailed', { error: err.message }), 'error');
+      } finally {
+        syncEnd(accountId);
+      }
+    }
+    toast(t('toast.syncDone', { detail: syncSummary({ newMessages: added }, [
+      { field: 'newMessages', key: 'parts.newMessages' },
+    ]) }), 'success');
+    updateMailboxSub();
+    await loadMessages();
+  } finally {
+    btn?.classList.remove('spinning');
+  }
+}
+
 async function syncCurrent(btn) {
   if (!state.sel) {
     toast(t('toast.selectFirst'));
+    return;
+  }
+  if (isUnifiedSel()) {
+    await syncAllInboxes(btn);
     return;
   }
   const { accountId, mailbox } = state.sel;
@@ -2223,9 +2390,11 @@ async function autoSyncAccount(acc) {
   try {
     const res = await api(`/api/accounts/${acc.id}/sync`, { method: 'POST', body: { mailbox: target.path } });
     await refreshMailboxes(acc.id, { silent: true });
-    if (sel && state.sel === sel && !state.loading && !state.fetchingOlder && state.messages.length <= LIST_LIMIT) {
-      const mb = (state.mailboxes.get(acc.id) || []).find((m) => m.id === sel.mailbox.id);
-      if (mb) sel.mailbox = mb;
+    if ((isUnifiedSel() || (sel && state.sel === sel)) && !state.loading && !state.fetchingOlder && state.messages.length <= LIST_LIMIT) {
+      if (!isUnifiedSel()) {
+        const mb = (state.mailboxes.get(acc.id) || []).find((m) => m.id === sel.mailbox.id);
+        if (mb) sel.mailbox = mb;
+      }
       await loadMessages();
     }
     if (res && res.newMessages > 0) {
@@ -2628,6 +2797,7 @@ function openSettings() {
   $('settings-refresh').value = String(state.refreshMs);
   $('settings-images-banner').checked = state.autoLoadImages;
   $('settings-group-sender').checked = state.groupBySender;
+  $('settings-unified-inbox').checked = state.unifiedInbox;
   renderSettingsAccounts();
   $('settings-overlay').hidden = false;
 }
@@ -2688,9 +2858,13 @@ async function loadSettings() {
   $('settings-images-banner').checked = state.autoLoadImages;
   state.groupBySender = settings.groupBySender === true;
   $('settings-group-sender').checked = state.groupBySender;
+  state.unifiedInbox = settings.unifiedInbox === true;
+  $('settings-unified-inbox').checked = state.unifiedInbox;
+  renderSidebar();
   $('settings-refresh').value = String(state.refreshMs);
-  // Settings load after the first list render on boot; re-render so the
-  // sender-grouping choice applies without a manual refresh.
+  // Settings are loaded before enterApp so the unified-inbox choice shapes the
+  // default selection; re-render the list in case this ever runs after a view
+  // is already mounted.
   if (state.sel && !state.loading) renderMessages();
   if (state.currentGroup) renderGroupView();
 }
@@ -2730,6 +2904,15 @@ function bindStatic() {
     if (state.currentGroup) closeReader();
     renderMessages();
   });
+  $('settings-unified-inbox').addEventListener('change', async (ev) => {
+    state.unifiedInbox = ev.target.checked;
+    saveSettings({ unifiedInbox: state.unifiedInbox });
+    renderSidebar();
+    if (!state.unifiedInbox && isUnifiedSel()) {
+      const target = findInbox();
+      if (target) await selectMailbox(target.accountId, target.mailbox);
+    }
+  });
   $('btn-compose').addEventListener('click', openNewCompose);
   $('btn-compose-mobile').addEventListener('click', () => {
     document.body.classList.remove('sidebar-open');
@@ -2741,6 +2924,12 @@ function bindStatic() {
   $('sidebar-scrim').addEventListener('click', () => document.body.classList.remove('sidebar-open'));
 
   $('accounts').addEventListener('click', (ev) => {
+    const unifiedEntry = ev.target.closest('[data-unified]');
+    if (unifiedEntry) {
+      selectUnified();
+      document.body.classList.remove('sidebar-open');
+      return;
+    }
     const syncBtn = ev.target.closest('[data-account-sync]');
     if (syncBtn) {
       syncAccount(Number(syncBtn.dataset.accountSync));
@@ -2761,6 +2950,12 @@ function bindStatic() {
 
   $('accounts').addEventListener('keydown', (ev) => {
     if (ev.key !== 'Enter' && ev.key !== ' ') return;
+    const unifiedEntry = ev.target.closest('[data-unified]');
+    if (unifiedEntry) {
+      ev.preventDefault();
+      selectUnified();
+      return;
+    }
     const head = ev.target.closest('[data-account-toggle]');
     if (!head) return;
     ev.preventDefault();

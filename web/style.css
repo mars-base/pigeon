@@ -322,6 +322,40 @@ code {
 }
 .mailbox.active .mb-icon { color: var(--sel-text); }
 
+.unified-entry {
+  margin: 2px 0 10px;
+  background: var(--input-bg);
+}
+
+.acct-chip {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 140px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--input-bg);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.6;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.acct-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.acct-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: hsl(var(--hue, 240) 62% 56%);
+}
+
 .badge {
   flex-shrink: 0;
   min-width: 20px;

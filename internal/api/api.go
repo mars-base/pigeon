@@ -68,6 +68,7 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("GET /api/mailboxes/{id}/messages", s.auth(s.handleListMessages))
 	mux.HandleFunc("POST /api/mailboxes/{id}/fetch-older", s.auth(s.handleFetchOlder))
+	mux.HandleFunc("GET /api/inbox/messages", s.auth(s.handleListInboxMessages))
 	mux.HandleFunc("GET /api/messages/{id}", s.auth(s.handleGetMessage))
 	mux.HandleFunc("POST /api/messages/{id}/flags", s.auth(s.handleSetFlags))
 	mux.HandleFunc("GET /api/attachments/{id}", s.auth(s.handleGetAttachment))
@@ -251,6 +252,7 @@ type settingsPayload struct {
 	RefreshIntervalMs int64  `json:"refreshIntervalMs"`
 	ImagesBanner      bool   `json:"imagesBanner"`
 	GroupBySender     bool   `json:"groupBySender"`
+	UnifiedInbox      bool   `json:"unifiedInbox"`
 }
 
 func settingsPayloadFrom(m map[string]string) settingsPayload {
@@ -263,6 +265,7 @@ func settingsPayloadFrom(m map[string]string) settingsPayload {
 	}
 	out.ImagesBanner = m["imagesBanner"] == "true"
 	out.GroupBySender = m["groupBySender"] == "true"
+	out.UnifiedInbox = m["unifiedInbox"] == "true"
 	return out
 }
 
@@ -281,6 +284,7 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		RefreshIntervalMs *int64  `json:"refreshIntervalMs"`
 		ImagesBanner      *bool   `json:"imagesBanner"`
 		GroupBySender     *bool   `json:"groupBySender"`
+		UnifiedInbox      *bool   `json:"unifiedInbox"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -305,6 +309,9 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.GroupBySender != nil {
 		patch["groupBySender"] = strconv.FormatBool(*req.GroupBySender)
+	}
+	if req.UnifiedInbox != nil {
+		patch["unifiedInbox"] = strconv.FormatBool(*req.UnifiedInbox)
 	}
 	if len(patch) > 0 {
 		if err := s.Store.UpdateSettings(patch); err != nil {
@@ -572,24 +579,36 @@ func (s *Server) handleSend(w http.ResponseWriter, r *http.Request) {
 
 // ---- messages ----
 
-func (s *Server) handleListMessages(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(r, "id")
-	if !ok {
-		writeError(w, http.StatusBadRequest, "invalid mailbox id")
-		return
-	}
+func listOptionsFrom(r *http.Request) store.ListOptions {
 	q := r.URL.Query()
 	limit, _ := strconv.Atoi(q.Get("limit"))
 	offset, _ := strconv.Atoi(q.Get("offset"))
 	since, _ := strconv.ParseInt(q.Get("since"), 10, 64)
-	opts := store.ListOptions{
+	return store.ListOptions{
 		Limit:      limit,
 		Offset:     offset,
 		Query:      q.Get("q"),
 		UnseenOnly: q.Get("unseen") == "1" || q.Get("unseen") == "true",
 		Since:      since,
 	}
-	messages, err := s.Store.ListMessages(id, opts)
+}
+
+func (s *Server) handleListMessages(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r, "id")
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid mailbox id")
+		return
+	}
+	messages, err := s.Store.ListMessages(id, listOptionsFrom(r))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, messages)
+}
+
+func (s *Server) handleListInboxMessages(w http.ResponseWriter, r *http.Request) {
+	messages, err := s.Store.ListInboxMessages(listOptionsFrom(r))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
