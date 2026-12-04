@@ -110,20 +110,26 @@ curl -X PUT http://127.0.0.1:8787/api/accounts/1 \
 Returns the saved account. Sending a non-empty `password` re-encrypts and
 replaces it.
 
-## Update only the display name
+## Update the display name or password
 
-`PATCH /api/accounts/{id}` updates the display name `name` and leaves every
-other field untouched:
+`PATCH /api/accounts/{id}` updates the display name `name` and/or the stored
+`password` and leaves every other field untouched:
 
 ```bash
 curl -X PATCH http://127.0.0.1:8787/api/accounts/1 \
   -H 'Content-Type: application/json' \
   -d '{"name": "Work"}'
+
+curl -X PATCH http://127.0.0.1:8787/api/accounts/1 \
+  -H 'Content-Type: application/json' \
+  -d '{"password": "new-app-password"}'
 ```
 
-Returns the updated account. `name` is trimmed and must not be empty; an
-unknown account returns `404`. You can also edit each account’s display name
-in the web UI under Settings → Accounts.
+Send at least one of `name` and `password`. Both are trimmed and must not be
+empty; an unknown account returns `404`. In the web UI under Settings →
+Accounts you can edit each account’s display name; rotate its password in the
+Security tab under Settings — the app syncs right after saving to verify the
+new credential.
 
 ## Delete an account
 

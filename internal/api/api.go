@@ -443,8 +443,8 @@ func (s *Server) handleUpdateAccount(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, saved)
 }
 
-// handlePatchAccount changes only the display name, so callers do not need to
-// resend the full account payload for a cosmetic change.
+// handlePatchAccount changes the display name and/or the stored password, so
+// callers do not need to resend the full account payload for either edit.
 func (s *Server) handlePatchAccount(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r, "id")
 	if !ok {
@@ -452,22 +452,36 @@ func (s *Server) handlePatchAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Name *string `json:"name"`
+		Name     *string `json:"name"`
+		Password *string `json:"password"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	if req.Name == nil || strings.TrimSpace(*req.Name) == "" {
-		writeError(w, http.StatusBadRequest, "name is required")
+	if req.Name == nil && req.Password == nil {
+		writeError(w, http.StatusBadRequest, "name or password is required")
 		return
 	}
-	if err := s.Store.UpdateAccountName(id, strings.TrimSpace(*req.Name)); err != nil {
-		if errors.Is(err, store.ErrNotFound) {
-			writeError(w, http.StatusNotFound, "account not found")
+	if req.Name != nil {
+		name := strings.TrimSpace(*req.Name)
+		if name == "" {
+			writeError(w, http.StatusBadRequest, "name is required")
 			return
 		}
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return
+		if err := s.Store.UpdateAccountName(id, name); err != nil {
+			s.writeAccountUpdateError(w, err)
+			return
+		}
+	}
+	if req.Password != nil {
+		if *req.Password == "" {
+			writeError(w, http.StatusBadRequest, "password is required")
+			return
+		}
+		if err := s.Store.UpdateAccountPassword(id, *req.Password); err != nil {
+			s.writeAccountUpdateError(w, err)
+			return
+		}
 	}
 	saved, err := s.Store.GetAccount(id)
 	if err != nil {
@@ -475,6 +489,14 @@ func (s *Server) handlePatchAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, saved)
+}
+
+func (s *Server) writeAccountUpdateError(w http.ResponseWriter, err error) {
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "account not found")
+		return
+	}
+	writeError(w, http.StatusInternalServerError, err.Error())
 }
 
 func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {

@@ -1723,6 +1723,7 @@ details.advanced .form { gap: 11px; }
   font-weight: 400;
   color: var(--muted-2);
 }
+.form-actions { display: flex; justify-content: flex-end; }
 
 @media (max-width: 640px) {
   .settings-body { flex-direction: column; gap: 12px; min-height: 0; max-height: min(64vh, 520px); }

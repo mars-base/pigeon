@@ -102,18 +102,24 @@ curl -X PUT http://127.0.0.1:8787/api/accounts/1 \
 
 返回保存后的账号。传入非空 `password` 会重新加密并替换密码。
 
-## 只改显示名
+## 修改显示名或密码
 
-`PATCH /api/accounts/{id}` 只更新显示名 `name`，其余配置保持不变：
+`PATCH /api/accounts/{id}` 更新显示名 `name` 和/或存储的密码 `password`，
+其余配置保持不变：
 
 ```bash
 curl -X PATCH http://127.0.0.1:8787/api/accounts/1 \
   -H 'Content-Type: application/json' \
   -d '{"name": "Work"}'
+
+curl -X PATCH http://127.0.0.1:8787/api/accounts/1 \
+  -H 'Content-Type: application/json' \
+  -d '{"password": "新的授权码"}'
 ```
 
-返回更新后的完整账号。`name` 去除首尾空白后不能为空，未知账号返回 `404`。
-Web 界面也可在「设置 → 账号」页中直接修改每个账号的显示名。
+`name` 与 `password` 至少传入一个；都会去除首尾空白且不能为空，未知账号返回
+`404`。Web 界面可在「设置 → 账号」页修改显示名，在「设置 → 安全」页更新授权码
+——保存后会立即同步一次以验证新凭据。
 
 ## 删除账号
 

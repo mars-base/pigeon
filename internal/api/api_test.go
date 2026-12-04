@@ -140,7 +140,7 @@ func TestMCPInitializeOverHTTP(t *testing.T) {
 }
 
 func TestAccountCRUD(t *testing.T) {
-	_, h := newTestHandler(t)
+	srv, h := newTestHandler(t)
 
 	payload := map[string]any{
 		"email":    "alice@example.com",
@@ -203,6 +203,24 @@ func TestAccountCRUD(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("empty patch name status = %d, want 400", rec.Code)
 	}
+
+	// PATCH can also replace just the stored password.
+	rec = request(t, h, http.MethodPatch, "/api/accounts/"+itoa(created.ID), map[string]any{"password": "new-app-pw"}, loopbackAddr, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("patch password status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	pw, err := srv.Store.AccountPassword(created.ID)
+	if err != nil {
+		t.Fatalf("AccountPassword: %v", err)
+	}
+	if pw != "new-app-pw" {
+		t.Fatalf("password = %q, want updated", pw)
+	}
+	rec = request(t, h, http.MethodPatch, "/api/accounts/"+itoa(created.ID), map[string]any{"password": ""}, loopbackAddr, "")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("empty patch password status = %d, want 400", rec.Code)
+	}
+
 	rec = request(t, h, http.MethodPatch, "/api/accounts/99999", map[string]any{"name": "X"}, loopbackAddr, "")
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("patch unknown account status = %d, want 404", rec.Code)

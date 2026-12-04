@@ -417,6 +417,25 @@ func (s *Store) UpdateAccountName(id int64, name string) error {
 	return nil
 }
 
+func (s *Store) UpdateAccountPassword(id int64, password string) error {
+	enc, err := s.encrypt(password)
+	if err != nil {
+		return err
+	}
+	res, err := s.db.Exec(`UPDATE accounts SET password_enc=? WHERE id=?`, enc, id)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (s *Store) DeleteAccount(id int64) error {
 	res, err := s.db.Exec(`DELETE FROM accounts WHERE id=?`, id)
 	if err != nil {

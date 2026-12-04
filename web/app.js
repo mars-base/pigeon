@@ -21,6 +21,7 @@ const I18N = {
   en: {
     'common.cancel': 'Cancel',
     'common.done': 'Done',
+    'common.save': 'Save',
     'common.escHint': 'Press Esc to close',
     'common.colon': ': ',
     'common.listSep': ', ',
@@ -223,9 +224,16 @@ const I18N = {
     'settings.tabGeneral': 'General',
     'settings.tabReading': 'Reading',
     'settings.tabAccounts': 'Accounts',
+    'settings.tabSecurity': 'Security',
     'settings.accountsHint': 'Display names appear in the sidebar and as the sender name of outgoing mail. Changes save when you press Enter or leave the field.',
     'settings.nameSaved': 'Display name updated',
     'settings.nameSaveFailed': 'Could not save the display name',
+    'settings.passwordAccount': 'Account',
+    'settings.passwordHint': 'Enter the new app password for the selected account. A sync runs right after saving to verify it.',
+    'settings.passwordLabel': 'New app password',
+    'settings.passwordRequired': 'Enter the new password',
+    'settings.passwordSaved': 'Password updated',
+    'settings.passwordSaveFailed': 'Could not update the password: {error}',
     'group.count': '{n} messages',
     'group.countUnread': '{n} messages · {unread} unread',
     'group.back': 'Back',
@@ -233,6 +241,7 @@ const I18N = {
   zh: {
     'common.cancel': '取消',
     'common.done': '完成',
+    'common.save': '保存',
     'common.escHint': '按 Esc 关闭',
     'common.colon': '：',
     'common.listSep': '，',
@@ -435,9 +444,16 @@ const I18N = {
     'settings.tabGeneral': '常规',
     'settings.tabReading': '阅读',
     'settings.tabAccounts': '账号',
+    'settings.tabSecurity': '安全',
     'settings.accountsHint': '显示名称用于侧栏与发信时的发件人名称。按回车或离开输入框即保存。',
     'settings.nameSaved': '显示名称已更新',
     'settings.nameSaveFailed': '保存显示名称失败',
+    'settings.passwordAccount': '账号',
+    'settings.passwordHint': '输入所选账号的新密码（或客户端授权密码）。保存后会立即同步一次以验证。',
+    'settings.passwordLabel': '新密码',
+    'settings.passwordRequired': '请输入新密码',
+    'settings.passwordSaved': '密码已更新',
+    'settings.passwordSaveFailed': '更新密码失败：{error}',
     'group.count': '{n} 封邮件',
     'group.countUnread': '{n} 封邮件 · {unread} 封未读',
     'group.back': '返回',
@@ -715,6 +731,7 @@ function applyLang() {
   $('settings-lang').value = state.lang;
   $('settings-refresh').value = String(state.refreshMs);
   renderPwToggle();
+  renderSettingsPwToggle();
   if (!$('setup-submit').disabled) $('setup-submit').textContent = t('setup.submit');
   renderSidebar();
   if (state.sel) $('mailbox-title').textContent = isUnifiedSel() ? t('folder.allInboxes') : mailboxLabel(state.sel.mailbox);
@@ -2850,6 +2867,58 @@ async function saveAccountName(input) {
   }
 }
 
+function renderSettingsPwToggle() {
+  const visible = $('settings-password').type === 'text';
+  const btn = $('btn-toggle-settings-password');
+  btn.innerHTML = icon(visible ? 'eyeOff' : 'eye', 17);
+  btn.title = t(visible ? 'setup.hidePassword' : 'setup.showPassword');
+  btn.setAttribute('aria-label', btn.title);
+  btn.setAttribute('aria-pressed', String(visible));
+}
+
+function renderSettingsPassword() {
+  const select = $('settings-password-account');
+  const prev = select.value;
+  select.innerHTML = state.accounts.map((acc) =>
+    `<option value="${acc.id}">${esc(acc.email)}</option>`).join('');
+  if (state.accounts.some((a) => String(a.id) === prev)) select.value = prev;
+  $('settings-password').value = '';
+  $('settings-password').type = 'password';
+  $('settings-password-error').hidden = true;
+  $('settings-password-save').disabled = state.accounts.length === 0;
+  renderSettingsPwToggle();
+}
+
+async function saveAccountPassword() {
+  const accountId = Number($('settings-password-account').value);
+  const input = $('settings-password');
+  const errEl = $('settings-password-error');
+  const password = trimInput(input.value);
+  if (!password) {
+    errEl.hidden = false;
+    errEl.textContent = t('settings.passwordRequired');
+    input.focus();
+    return;
+  }
+  const btn = $('settings-password-save');
+  btn.disabled = true;
+  errEl.hidden = true;
+  try {
+    await api(`/api/accounts/${accountId}`, { method: 'PATCH', body: { password } });
+  } catch (err) {
+    btn.disabled = false;
+    errEl.hidden = false;
+    errEl.textContent = t('settings.passwordSaveFailed', { error: err.message });
+    return;
+  }
+  btn.disabled = false;
+  input.value = '';
+  toast(t('settings.passwordSaved'), 'success');
+  // Verify the new credential right away; a wrong password surfaces as a
+  // sync failure toast instead of silently failing on the next refresh.
+  syncAccount(accountId);
+}
+
 function openSettings() {
   $('settings-lang').value = state.lang;
   $('settings-refresh').value = String(state.refreshMs);
@@ -2857,6 +2926,7 @@ function openSettings() {
   $('settings-group-sender').checked = state.groupBySender;
   $('settings-unified-inbox').checked = state.unifiedInbox;
   renderSettingsAccounts();
+  renderSettingsPassword();
   $('settings-overlay').hidden = false;
 }
 
@@ -2942,6 +3012,12 @@ function bindStatic() {
   $('settings-accounts').addEventListener('change', (ev) => {
     if (ev.target.matches('[data-acct-name]')) saveAccountName(ev.target);
   });
+  $('btn-toggle-settings-password').addEventListener('click', () => {
+    const input = $('settings-password');
+    input.type = input.type === 'password' ? 'text' : 'password';
+    renderSettingsPwToggle();
+  });
+  $('settings-password-save').addEventListener('click', saveAccountPassword);
   $('settings-accounts').addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter' && ev.target.matches('[data-acct-name]')) ev.target.blur();
   });

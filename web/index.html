@@ -140,6 +140,7 @@
         <button type="button" class="settings-tab active" data-settings-tab="general" data-i18n="settings.tabGeneral">General</button>
         <button type="button" class="settings-tab" data-settings-tab="reading" data-i18n="settings.tabReading">Reading</button>
         <button type="button" class="settings-tab" data-settings-tab="accounts" data-i18n="settings.tabAccounts">Accounts</button>
+        <button type="button" class="settings-tab" data-settings-tab="security" data-i18n="settings.tabSecurity">Security</button>
       </nav>
       <div class="settings-panes">
         <section class="settings-pane" data-pane="general">
@@ -189,6 +190,24 @@
         <section class="settings-pane" data-pane="accounts" hidden>
           <p class="hint" data-i18n="settings.accountsHint">Display names appear in the sidebar and as the sender name of outgoing mail. Changes save when you press Enter or leave the field.</p>
           <div class="form" id="settings-accounts"></div>
+        </section>
+        <section class="settings-pane" data-pane="security" hidden>
+          <p class="hint" data-i18n="settings.passwordHint">Enter the new app password for the selected account. A sync runs right after saving to verify it.</p>
+          <div class="form">
+            <label><span data-i18n="settings.passwordAccount">Account</span>
+              <select id="settings-password-account"></select>
+            </label>
+            <label><span data-i18n="settings.passwordLabel">New app password</span>
+              <div class="password-wrap">
+                <input id="settings-password" type="password" autocomplete="new-password" spellcheck="false">
+                <button type="button" class="eye-btn" id="btn-toggle-settings-password"></button>
+              </div>
+            </label>
+            <p class="hint error" id="settings-password-error" hidden></p>
+            <div class="form-actions">
+              <button type="button" class="primary-btn" id="settings-password-save" data-i18n="common.save">Save</button>
+            </div>
+          </div>
         </section>
       </div>
     </div>
