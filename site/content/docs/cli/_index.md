@@ -19,6 +19,7 @@ pigeon serve [--addr ADDR] [--data DIR]   # Web UI + REST API + MCP HTTP
 pigeon mcp [--data DIR]                   # MCP server over stdio
 pigeon digest [flags]                     # print a mail summary
 pigeon backup [-o FILE]                   # back up the database and secret key
+pigeon restore [-f FILE]                  # restore the database and secret key from a backup
 pigeon token create|list|delete ...       # manage API tokens
 pigeon version
 pigeon help
@@ -78,6 +79,12 @@ Sample output:
 `pigeon.db` snapshot, the `secret.key` used to decrypt account passwords, and a
 `manifest.json`. See [Backup & Restore](../backup/) for flags, restore steps
 and security notes.
+
+## restore
+
+`pigeon restore -f FILE` verifies a backup archive and installs its database
+and secret key into the data directory. See [Backup & Restore](../backup/)
+for details and restrictions.
 
 ## token
 

@@ -200,6 +200,7 @@ pigeon digest --mailbox Sent     # 查看已发送
 pigeon token create --name ci    # 创建 API Token（仅输出一次）
 pigeon token list                # 列出 Token
 pigeon backup                    # 备份数据库与 secret.key 为 tar.gz
+pigeon restore -f FILE           # 从 tar.gz 备份恢复数据库与 secret.key
 ```
 
 环境变量：`PIGEON_ADDR`（默认 `127.0.0.1:8787`）、`PIGEON_DATA`（默认 `~/.pigeon`）、
@@ -212,7 +213,7 @@ PIGEON_ADDR=127.0.0.1:8788 PIGEON_DATA=/tmp/pigeon-dev pigeon serve
 ## 架构
 
 ```
-cmd/pigeon        CLI 入口（serve / mcp / digest / token / backup）
+cmd/pigeon        CLI 入口（serve / mcp / digest / token / backup / restore）
 internal/store    SQLite 持久化 + 密码加密 + Token 哈希
 internal/detect   服务商预设探测（ISPDB / MX / 猜测）
 internal/mailer   IMAP 同步、SMTP 发信、MIME 解析
@@ -228,7 +229,8 @@ site/             文档站点（Hugo + OINK，中英双语）
   高级搜索勾选）才匹配摘要与正文，且**只覆盖已缓存正文**。
 - 增量同步基于 UID，`UIDVALIDITY` 变化时自动重建缓存。
 - 邮件密码使用随机 `secret.key`（0600）AES-256-GCM 加密；用 `pigeon backup`
-  把数据库与密钥一并打包备份（归档含解密密钥，请像密码一样保管）。
+  把数据库与密钥一并打包备份（归档含解密密钥，请像密码一样保管），恢复用
+  `pigeon restore -f`。
 - 运行日志同时写入数据目录的 `logs/pigeon-YYYY-MM-DD.log`，按本地日期自动分文件。
 
 ## License

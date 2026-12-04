@@ -55,16 +55,34 @@ sha256sum pigeon.db secret.key   # 与 manifest.json 对比
 
 ## 恢复备份
 
-1. 停止运行中的服务器。
-2. 把归档解包到数据目录，覆盖旧的数据库与密钥。先删除残留的 WAL 文件，避免
-   旧预写日志污染恢复后的数据库：
+用 `pigeon restore` 把备份解包回数据目录：
+
+```bash
+pigeon restore -f pigeon-backup-20261204-153005.tar.gz            # 恢复到 ~/.pigeon
+pigeon restore --data /srv/pigeon -f /backup/pigeon.tar.gz
+```
+
+它会先用 `manifest.json` 里的 SHA-256 校验每个文件，确认 `secret.key` 为
+32 字节、数据库通过 SQLite 的 `integrity_check`，全部通过后才写入。目标
+目录里不能已有 `pigeon.db`、`secret.key` 或残留的 `-wal`/`-shm` 文件——命令
+会拒绝而不是覆盖。目标目录不存在时会以 `0700` 创建。
+
+覆盖已有实例的典型流程：
+
+1. 停止运行中的服务器（`pigeon serve` / `pigeon mcp`）。
+2. 移走或删除旧的状态文件：
 
    ```bash
    cd ~/.pigeon
    rm -f pigeon.db pigeon.db-wal pigeon.db-shm secret.key
-   tar -xzf /path/to/pigeon-backup-20261204-153005.tar.gz
    ```
 
-3. 重新启动 `pigeon serve`。
+3. 恢复并重新启动：
 
-归档保留每个文件的 `0600` 权限；请用运行 Pigeon 的同一用户解包。
+   ```bash
+   pigeon restore -f /path/to/pigeon-backup-20261204-153005.tar.gz
+   pigeon serve
+   ```
+
+归档保留每个文件的 `0600` 权限；请用运行 Pigeon 的同一用户执行恢复。归档
+本身就是普通 tar.gz，也可以手动解包。

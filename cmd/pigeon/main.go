@@ -47,6 +47,8 @@ func main() {
 		digestCmd(os.Args[2:])
 	case "backup":
 		backupCmd(os.Args[2:])
+	case "restore":
+		restoreCmd(os.Args[2:])
 	case "version", "-v", "--version":
 		fmt.Println("pigeon", version.Version)
 	case "help", "-h", "--help":
@@ -69,6 +71,7 @@ Usage:
   pigeon mcp [--data DIR]                   run the MCP server over stdio
   pigeon digest [flags]                     print a mail summary from the local cache
   pigeon backup [--data DIR] [-o FILE]      back up the database and secret key to a tar.gz archive
+  pigeon restore [--data DIR] -f FILE       restore the database and secret key from a tar.gz archive
   pigeon token create|list|delete ...       manage API tokens
   pigeon version
 

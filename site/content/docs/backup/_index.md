@@ -60,18 +60,37 @@ sha256sum pigeon.db secret.key   # compare with manifest.json
 
 ## Restoring a backup
 
-1. Stop the running server.
-2. Unpack the archive into the data directory, replacing the old database and
-   key. Remove stale WAL files first so the old write-ahead log cannot corrupt
-   the restored database:
+Use `pigeon restore` to unpack a backup back into a data directory:
+
+```bash
+pigeon restore -f pigeon-backup-20261204-153005.tar.gz            # restore into ~/.pigeon
+pigeon restore --data /srv/pigeon -f /backup/pigeon.tar.gz
+```
+
+It verifies every file against the SHA-256 checksums in `manifest.json`,
+checks that `secret.key` is 32 bytes and that the database passes SQLite's
+`integrity_check`, and only then installs the files. The target directory must
+not already contain `pigeon.db`, `secret.key` or leftover `-wal`/`-shm` files —
+the command refuses rather than overwrite. A missing data directory is created
+with `0700`.
+
+A typical restore over an existing instance:
+
+1. Stop the running server (`pigeon serve` / `pigeon mcp`).
+2. Move or delete the old state files:
 
    ```bash
    cd ~/.pigeon
    rm -f pigeon.db pigeon.db-wal pigeon.db-shm secret.key
-   tar -xzf /path/to/pigeon-backup-20261204-153005.tar.gz
    ```
 
-3. Start `pigeon serve` again.
+3. Restore and start again:
 
-The archive keeps each file's `0600` mode; extract it as the same user that
-runs Pigeon.
+   ```bash
+   pigeon restore -f /path/to/pigeon-backup-20261204-153005.tar.gz
+   pigeon serve
+   ```
+
+The archive keeps each file's `0600` mode; run the restore as the same user
+that runs Pigeon. If you prefer, the archive is a plain tar.gz and can still
+be unpacked by hand.
