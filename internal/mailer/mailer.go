@@ -38,6 +38,15 @@ const (
 	maxAttachBytes   = 25 << 20 // per-attachment cap for local storage
 )
 
+// imapReplyTimeout caps how long one IMAP command may go unanswered. The
+// go-imap client clears its read deadline between responses, so a server that
+// stops responding mid-session would block the command forever -- and since
+// syncs share one mutex, every other account's sync with it.
+const (
+	imapReplyTimeout  = 60 * time.Second
+	imapAppendTimeout = 3 * time.Minute
+)
+
 // ErrUIDValidityChanged reports that the server reset the mailbox UID space,
 // so the local cache is stale and a regular sync is required first.
 var ErrUIDValidityChanged = errors.New("mailbox uidvalidity changed; run a sync first")
@@ -81,6 +90,36 @@ func tlsConfigForHost(host string) *tls.Config {
 	return &tls.Config{ServerName: serverName, MinVersion: tls.VersionTLS12}
 }
 
+// imapReply runs one IMAP command and gives up when the server stops
+// answering, closing the connection so the blocked reader is released too.
+func imapReply[T any](c *imapclient.Client, timeout time.Duration, fn func() (T, error)) (T, error) {
+	type result struct {
+		v   T
+		err error
+	}
+	ch := make(chan result, 1)
+	go func() {
+		v, err := fn()
+		ch <- result{v, err}
+	}()
+	select {
+	case r := <-ch:
+		return r.v, r.err
+	case <-time.After(timeout):
+		c.Close()
+		<-ch // closing the connection unblocks fn
+		var zero T
+		return zero, fmt.Errorf("imap: no response within %s", timeout)
+	}
+}
+
+func imapReplyErr(c *imapclient.Client, timeout time.Duration, fn func() error) error {
+	_, err := imapReply(c, timeout, func() (struct{}, error) {
+		return struct{}{}, fn()
+	})
+	return err
+}
+
 func (s *Service) connect(acct *store.Account) (*imapclient.Client, error) {
 	password, err := s.Store.AccountPassword(acct.ID)
 	if err != nil {
@@ -102,13 +141,24 @@ func (s *Service) connect(acct *store.Account) (*imapclient.Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("imap connect %s: %w", addr, err)
 	}
-	if err := c.Login(acct.Username, password).Wait(); err != nil {
+	// RFC 3501 requires the client to wait for the server greeting before
+	// sending anything; QQ Mail silently drops commands that arrive earlier,
+	// which used to hang the login forever.
+	if err := c.WaitGreeting(); err != nil {
+		c.Close()
+		return nil, fmt.Errorf("imap greeting %s: %w", addr, err)
+	}
+	if err := imapReplyErr(c, imapReplyTimeout, func() error {
+		return c.Login(acct.Username, password).Wait()
+	}); err != nil {
 		c.Close()
 		return nil, fmt.Errorf("imap login as %s: %w", acct.Username, err)
 	}
 	// NetEase (163/126/yeah.net) answers SELECT with "Unsafe Login" unless the
 	// client identifies itself via the IMAP ID command (RFC 2971) after login.
-	if _, err := c.ID(&imap.IDData{Name: "Pigeon", Version: version.Version, Vendor: "Pigeon"}).Wait(); err != nil {
+	if _, err := imapReply(c, imapReplyTimeout, func() (*imap.IDData, error) {
+		return c.ID(&imap.IDData{Name: "Pigeon", Version: version.Version, Vendor: "Pigeon"}).Wait()
+	}); err != nil {
 		s.Log.Debug("imap id not accepted", "account", acct.Email, "error", err)
 	}
 	return c, nil
@@ -130,7 +180,9 @@ func (s *Service) SyncAccount(accountID int64, mailboxPath string) (*SyncResult,
 	defer c.Close()
 	s.Log.Debug("imap connected", "account", acct.Email)
 
-	list, err := c.List("", "*", nil).Collect()
+	list, err := imapReply(c, imapReplyTimeout, func() ([]*imap.ListData, error) {
+		return c.List("", "*", nil).Collect()
+	})
 	if err != nil {
 		return nil, fmt.Errorf("imap list: %w", err)
 	}
@@ -158,7 +210,9 @@ func (s *Service) SyncAccount(accountID int64, mailboxPath string) (*SyncResult,
 		}
 		res.Mailboxes++
 		mb.ID = id
-		if status, err := c.Status(ld.Mailbox, &imap.StatusOptions{NumMessages: true, NumUnseen: true}).Wait(); err == nil {
+		if status, err := imapReply(c, imapReplyTimeout, func() (*imap.StatusData, error) {
+			return c.Status(ld.Mailbox, &imap.StatusOptions{NumMessages: true, NumUnseen: true}).Wait()
+		}); err == nil {
 			total, unread := 0, 0
 			if status.NumMessages != nil {
 				total = int(*status.NumMessages)
@@ -181,7 +235,9 @@ func (s *Service) SyncAccount(accountID int64, mailboxPath string) (*SyncResult,
 	}
 	res.Mailbox = target.Path
 
-	sel, err := c.Select(target.Path, &imap.SelectOptions{ReadOnly: true}).Wait()
+	sel, err := imapReply(c, imapReplyTimeout, func() (*imap.SelectData, error) {
+		return c.Select(target.Path, &imap.SelectOptions{ReadOnly: true}).Wait()
+	})
 	if err != nil {
 		return nil, fmt.Errorf("imap select %s: %w", target.Path, err)
 	}
@@ -210,7 +266,9 @@ func (s *Service) SyncAccount(accountID int64, mailboxPath string) (*SyncResult,
 	}
 
 	total, unread := 0, 0
-	if status, err := c.Status(target.Path, &imap.StatusOptions{NumMessages: true, NumUnseen: true}).Wait(); err == nil {
+	if status, err := imapReply(c, imapReplyTimeout, func() (*imap.StatusData, error) {
+		return c.Status(target.Path, &imap.StatusOptions{NumMessages: true, NumUnseen: true}).Wait()
+	}); err == nil {
 		if status.NumMessages != nil {
 			total = int(*status.NumMessages)
 		}
@@ -245,7 +303,9 @@ func (s *Service) fetchNew(c *imapclient.Client, acct *store.Account, mb *store.
 		err         error
 	)
 	if lastUID == 0 {
-		found, searchErr := c.UIDSearch(&imap.SearchCriteria{Since: time.Now().AddDate(0, 0, -initialFetchDays)}, nil).Wait()
+		found, searchErr := imapReply(c, imapReplyTimeout, func() (*imap.SearchData, error) {
+			return c.UIDSearch(&imap.SearchCriteria{Since: time.Now().AddDate(0, 0, -initialFetchDays)}, nil).Wait()
+		})
 		if searchErr != nil {
 			return 0, fmt.Errorf("imap search: %w", searchErr)
 		}
@@ -259,10 +319,14 @@ func (s *Service) fetchNew(c *imapclient.Client, acct *store.Account, mb *store.
 		if includeBody {
 			opts.BodySection = []*imap.FetchItemBodySection{section}
 		}
-		bufs, err = c.Fetch(set, opts).Collect()
+		bufs, err = imapReply(c, imapReplyTimeout, func() ([]*imapclient.FetchMessageBuffer, error) {
+			return c.Fetch(set, opts).Collect()
+		})
 	} else {
 		criteria := &imap.SearchCriteria{UID: []imap.UIDSet{{imap.UIDRange{Start: imap.UID(lastUID + 1), Stop: 0}}}}
-		found, searchErr := c.UIDSearch(criteria, nil).Wait()
+		found, searchErr := imapReply(c, imapReplyTimeout, func() (*imap.SearchData, error) {
+			return c.UIDSearch(criteria, nil).Wait()
+		})
 		if searchErr != nil {
 			return 0, fmt.Errorf("imap search: %w", searchErr)
 		}
@@ -288,7 +352,9 @@ func (s *Service) fetchNew(c *imapclient.Client, acct *store.Account, mb *store.
 		if includeBody {
 			opts.BodySection = []*imap.FetchItemBodySection{section}
 		}
-		bufs, err = c.Fetch(set, opts).Collect()
+		bufs, err = imapReply(c, imapReplyTimeout, func() ([]*imapclient.FetchMessageBuffer, error) {
+			return c.Fetch(set, opts).Collect()
+		})
 	}
 	if err != nil {
 		return 0, fmt.Errorf("imap fetch: %w", err)
@@ -352,7 +418,9 @@ func (s *Service) FetchOlder(mailboxID int64, limit int) (*FetchOlderResult, err
 	}
 	defer c.Close()
 
-	sel, err := c.Select(mb.Path, &imap.SelectOptions{ReadOnly: true}).Wait()
+	sel, err := imapReply(c, imapReplyTimeout, func() (*imap.SelectData, error) {
+		return c.Select(mb.Path, &imap.SelectOptions{ReadOnly: true}).Wait()
+	})
 	if err != nil {
 		return nil, fmt.Errorf("imap select %s: %w", mb.Path, err)
 	}
@@ -386,7 +454,9 @@ func (s *Service) FetchOlder(mailboxID int64, limit int) (*FetchOlderResult, err
 		// A silent week is no proof of the mailbox start, and older mail may
 		// still exist. Probe everything before the walked span in one search
 		// instead of stepping through a possibly unbounded gap day by day.
-		found, err := c.UIDSearch(&imap.SearchCriteria{Before: dayEnd}, nil).Wait()
+		found, err := imapReply(c, imapReplyTimeout, func() (*imap.SearchData, error) {
+			return c.UIDSearch(&imap.SearchCriteria{Before: dayEnd}, nil).Wait()
+		})
 		if err != nil {
 			return nil, fmt.Errorf("imap search: %w", err)
 		}
@@ -399,13 +469,15 @@ func (s *Service) FetchOlder(mailboxID int64, limit int) (*FetchOlderResult, err
 		slices.Sort(batch)
 		var set imap.UIDSet
 		set.AddNum(batch...)
-		bufs, err := c.Fetch(set, &imap.FetchOptions{
-			UID:          true,
-			Envelope:     true,
-			Flags:        true,
-			InternalDate: true,
-			RFC822Size:   true,
-		}).Collect()
+		bufs, err := imapReply(c, imapReplyTimeout, func() ([]*imapclient.FetchMessageBuffer, error) {
+			return c.Fetch(set, &imap.FetchOptions{
+				UID:          true,
+				Envelope:     true,
+				Flags:        true,
+				InternalDate: true,
+				RFC822Size:   true,
+			}).Collect()
+		})
 		if err != nil {
 			return nil, fmt.Errorf("imap fetch: %w", err)
 		}
@@ -419,7 +491,9 @@ func (s *Service) FetchOlder(mailboxID int64, limit int) (*FetchOlderResult, err
 		}
 	}
 
-	if status, err := c.Status(mb.Path, &imap.StatusOptions{NumMessages: true, NumUnseen: true}).Wait(); err == nil {
+	if status, err := imapReply(c, imapReplyTimeout, func() (*imap.StatusData, error) {
+		return c.Status(mb.Path, &imap.StatusOptions{NumMessages: true, NumUnseen: true}).Wait()
+	}); err == nil {
 		if status.NumMessages != nil {
 			res.Total = int(*status.NumMessages)
 		}
@@ -434,7 +508,9 @@ func (s *Service) FetchOlder(mailboxID int64, limit int) (*FetchOlderResult, err
 // collectDay searches one day window and appends the newest uncached UIDs that
 // still fit within limit.
 func (s *Service) collectDay(c *imapclient.Client, mailboxID int64, dayStart, dayEnd time.Time, batch []imap.UID, limit int) ([]imap.UID, error) {
-	found, err := c.UIDSearch(&imap.SearchCriteria{Since: dayStart, Before: dayEnd}, nil).Wait()
+	found, err := imapReply(c, imapReplyTimeout, func() (*imap.SearchData, error) {
+		return c.UIDSearch(&imap.SearchCriteria{Since: dayStart, Before: dayEnd}, nil).Wait()
+	})
 	if err != nil {
 		return nil, fmt.Errorf("imap search: %w", err)
 	}
@@ -540,14 +616,18 @@ func (s *Service) fetchRaw(msg *store.Message) ([]byte, error) {
 		return nil, err
 	}
 	defer c.Close()
-	if _, err := c.Select(msg.Mailbox, &imap.SelectOptions{ReadOnly: true}).Wait(); err != nil {
+	if _, err := imapReply(c, imapReplyTimeout, func() (*imap.SelectData, error) {
+		return c.Select(msg.Mailbox, &imap.SelectOptions{ReadOnly: true}).Wait()
+	}); err != nil {
 		return nil, fmt.Errorf("imap select %s: %w", msg.Mailbox, err)
 	}
 	section := &imap.FetchItemBodySection{Peek: true}
-	bufs, err := c.Fetch(imap.UIDSetNum(imap.UID(msg.UID)), &imap.FetchOptions{
-		UID:         true,
-		BodySection: []*imap.FetchItemBodySection{section},
-	}).Collect()
+	bufs, err := imapReply(c, imapReplyTimeout, func() ([]*imapclient.FetchMessageBuffer, error) {
+		return c.Fetch(imap.UIDSetNum(imap.UID(msg.UID)), &imap.FetchOptions{
+			UID:         true,
+			BodySection: []*imap.FetchItemBodySection{section},
+		}).Collect()
+	})
 	if err != nil {
 		return nil, fmt.Errorf("imap fetch body: %w", err)
 	}
@@ -621,7 +701,9 @@ func (s *Service) SetFlags(messageID int64, seen, flagged *bool) (*store.Message
 		return nil, err
 	}
 	defer c.Close()
-	if _, err := c.Select(msg.Mailbox, nil).Wait(); err != nil {
+	if _, err := imapReply(c, imapReplyTimeout, func() (*imap.SelectData, error) {
+		return c.Select(msg.Mailbox, nil).Wait()
+	}); err != nil {
 		return nil, fmt.Errorf("imap select %s: %w", msg.Mailbox, err)
 	}
 	set := imap.UIDSetNum(imap.UID(msg.UID))
@@ -631,7 +713,9 @@ func (s *Service) SetFlags(messageID int64, seen, flagged *bool) (*store.Message
 			op = imap.StoreFlagsDel
 		}
 		storeFlags := &imap.StoreFlags{Op: op, Silent: true, Flags: []imap.Flag{flag}}
-		return c.Store(set, storeFlags, nil).Close()
+		return imapReplyErr(c, imapReplyTimeout, func() error {
+			return c.Store(set, storeFlags, nil).Close()
+		})
 	}
 	if seen != nil {
 		if err := apply(*seen, imap.FlagSeen); err != nil {

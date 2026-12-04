@@ -184,7 +184,9 @@ func (s *Service) appendToSent(acct *store.Account, raw []byte) (bool, string) {
 	defer c.Close()
 
 	path := acct.SentMailbox
-	if list, err := c.List("", "*", nil).Collect(); err == nil {
+	if list, err := imapReply(c, imapReplyTimeout, func() ([]*imap.ListData, error) {
+		return c.List("", "*", nil).Collect()
+	}); err == nil {
 		for _, ld := range list {
 			if hasMailboxAttr(ld.Attrs, imap.MailboxAttrSent) {
 				path = ld.Mailbox
@@ -199,7 +201,7 @@ func (s *Service) appendToSent(acct *store.Account, raw []byte) (bool, string) {
 	if _, err := appendCmd.Write(raw); err != nil {
 		return false, "sent copy not saved: " + err.Error()
 	}
-	if err := appendCmd.Close(); err != nil {
+	if err := imapReplyErr(c, imapAppendTimeout, appendCmd.Close); err != nil {
 		return false, "sent copy not saved: " + err.Error()
 	}
 	return true, ""
