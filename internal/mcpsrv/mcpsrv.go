@@ -135,10 +135,11 @@ func registerTools(server *mcp.Server, st *store.Store, m *mailer.Service) {
 	})
 
 	mcp.AddTool(server, tool("search_messages",
-		"Search cached mail by substring across subject, snippet and body. Omit account to search all accounts.",
+		"Search cached mail across accounts. Matches subject and sender/recipient metadata by default; set body=true to also match message bodies. Omit account to search all accounts.",
 		readOnly), func(ctx context.Context, _ *mcp.CallToolRequest, in searchInput) (*mcp.CallToolResult, searchOutput, error) {
-		if strings.TrimSpace(in.Query) == "" {
-			return nil, searchOutput{}, errors.New("query is required")
+		if strings.TrimSpace(in.Query) == "" && strings.TrimSpace(in.From) == "" &&
+			strings.TrimSpace(in.Subject) == "" && in.Since == "" && in.Until == "" {
+			return nil, searchOutput{}, errors.New("query, from, subject, since or until is required")
 		}
 		var accountID int64
 		if in.Account != "" {
@@ -148,7 +149,27 @@ func registerTools(server *mcp.Server, st *store.Store, m *mailer.Service) {
 			}
 			accountID = acct.ID
 		}
-		messages, err := st.SearchMessages(accountID, in.Query, clampLimit(in.Limit))
+		since, err := parseDateBound(in.Since, false)
+		if err != nil {
+			return nil, searchOutput{}, fmt.Errorf("since: %w", err)
+		}
+		until, err := parseDateBound(in.Until, true)
+		if err != nil {
+			return nil, searchOutput{}, fmt.Errorf("until: %w", err)
+		}
+		if since > 0 && until > 0 && since > until {
+			return nil, searchOutput{}, errors.New("since must not be after until")
+		}
+		messages, err := st.SearchMessages(store.SearchOptions{
+			Query:     in.Query,
+			From:      in.From,
+			Subject:   in.Subject,
+			Body:      in.Body,
+			Since:     since,
+			Until:     until,
+			AccountID: accountID,
+			Limit:     clampLimit(in.Limit),
+		})
 		if err != nil {
 			return nil, searchOutput{}, err
 		}
@@ -244,7 +265,12 @@ type readMessageInput struct {
 }
 
 type searchInput struct {
-	Query   string `json:"query" jsonschema:"text to search for in subject, snippet and body"`
+	Query   string `json:"query,omitempty" jsonschema:"text to look for in the subject, sender and recipient fields (and the body when body=true)"`
+	From    string `json:"from,omitempty" jsonschema:"only messages whose sender name or address contains this text"`
+	Subject string `json:"subject,omitempty" jsonschema:"only messages whose subject contains this text"`
+	Body    bool   `json:"body,omitempty" jsonschema:"also match cached message bodies with query; slower on large mailboxes"`
+	Since   string `json:"since,omitempty" jsonschema:"only messages on or after this date (YYYY-MM-DD or RFC3339)"`
+	Until   string `json:"until,omitempty" jsonschema:"only messages on or before this date (YYYY-MM-DD or RFC3339)"`
 	Account string `json:"account,omitempty" jsonschema:"limit the search to one account (ID, email or name); omit to search all"`
 	Limit   int    `json:"limit,omitempty" jsonschema:"maximum number of results (default 20, max 100)"`
 }
@@ -470,6 +496,27 @@ func clampLimit(limit int) int {
 		return 100
 	}
 	return limit
+}
+
+// parseDateBound parses a YYYY-MM-DD date or RFC3339 timestamp into Unix
+// seconds. Date-only values resolve to local midnight; endOfDay extends them
+// to the last second of that day.
+func parseDateBound(v string, endOfDay bool) (int64, error) {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return 0, nil
+	}
+	if t, err := time.ParseInLocation("2006-01-02", v, time.Local); err == nil {
+		if endOfDay {
+			t = t.AddDate(0, 0, 1).Add(-time.Second)
+		}
+		return t.Unix(), nil
+	}
+	t, err := time.Parse(time.RFC3339, v)
+	if err != nil {
+		return 0, fmt.Errorf("invalid date %q, want YYYY-MM-DD or RFC3339", v)
+	}
+	return t.Unix(), nil
 }
 
 func truncate(s string, max int) string {

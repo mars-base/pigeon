@@ -11,9 +11,11 @@
 - **Web UI** — 浏览器打开即用：邮箱登录（自动识别服务商）、账号与邮箱导航
   （账号可折叠）、收件箱（首次登录拉取最近 7 天并持续累积，打开期间按设置频率
   自动同步全部账号的收件箱，默认每分钟）、邮件阅读（HTML 沙箱 + 默认拦截远程图片，
-  ↑↓ 方向键切换上一封 / 下一封）、星标/已读、
+  ↑↓ 方向键切换上一封 / 下一封）、星标/已读、写信与回复（CC/BCC、附件）、
+  统一收件箱、跨账号搜索（默认只搜元数据，高级搜索支持发件人/主题/日期与
+  已缓存正文搜索，`/` 聚焦搜索框）、
   中英双语界面与可调同步频率（设置中切换，保存于服务端 SQLite）、
-  明暗主题（记住在浏览器本地）与移动端适配；写信与搜索开发中。
+  明暗主题（记住在浏览器本地）与移动端适配。
 - **自动配置邮箱** — 输入邮箱地址即可自动识别服务商（Gmail / Outlook / QQ / 163 …），
   由 Thunderbird ISPDB 预设 + MX 记录探测 + 常见命名猜测三级兜底。
 - **REST API** — JSON 接口，curl 友好，适合 AI Agent 或脚本调用。
@@ -81,8 +83,10 @@ REST API 参考、MCP、CLI、安全与架构）位于 `site/`，中英双语。
 - [x] **Web UI 基础版** — 邮箱登录 / 账号与邮箱导航（账号可折叠）/ 收件箱（首同步
   最近 7 天，持续累积，自动收信频率可设，默认每分钟）/ 邮件阅读 / 星标与已读 /
   中英双语（默认英文）/ 设置保存于服务端 SQLite / 明暗主题 / 移动端适配
-- [ ] **Web UI 进阶** — 写信与回复 / 搜索 / 附件 / 快捷键 / 更多设置项
-- [ ] 附件下载与发送（后端）
+- [x] **Web UI 进阶** — 写信与回复（CC/BCC、附件）/ 统一收件箱 / 跨账号搜索
+  （元数据优先，高级搜索含发件人、主题、日期与已缓存正文）/ 附件下载 /
+  方向键、`/` 搜索、Esc 关闭或退出搜索
+- [ ] 更多设置项
 - [ ] 后台定时同步
 
 ## REST API
@@ -117,8 +121,10 @@ curl -X POST http://127.0.0.1:8787/api/messages/42/flags \
   -H 'Content-Type: application/json' \
   -d '{"seen": true, "flagged": true}'
 
-# 跨账号搜索
+# 跨账号搜索（默认只搜主题与收发件人元数据；body=1 加搜已缓存正文）
 curl 'http://127.0.0.1:8787/api/search?q=invoice'
+curl 'http://127.0.0.1:8787/api/search?from=billing@example.com&subject=invoice&since=1764547200&until=1765151999'
+curl 'http://127.0.0.1:8787/api/search?q=renewal&body=1&limit=50&offset=50'
 
 # 发信
 curl -X POST http://127.0.0.1:8787/api/accounts/1/send \
@@ -175,7 +181,7 @@ curl -H "Authorization: Bearer $TOKEN" http://server:8787/api/accounts
 | `list_mailboxes` | 列出账号下的邮箱及未读数 |
 | `list_messages` | 列出邮箱最近邮件（支持只看未读） |
 | `read_message` | 读取邮件正文（可选 HTML，自动截断超长内容） |
-| `search_messages` | 全文搜索本地缓存 |
+| `search_messages` | 搜索本地缓存邮件；默认只搜元数据（`from`/`subject`/日期可过滤，`body=true` 加搜已缓存正文） |
 | `sync_mailbox` | 拉取最新邮件 |
 | `set_message_flags` | 标记已读 / 星标 |
 | `send_email` | 发送邮件并存入已发送 |
@@ -217,6 +223,8 @@ site/             文档站点（Hugo + OINK，中英双语）
 
 - 首次登录拉取最近 7 天的邮件正文用于搜索和离线阅读，之后按 UID 增量同步；
   未缓存正文在打开邮件时按需拉取。
+- 搜索默认只匹配主题与收发件人元数据，速度快且不触碰正文；`body=1`（或 Web UI
+  高级搜索勾选）才匹配摘要与正文，且**只覆盖已缓存正文**。
 - 增量同步基于 UID，`UIDVALIDITY` 变化时自动重建缓存。
 - 邮件密码使用随机 `secret.key`（0600）AES-256-GCM 加密；请随数据目录一起备份。
 - 运行日志同时写入数据目录的 `logs/pigeon-YYYY-MM-DD.log`，按本地日期自动分文件。

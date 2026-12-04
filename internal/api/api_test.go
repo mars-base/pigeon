@@ -327,9 +327,59 @@ func TestMessagesAndSearch(t *testing.T) {
 		t.Fatalf("search hits = %+v", hits)
 	}
 
+	// A second message whose body-only text mentions pigeon: hidden from
+	// metadata search, visible with body=1, newest first.
+	if err := s.Store.UpsertMessage(&store.Message{
+		AccountID: acctID, MailboxID: boxID, UID: 2,
+		Subject: "Price list", From: []store.Address{{Name: "Carol", Address: "carol@example.com"}},
+		Date: 1700000100, Snippet: "pigeon feed prices", BodyText: "pigeon feed prices, order now",
+		BodyLoaded: true,
+	}); err != nil {
+		t.Fatalf("UpsertMessage: %v", err)
+	}
+
+	rec = request(t, h, http.MethodGet, "/api/search?q=pigeon", nil, loopbackAddr, "")
+	if hits := decode[[]store.Message](t, rec); len(hits) != 1 || hits[0].ID != msgID {
+		t.Fatalf("metadata search hits = %+v", hits)
+	}
+
+	rec = request(t, h, http.MethodGet, "/api/search?q=pigeon&body=1", nil, loopbackAddr, "")
+	bodyHits := decode[[]store.Message](t, rec)
+	if rec.Code != http.StatusOK || len(bodyHits) != 2 || bodyHits[0].Subject != "Price list" {
+		t.Fatalf("body search = status %d, %+v", rec.Code, bodyHits)
+	}
+	if bodyHits[0].AccountID != acctID || bodyHits[0].Mailbox != "INBOX" {
+		t.Fatalf("search result context = %+v", bodyHits[0])
+	}
+
+	rec = request(t, h, http.MethodGet, "/api/search?from=carol", nil, loopbackAddr, "")
+	if hits := decode[[]store.Message](t, rec); rec.Code != http.StatusOK || len(hits) != 1 || hits[0].Subject != "Price list" {
+		t.Fatalf("from search = status %d, %+v", rec.Code, hits)
+	}
+
+	rec = request(t, h, http.MethodGet, "/api/search?subject=price", nil, loopbackAddr, "")
+	if hits := decode[[]store.Message](t, rec); rec.Code != http.StatusOK || len(hits) != 1 {
+		t.Fatalf("subject search = status %d, %+v", rec.Code, hits)
+	}
+
+	rec = request(t, h, http.MethodGet, "/api/search?subject=price&limit=1&offset=1", nil, loopbackAddr, "")
+	if hits := decode[[]store.Message](t, rec); rec.Code != http.StatusOK || len(hits) != 0 {
+		t.Fatalf("offset search = status %d, %+v", rec.Code, hits)
+	}
+
 	rec = request(t, h, http.MethodGet, "/api/search?q=", nil, loopbackAddr, "")
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("empty search status = %d, want 400", rec.Code)
+	}
+
+	rec = request(t, h, http.MethodGet, "/api/search", nil, loopbackAddr, "")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("missing search status = %d, want 400", rec.Code)
+	}
+
+	rec = request(t, h, http.MethodGet, "/api/search?since=200&until=100", nil, loopbackAddr, "")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("inverted date range status = %d, want 400", rec.Code)
 	}
 }
 

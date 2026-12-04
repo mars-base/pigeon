@@ -731,20 +731,45 @@ func (s *Server) handleSetFlags(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	query := strings.TrimSpace(q.Get("q"))
-	if query == "" {
-		writeError(w, http.StatusBadRequest, "q is required")
+	opts, errMsg := searchOptionsFrom(r)
+	if errMsg != "" {
+		writeError(w, http.StatusBadRequest, errMsg)
 		return
 	}
-	accountID, _ := strconv.ParseInt(q.Get("account"), 10, 64)
-	limit, _ := strconv.Atoi(q.Get("limit"))
-	messages, err := s.Store.SearchMessages(accountID, query, limit)
+	messages, err := s.Store.SearchMessages(opts)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, messages)
+}
+
+func searchOptionsFrom(r *http.Request) (store.SearchOptions, string) {
+	q := r.URL.Query()
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	offset, _ := strconv.Atoi(q.Get("offset"))
+	since, _ := strconv.ParseInt(q.Get("since"), 10, 64)
+	until, _ := strconv.ParseInt(q.Get("until"), 10, 64)
+	accountID, _ := strconv.ParseInt(q.Get("account"), 10, 64)
+	opts := store.SearchOptions{
+		Query:     q.Get("q"),
+		From:      q.Get("from"),
+		Subject:   q.Get("subject"),
+		Body:      q.Get("body") == "1" || q.Get("body") == "true",
+		Since:     since,
+		Until:     until,
+		AccountID: accountID,
+		Limit:     limit,
+		Offset:    offset,
+	}
+	if strings.TrimSpace(opts.Query) == "" && strings.TrimSpace(opts.From) == "" &&
+		strings.TrimSpace(opts.Subject) == "" && since <= 0 && until <= 0 {
+		return opts, "q, from, subject, since or until is required"
+	}
+	if since > 0 && until > 0 && since > until {
+		return opts, "since must not be after until"
+	}
+	return opts, ""
 }
 
 // ---- tokens ----

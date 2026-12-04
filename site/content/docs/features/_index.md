@@ -52,6 +52,11 @@ MCP for AI agents. Everything below ships in one Go binary.
   Settings to collapse the list into one row per sender; open a sender to see
   their messages in the reader pane and expand any of them in place. The
   switch is stored server-side and shared by every browser.
+- **Cross-account search.** The search box above the message list searches
+  every account's cached mail at once. Metadata (subject, sender, recipients)
+  is matched by default for speed; an advanced panel adds sender, subject and
+  date filters plus an opt-in body search. Results carry a per-account chip.
+  Press `/` anywhere to jump to the search box.
 - **Remote-image privacy.** Remote images are blocked by default; a banner
   offers one-click reveal, and a setting can auto-load them instead.
 - **Attachments on demand.** Attachment names and sizes render under the
@@ -66,7 +71,7 @@ MCP for AI agents. Everything below ships in one Go binary.
 - **Keyboard navigation.** Browse with the arrow keys instead of the mouse:
   ↑/↓ move through the message list (or sender groups when grouping is on)
   and the reader follows; Enter/Space opens a focused sender group; Esc
-  closes the settings and add-account dialogs.
+  closes the settings and add-account dialogs or exits search.
 - **Shared settings.** Language, sync interval, image policy and sender
   grouping are stored server-side and shared by every browser.
 

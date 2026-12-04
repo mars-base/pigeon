@@ -53,6 +53,40 @@
       </div>
     </header>
 
+    <div class="list-search">
+      <form id="search-form" class="search-bar" role="search">
+        <input id="search-input" type="search" autocomplete="off" spellcheck="false"
+               placeholder="Search all mail" data-i18n-ph="search.placeholder" data-i18n-aria="search.placeholder">
+        <button type="button" id="search-clear" class="icon-btn" hidden
+                title="Clear search" aria-label="Clear search" data-i18n-title="search.clear" data-i18n-aria="search.clear"></button>
+        <details id="search-advanced" class="search-adv">
+          <summary data-i18n="search.advanced">Advanced search</summary>
+          <div class="form">
+            <label><span data-i18n="search.from">From</span>
+              <input id="search-from" type="text" autocomplete="off" spellcheck="false"
+                     placeholder="Name or address" data-i18n-ph="search.fromPh">
+            </label>
+            <label><span data-i18n="search.subject">Subject</span>
+              <input id="search-subject" type="text" autocomplete="off" spellcheck="false">
+            </label>
+            <div class="search-dates">
+              <label><span data-i18n="search.since">From date</span>
+                <input id="search-since" type="date">
+              </label>
+              <label><span data-i18n="search.until">To date</span>
+                <input id="search-until" type="date">
+              </label>
+            </div>
+            <label class="check"><input type="checkbox" id="search-body">
+              <span data-i18n="search.body">Also search message body</span>
+            </label>
+            <p class="hint" data-i18n="search.bodyHint">Body search only covers messages whose bodies are already cached and is slower on large mailboxes.</p>
+            <button type="submit" class="ghost-btn" data-i18n="search.submit">Search</button>
+          </div>
+        </details>
+      </form>
+    </div>
+
     <div id="message-list" class="message-list" role="list"></div>
     <div class="list-foot">
       <button id="btn-more" class="ghost-btn" hidden data-i18n="list.loadMore">Load more</button>

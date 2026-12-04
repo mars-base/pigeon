@@ -326,7 +326,7 @@ func TestListAndSearchMessages(t *testing.T) {
 		t.Fatalf("literal %% search = %+v", pct)
 	}
 
-	hits, err := s.SearchMessages(alice, "invoice", 10)
+	hits, err := s.SearchMessages(SearchOptions{AccountID: alice, Query: "invoice", Limit: 10})
 	if err != nil {
 		t.Fatalf("SearchMessages: %v", err)
 	}
@@ -337,12 +337,108 @@ func TestListAndSearchMessages(t *testing.T) {
 		t.Fatalf("search result mailbox = %q, want INBOX", hits[0].Mailbox)
 	}
 
-	all, err := s.SearchMessages(0, "invoice", 10)
+	all, err := s.SearchMessages(SearchOptions{Query: "invoice", Limit: 10})
 	if err != nil {
 		t.Fatalf("SearchMessages all: %v", err)
 	}
 	if len(all) != 2 {
 		t.Fatalf("global search hits = %d, want 2", len(all))
+	}
+}
+
+func TestSearchMessagesOptions(t *testing.T) {
+	s := newTestStore(t)
+	alice := createAccount(t, s, "alice@example.com")
+	aliceBox := createMailbox(t, s, alice, "INBOX")
+	bob := createAccount(t, s, "bob@example.com")
+	bobBox := createMailbox(t, s, bob, "INBOX")
+
+	add := func(acctID, boxID int64, uid uint32, subject, body, fromName, fromAddr string, date int64) {
+		t.Helper()
+		m := testMessage(acctID, boxID, uid, subject)
+		m.Date = date
+		m.BodyLoaded = true
+		m.BodyText = body
+		m.Snippet = body
+		m.From = []Address{{Name: fromName, Address: fromAddr}}
+		if err := s.UpsertMessage(m); err != nil {
+			t.Fatalf("UpsertMessage(%s): %v", subject, err)
+		}
+	}
+	add(alice, aliceBox, 1, "Invoice 2026", "please pay", "Alice", "alice@example.com", 100)
+	add(alice, aliceBox, 2, "Weekly report", "status update", "Alice", "alice@example.com", 300)
+	add(alice, aliceBox, 3, "100% done", "project finished", "Alice", "alice@example.com", 200)
+	add(bob, bobBox, 1, "Invoice from Bob", "billing", "Bob", "bob@example.com", 400)
+
+	search := func(opts SearchOptions) []Message {
+		t.Helper()
+		ms, err := s.SearchMessages(opts)
+		if err != nil {
+			t.Fatalf("SearchMessages(%+v): %v", opts, err)
+		}
+		return ms
+	}
+	subjects := func(ms []Message) string {
+		var out []string
+		for _, m := range ms {
+			out = append(out, m.Subject)
+		}
+		return strings.Join(out, "|")
+	}
+
+	// Query matches sender metadata (name and address fields).
+	if got := search(SearchOptions{Query: "alice@example.com", Limit: 10}); len(got) != 3 {
+		t.Fatalf("metadata sender hits = %v", subjects(got))
+	}
+	// Body-only text is not matched unless Body is set.
+	if got := search(SearchOptions{Query: "please pay", Limit: 10}); len(got) != 0 {
+		t.Fatalf("body text matched without Body: %v", subjects(got))
+	}
+	if got := search(SearchOptions{Query: "please pay", Body: true, Limit: 10}); len(got) != 1 || got[0].Subject != "Invoice 2026" {
+		t.Fatalf("body search = %v", subjects(got))
+	}
+	// From restricts the sender field only.
+	if got := search(SearchOptions{From: "bob@", Limit: 10}); len(got) != 1 || got[0].Subject != "Invoice from Bob" {
+		t.Fatalf("From filter = %v", subjects(got))
+	}
+	// Subject filter, newest first.
+	if got := search(SearchOptions{Subject: "invoice", Limit: 10}); subjects(got) != "Invoice from Bob|Invoice 2026" {
+		t.Fatalf("Subject filter = %v", subjects(got))
+	}
+	// Account scoping combines with other filters.
+	if got := search(SearchOptions{AccountID: alice, Query: "invoice", Limit: 10}); len(got) != 1 || got[0].Subject != "Invoice 2026" {
+		t.Fatalf("account-scoped search = %v", subjects(got))
+	}
+	// Since/Until are inclusive on both ends.
+	win := search(SearchOptions{Since: 200, Until: 300, Limit: 10})
+	if subjects(win) != "Weekly report|100% done" {
+		t.Fatalf("date window = %v", subjects(win))
+	}
+	// Offset pages through results without repeats.
+	page1 := search(SearchOptions{Query: "invoice", Limit: 1})
+	page2 := search(SearchOptions{Query: "invoice", Limit: 1, Offset: 1})
+	if len(page1) != 1 || page1[0].Subject != "Invoice from Bob" {
+		t.Fatalf("page1 = %v", subjects(page1))
+	}
+	if len(page2) != 1 || page2[0].Subject != "Invoice 2026" {
+		t.Fatalf("page2 = %v", subjects(page2))
+	}
+	// Equal dates fall back to id DESC for stable paging.
+	add(alice, aliceBox, 4, "Same day A", "body", "Alice", "alice@example.com", 600)
+	add(alice, aliceBox, 5, "Same day B", "body", "Alice", "alice@example.com", 600)
+	if got := search(SearchOptions{Subject: "same day", Limit: 10}); subjects(got) != "Same day B|Same day A" {
+		t.Fatalf("date tiebreak = %v", subjects(got))
+	}
+	// LIKE wildcards stay literal in Subject and From filters.
+	if got := search(SearchOptions{Subject: "100%", Limit: 10}); len(got) != 1 {
+		t.Fatalf("literal %% subject filter = %v", subjects(got))
+	}
+	if got := search(SearchOptions{From: "b_b@", Limit: 10}); len(got) != 0 {
+		t.Fatalf("underscore matched as wildcard: %v", subjects(got))
+	}
+	// Mailbox path rides along for cross-account result display.
+	if got := search(SearchOptions{AccountID: bob, Query: "billing", Body: true, Limit: 10}); len(got) != 1 || got[0].Mailbox != "INBOX" || got[0].AccountID != bob {
+		t.Fatalf("bob search = %+v", got)
 	}
 }
 

@@ -46,6 +46,23 @@ const I18N = {
     'list.failed': 'Failed to load',
     'list.moreFailed': 'Failed to load more: {error}',
     'list.counts': '{total} messages · {unread} unread',
+    'search.placeholder': 'Search all mail',
+    'search.advanced': 'Advanced search',
+    'search.from': 'From',
+    'search.fromPh': 'Name or address',
+    'search.subject': 'Subject',
+    'search.since': 'From date',
+    'search.until': 'To date',
+    'search.body': 'Also search message body',
+    'search.bodyHint': 'Body search only covers messages whose bodies are already cached and is slower on large mailboxes.',
+    'search.submit': 'Search',
+    'search.clear': 'Clear search',
+    'search.title': 'Search results',
+    'search.count': '{n} results loaded',
+    'search.emptyTitle': 'No matches',
+    'search.emptyHint': 'Try other keywords, or enable body search in advanced search.',
+    'search.needQuery': 'Enter a keyword or set a filter',
+    'search.failed': 'Search failed',
     'folder.inbox': 'Inbox',
     'folder.allInboxes': 'All inboxes',
     'folder.sent': 'Sent',
@@ -264,6 +281,23 @@ const I18N = {
     'list.failed': '加载失败',
     'list.moreFailed': '加载更多失败：{error}',
     'list.counts': '{total} 封 · {unread} 封未读',
+    'search.placeholder': '搜索所有邮件',
+    'search.advanced': '高级搜索',
+    'search.from': '发件人',
+    'search.fromPh': '姓名或地址',
+    'search.subject': '主题',
+    'search.since': '起始日期',
+    'search.until': '截止日期',
+    'search.body': '同时搜索正文',
+    'search.bodyHint': '正文搜索仅覆盖已缓存正文的邮件，邮箱较大时会明显变慢。',
+    'search.submit': '搜索',
+    'search.clear': '清除搜索',
+    'search.title': '搜索结果',
+    'search.count': '已加载 {n} 条结果',
+    'search.emptyTitle': '没有匹配的邮件',
+    'search.emptyHint': '换个关键词，或在高级搜索中开启正文搜索。',
+    'search.needQuery': '请输入关键词或设置筛选条件',
+    'search.failed': '搜索失败',
     'folder.inbox': '收件箱',
     'folder.allInboxes': '所有收件箱',
     'folder.sent': '已发送',
@@ -680,6 +714,7 @@ const state = {
   openMsgId: null,      // message expanded inside the group view
   openMsg: null,        // fully loaded message backing the expanded row
   groupBySender: false,
+  search: { active: false, q: '', from: '', subject: '', since: '', until: '', body: false },
   readerSeq: 0,
   allowImages: false,
   autoLoadImages: false,
@@ -730,7 +765,7 @@ function applyLang() {
   renderSettingsPwToggle();
   if (!$('setup-submit').disabled) $('setup-submit').textContent = t('setup.submit');
   renderSidebar();
-  if (state.sel) $('mailbox-title').textContent = isUnifiedSel() ? t('folder.allInboxes') : mailboxLabel(state.sel.mailbox);
+  if (state.sel && !isSearching()) $('mailbox-title').textContent = isUnifiedSel() ? t('folder.allInboxes') : mailboxLabel(state.sel.mailbox);
   updateSyncTooltip();
   updateMailboxSub();
   updateAccountSyncInfo();
@@ -808,6 +843,10 @@ function findInbox() {
 
 function isUnifiedSel() {
   return !!(state.sel && state.sel.unified);
+}
+
+function isSearching() {
+  return state.search.active;
 }
 
 function inboxEntries() {
@@ -951,6 +990,11 @@ function emptyList(title, hint) {
 }
 
 function updateMailboxSub() {
+  if (isSearching()) {
+    $('mailbox-title').textContent = t('search.title');
+    $('mailbox-sub').textContent = t('search.count', { n: state.messages.length });
+    return;
+  }
   if (!state.sel) return;
   const counts = isUnifiedSel() ? inboxTotals() : state.sel.mailbox;
   $('mailbox-sub').textContent = t('list.counts', { total: counts.total || 0, unread: counts.unread || 0 });
@@ -1010,6 +1054,7 @@ function primeList() {
 }
 
 async function selectMailbox(accountId, mailbox) {
+  if (isSearching()) await exitSearch(true);
   state.sel = { accountId, mailbox };
   primeList();
   $('mailbox-title').textContent = mailboxLabel(mailbox);
@@ -1019,9 +1064,108 @@ async function selectMailbox(accountId, mailbox) {
 }
 
 async function selectUnified() {
+  if (isSearching()) await exitSearch(true);
   state.sel = { unified: true, accountId: 0, mailbox: null };
   primeList();
   $('mailbox-title').textContent = t('folder.allInboxes');
+  updateSyncTooltip();
+  updateMailboxSub();
+  await loadMessages();
+}
+
+// ---------- search ----------
+
+function updateSearchClear() {
+  const filled = isSearching()
+    || ['search-input', 'search-from', 'search-subject', 'search-since', 'search-until'].some((id) => trimInput($(id).value) !== '')
+    || $('search-body').checked;
+  $('search-clear').hidden = !filled;
+}
+
+function readSearchForm() {
+  return {
+    q: trimInput($('search-input').value),
+    from: trimInput($('search-from').value),
+    subject: trimInput($('search-subject').value),
+    since: $('search-since').value,
+    until: $('search-until').value,
+    body: $('search-body').checked,
+  };
+}
+
+function searchDateSecs(value, endOfDay) {
+  const parts = value.split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return 0;
+  const d = new Date(parts[0], parts[1] - 1, parts[2], endOfDay ? 23 : 0, endOfDay ? 59 : 0, endOfDay ? 59 : 0);
+  return Math.floor(d.getTime() / 1000);
+}
+
+async function beginSearch() {
+  const form = readSearchForm();
+  if (!form.q && !form.from && !form.subject && !form.since && !form.until) {
+    toast(t('search.needQuery'));
+    $('search-input').focus();
+    return;
+  }
+  state.search = { active: true, ...form };
+  primeList();
+  updateSyncTooltip();
+  updateMailboxSub();
+  updateSearchClear();
+  await runSearch();
+}
+
+async function runSearch(append = false) {
+  if (!isSearching()) return null;
+  const seq = ++state.listSeq;
+  state.loading = true;
+  const s = state.search;
+  const params = new URLSearchParams();
+  if (s.q) params.set('q', s.q);
+  if (s.from) params.set('from', s.from);
+  if (s.subject) params.set('subject', s.subject);
+  if (s.since) params.set('since', String(searchDateSecs(s.since, false)));
+  if (s.until) params.set('until', String(searchDateSecs(s.until, true)));
+  if (s.body) params.set('body', '1');
+  params.set('limit', String(LIST_LIMIT));
+  params.set('offset', String(append ? state.messages.length : 0));
+  try {
+    const data = await api(`/api/search?${params.toString()}`);
+    if (seq !== state.listSeq) return null;
+    if (append) {
+      const known = new Set(state.messages.map((m) => m.id));
+      for (const m of data) if (!known.has(m.id)) state.messages.push(m);
+      state.messages.sort((a, b) => (b.date - a.date) || (b.id - a.id));
+    } else {
+      state.messages = data;
+    }
+    state.lastPageFull = data.length >= LIST_LIMIT;
+    renderMessages();
+    updateMoreButton();
+    updateMailboxSub();
+    return data;
+  } catch (err) {
+    if (seq !== state.listSeq) return null;
+    if (!append) $('message-list').innerHTML = emptyList(t('search.failed'), err.message);
+    else toast(t('list.moreFailed', { error: err.message }), 'error');
+    return null;
+  } finally {
+    if (seq === state.listSeq) state.loading = false;
+  }
+}
+
+async function exitSearch(silent = false) {
+  if (!isSearching()) return;
+  state.search = { active: false, q: '', from: '', subject: '', since: '', until: '', body: false };
+  if (!silent) {
+    for (const id of ['search-input', 'search-from', 'search-subject', 'search-since', 'search-until']) $(id).value = '';
+    $('search-body').checked = false;
+    $('search-advanced').open = false;
+  }
+  updateSearchClear();
+  if (silent || !state.sel) return;
+  primeList();
+  $('mailbox-title').textContent = isUnifiedSel() ? t('folder.allInboxes') : mailboxLabel(state.sel.mailbox);
   updateSyncTooltip();
   updateMailboxSub();
   await loadMessages();
@@ -1065,6 +1209,13 @@ async function loadMessages(append = false) {
 }
 
 function updateMoreButton() {
+  const btn = $('btn-more');
+  if (isSearching()) {
+    btn.hidden = !state.lastPageFull;
+    btn.disabled = false;
+    btn.textContent = t('list.loadMore');
+    return;
+  }
   const unified = isUnifiedSel();
   const mb = state.sel && state.sel.mailbox;
   const known = mb ? state.olderState.get(mb.id) : undefined;
@@ -1073,7 +1224,6 @@ function updateMoreButton() {
     : state.lastPageFull
       || known === true
       || (known === undefined && mb && (mb.total || 0) > state.messages.length);
-  const btn = $('btn-more');
   btn.hidden = !more;
   btn.disabled = state.fetchingOlder;
   btn.textContent = state.fetchingOlder ? t('list.fetchingOlder') : t('list.loadMore');
@@ -1125,6 +1275,7 @@ const loadPrompt = {
 
 async function loadMore() {
   if (!state.sel || state.loading || state.fetchingOlder) return;
+  if (isSearching()) return runSearch(true);
   const sel = state.sel;
   if (isUnifiedSel()) return loadMoreUnified(sel);
   const page = await loadMessages(true);
@@ -1228,7 +1379,7 @@ function msgRow(m) {
   return `<div class="msg${m.seen ? '' : ' unread'}${m.flagged ? ' starred' : ''}${active ? ' selected' : ''}" data-id="${m.id}" role="listitem" tabindex="0">
     <span class="avatar sm" style="--hue:${hue}">${esc(initial)}</span>
     <div class="msg-main">
-      <div class="msg-top"><span class="msg-sender">${esc(name)}</span>${isUnifiedSel() ? acctChip(m.accountId) : ''}<time>${fmtDate(m.date)}</time></div>
+      <div class="msg-top"><span class="msg-sender">${esc(name)}</span>${isUnifiedSel() || isSearching() ? acctChip(m.accountId) : ''}<time>${fmtDate(m.date)}</time></div>
       <div class="msg-subject">${esc(m.subject || t('msg.noSubject'))}</div>
       <div class="msg-snippet">${esc(m.snippet || '')}</div>
       ${m.hasAttachments ? `<span class="msg-chip">${icon('paperclip', 11)} ${esc(t('msg.attachment'))}</span>` : ''}
@@ -1243,10 +1394,12 @@ function msgRow(m) {
 function renderMessages() {
   const box = $('message-list');
   if (!state.messages.length) {
-    box.innerHTML = emptyList(t('list.emptyTitle'), t('list.emptyHint'));
+    box.innerHTML = isSearching()
+      ? emptyList(t('search.emptyTitle'), t('search.emptyHint'))
+      : emptyList(t('list.emptyTitle'), t('list.emptyHint'));
     return;
   }
-  if (state.groupBySender) {
+  if (state.groupBySender && !isSearching()) {
     box.innerHTML = groupMessages().map(groupRow).join('');
     return;
   }
@@ -2277,7 +2430,7 @@ async function openMessage(id) {
 
 async function moveSelection(delta) {
   if (!state.sel || !state.messages.length) return;
-  if (state.groupBySender) {
+  if (state.groupBySender && !isSearching()) {
     // In grouped mode the arrows step through sender rows; with no group
     // open ArrowDown lands on the first row and ArrowUp on the last.
     const groups = groupMessages();
@@ -2359,7 +2512,9 @@ async function syncAccount(accountId) {
       { field: 'newMessages', key: 'parts.newMessages' },
     ]) }), 'success');
     await refreshMailboxes(accountId);
-    if (isUnifiedSel()) {
+    if (isSearching()) {
+      await runSearch();
+    } else if (isUnifiedSel()) {
       updateMailboxSub();
       await loadMessages();
     } else if (state.sel && state.sel.accountId === accountId) {
@@ -2398,7 +2553,7 @@ async function syncAllInboxes(btn) {
       { field: 'newMessages', key: 'parts.newMessages' },
     ]) }), 'success');
     updateMailboxSub();
-    await loadMessages();
+    await (isSearching() ? runSearch() : loadMessages());
   } finally {
     btn?.classList.remove('spinning');
   }
@@ -2428,7 +2583,7 @@ async function syncCurrent(btn) {
       state.sel.mailbox = mb;
       updateMailboxSub();
     }
-    await loadMessages();
+    await (isSearching() ? runSearch() : loadMessages());
   } catch (err) {
     toast(t('toast.syncFailed', { error: err.message }), 'error');
   } finally {
@@ -2461,7 +2616,7 @@ async function autoSyncAccount(acc) {
   try {
     const res = await api(`/api/accounts/${acc.id}/sync`, { method: 'POST', body: { mailbox: target.path } });
     await refreshMailboxes(acc.id, { silent: true });
-    if ((isUnifiedSel() || (sel && state.sel === sel)) && !state.loading && !state.fetchingOlder && state.messages.length <= LIST_LIMIT) {
+    if ((isUnifiedSel() || (sel && state.sel === sel)) && !isSearching() && !state.loading && !state.fetchingOlder && state.messages.length <= LIST_LIMIT) {
       if (!isUnifiedSel()) {
         const mb = (state.mailboxes.get(acc.id) || []).find((m) => m.id === sel.mailbox.id);
         if (mb) sel.mailbox = mb;
@@ -3059,6 +3214,21 @@ function bindStatic() {
   $('btn-menu').addEventListener('click', () => document.body.classList.toggle('sidebar-open'));
   $('sidebar-scrim').addEventListener('click', () => document.body.classList.remove('sidebar-open'));
 
+  $('search-form').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    beginSearch();
+  });
+  $('search-input').addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Enter') return;
+    ev.preventDefault();
+    beginSearch();
+  });
+  $('search-clear').addEventListener('click', () => exitSearch());
+  for (const id of ['search-input', 'search-from', 'search-subject', 'search-since', 'search-until', 'search-body']) {
+    $(id).addEventListener('input', updateSearchClear);
+  }
+  $('search-clear').innerHTML = icon('x', 16);
+
   $('accounts').addEventListener('click', (ev) => {
     const unifiedEntry = ev.target.closest('[data-unified]');
     if (unifiedEntry) {
@@ -3108,7 +3278,20 @@ function bindStatic() {
       closeSettings();
       return;
     }
-    if (!$('setup-overlay').hidden && !state.setupFirstRun) hideSetup();
+    if (!$('setup-overlay').hidden && !state.setupFirstRun) {
+      hideSetup();
+      return;
+    }
+    if (isSearching()) exitSearch();
+  });
+
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key !== '/' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (!$('modal-root').hidden || !$('settings-overlay').hidden || !$('setup-overlay').hidden || !$('auth-overlay').hidden || $('app').hidden) return;
+    const el = document.activeElement;
+    if (el && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')) return;
+    ev.preventDefault();
+    $('search-input').focus();
   });
 
   document.addEventListener('keydown', (ev) => {

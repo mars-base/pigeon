@@ -131,6 +131,20 @@ type ListOptions struct {
 	Since      int64 // Unix seconds; only messages with date >= Since when > 0
 }
 
+// SearchOptions describe a metadata-first message search. Query matches the
+// subject and address fields; Body extends it to snippets and body text.
+type SearchOptions struct {
+	Query     string // substring over subject, sender and recipient fields
+	From      string // substring filter on sender names and addresses
+	Subject   string // substring filter on the subject
+	Body      bool   // also match snippet and body text with Query
+	Since     int64  // Unix seconds; date >= Since when > 0
+	Until     int64  // Unix seconds; date <= Until when > 0
+	AccountID int64  // 0 searches every account
+	Limit     int
+	Offset    int
+}
+
 type Store struct {
 	db  *sql.DB
 	key []byte
@@ -195,6 +209,7 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 CREATE INDEX IF NOT EXISTS idx_messages_mailbox_date ON messages(mailbox_id, date DESC);
 CREATE INDEX IF NOT EXISTS idx_messages_account ON messages(account_id);
+CREATE INDEX IF NOT EXISTS idx_messages_date ON messages(date DESC);
 
 CREATE TABLE IF NOT EXISTS attachments (
 	id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -918,43 +933,72 @@ func (s *Store) ListInboxMessages(opts ListOptions) ([]Message, error) {
 	return out, rows.Err()
 }
 
-// SearchMessages searches across every mailbox of an account, or all accounts
-// when accountID is 0.
-func (s *Store) SearchMessages(accountID int64, query string, limit int) ([]Message, error) {
-	query = strings.TrimSpace(query)
-	if query == "" {
-		return []Message{}, nil
-	}
+// SearchMessages searches cached messages across every mailbox of an account,
+// or all accounts when AccountID is 0. Query matches metadata (subject and
+// address fields) by default; Body extends it to snippets and body text.
+func (s *Store) SearchMessages(opts SearchOptions) ([]Message, error) {
+	limit := opts.Limit
 	if limit <= 0 {
-		limit = 20
+		limit = 50
 	}
-	if limit > 100 {
-		limit = 100
+	if limit > 200 {
+		limit = 200
 	}
-	pattern := "%" + escapeLike(query) + "%"
-	rows, err := s.db.Query(`
-		SELECT m.id, m.account_id, m.mailbox_id, mb.path, m.uid, m.message_id, m.subject, m.from_json,
-			m.date, m.snippet, m.seen, m.flagged, m.has_attachments, m.size
-		FROM messages m JOIN mailboxes mb ON mb.id = m.mailbox_id
-		WHERE (? = 0 OR m.account_id = ?)
-			AND (m.subject LIKE ? ESCAPE '\' OR m.snippet LIKE ? ESCAPE '\' OR m.body_text LIKE ? ESCAPE '\')
-		ORDER BY m.date DESC LIMIT ?`,
-		accountID, accountID, pattern, pattern, pattern, limit)
+	offset := opts.Offset
+	if offset < 0 {
+		offset = 0
+	}
+	var where []string
+	var args []any
+	if opts.AccountID != 0 {
+		where = append(where, "m.account_id = ?")
+		args = append(args, opts.AccountID)
+	}
+	if q := strings.TrimSpace(opts.Query); q != "" {
+		pattern := "%" + escapeLike(q) + "%"
+		cols := `m.subject LIKE ? ESCAPE '\' OR m.from_json LIKE ? ESCAPE '\' OR m.to_json LIKE ? ESCAPE '\' OR m.cc_json LIKE ? ESCAPE '\'`
+		args = append(args, pattern, pattern, pattern, pattern)
+		if opts.Body {
+			cols += ` OR m.snippet LIKE ? ESCAPE '\' OR m.body_text LIKE ? ESCAPE '\'`
+			args = append(args, pattern, pattern)
+		}
+		where = append(where, "("+cols+")")
+	}
+	if from := strings.TrimSpace(opts.From); from != "" {
+		where = append(where, `m.from_json LIKE ? ESCAPE '\'`)
+		args = append(args, "%"+escapeLike(from)+"%")
+	}
+	if subject := strings.TrimSpace(opts.Subject); subject != "" {
+		where = append(where, `m.subject LIKE ? ESCAPE '\'`)
+		args = append(args, "%"+escapeLike(subject)+"%")
+	}
+	if opts.Since > 0 {
+		where = append(where, "m.date >= ?")
+		args = append(args, opts.Since)
+	}
+	if opts.Until > 0 {
+		where = append(where, "m.date <= ?")
+		args = append(args, opts.Until)
+	}
+	query := `SELECT ` + messageColumns + `, m.body_text, m.body_html, mb.path
+		FROM messages m JOIN mailboxes mb ON mb.id = m.mailbox_id`
+	if len(where) > 0 {
+		query += " WHERE " + strings.Join(where, " AND ")
+	}
+	query += " ORDER BY m.date DESC, m.id DESC LIMIT ? OFFSET ?"
+	args = append(args, limit, offset)
+	rows, err := s.db.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	out := []Message{}
 	for rows.Next() {
-		var m Message
-		var from string
-		if err := rows.Scan(&m.ID, &m.AccountID, &m.MailboxID, &m.Mailbox, &m.UID, &m.MessageID,
-			&m.Subject, &from, &m.Date, &m.Snippet, &m.Seen, &m.Flagged, &m.HasAttachments, &m.Size); err != nil {
+		m, err := scanMessage(rows, true)
+		if err != nil {
 			return nil, err
 		}
-		_ = json.Unmarshal([]byte(from), &m.From)
-		m.From = nonNil(m.From)
-		out = append(out, m)
+		out = append(out, *m)
 	}
 	return out, rows.Err()
 }

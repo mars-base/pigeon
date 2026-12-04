@@ -103,7 +103,7 @@ non-loopback requests.
 | Provider detection | `GET /api/detect?email=` | [Accounts](../accounts/) |
 | Mailboxes & sync | `GET /api/accounts/{id}/mailboxes`, `POST /api/accounts/{id}/sync`, `POST /api/mailboxes/{id}/fetch-older` | [Mailboxes & Sync](../mailboxes/) |
 | Messages | `GET /api/mailboxes/{id}/messages`, `GET /api/messages/{id}`, `POST /api/messages/{id}/flags`, `GET /api/attachments/{id}` | [Messages & Flags](../messages/) |
-| Search | `GET /api/search?q=` | [Search](../search/) |
+| Search | `GET /api/search?q=` (also `from`, `subject`, `since`, `until`, `body`, `account`, `limit`, `offset`) | [Search](../search/) |
 | Sending | `POST /api/accounts/{id}/send` | [Sending Mail](../send/) |
 | Tokens | `GET/POST /api/tokens`, `DELETE /api/tokens/{id}` | [Tokens & Auth](../tokens/) |
 | Settings | `GET/PUT /api/settings` | [Settings](../settings/) |

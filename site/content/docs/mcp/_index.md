@@ -58,7 +58,7 @@ API — bearer token required for non-loopback clients:
 | `list_mailboxes` | `account`? | Mailboxes with unread/total counts and attributes |
 | `list_messages` | `account`?, `mailbox`?, `limit`?, `query`?, `unseenOnly`? | Message summaries, newest first |
 | `read_message` | `id`, `includeHtml`? | Full message; fetches the body if uncached |
-| `search_messages` | `query`, `account`?, `limit`? | Substring search over cached mail |
+| `search_messages` | `query`?, `from`?, `subject`?, `body`?, `since`?, `until`?, `account`?, `limit`? | Search cached mail; metadata by default |
 | `sync_mailbox` | `account`?, `mailbox`? | Fetch new mail over IMAP |
 | `set_message_flags` | `id`, `seen`?, `flagged`? | Change read/starred state on server and locally |
 | `send_email` | `account`?, `to`, `cc`?, `bcc`?, `subject`, `text`, `html`?, `inReplyTo`?, `attachments`? | Send over SMTP and archive to Sent |
@@ -70,6 +70,12 @@ Parameter notes:
 - `mailbox` accepts a **path or display name** and defaults to `INBOX`.
 - `list_messages` defaults to 20 results, maximum 100; `search_messages` the
   same for hits.
+- `search_messages` requires at least one of `query`, `from`, `subject`,
+  `since` or `until`, and searches all accounts unless `account` is given.
+  `query` matches subject and sender/recipient metadata; set `body=true` to
+  also match snippet and **cached** body text (bodies are fetched lazily, and
+  body searches are slower). `since`/`until` accept `YYYY-MM-DD` (local time,
+  `until` inclusive through end of day) or RFC3339 timestamps.
 - `read_message` returns text truncated to 64 KiB and, with `includeHtml`,
   HTML up to 256 KiB. It does **not** mark the message as read. When the
   message has attachments, an `attachments` array of `{id, filename,

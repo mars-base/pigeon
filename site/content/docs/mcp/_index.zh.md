@@ -58,7 +58,7 @@ Bearer Token：
 | `list_mailboxes` | `account`? | 邮箱列表、未读/总数与属性 |
 | `list_messages` | `account`?、`mailbox`?、`limit`?、`query`?、`unseenOnly`? | 按时间倒序的邮件摘要 |
 | `read_message` | `id`、`includeHtml`? | 完整邮件；未缓存时自动拉取正文 |
-| `search_messages` | `query`、`account`?、`limit`? | 搜索本地缓存邮件 |
+| `search_messages` | `query`?、`from`?、`subject`?、`body`?、`since`?、`until`?、`account`?、`limit`? | 搜索本地缓存邮件；默认只搜元数据 |
 | `sync_mailbox` | `account`?、`mailbox`? | 通过 IMAP 拉取新邮件 |
 | `set_message_flags` | `id`、`seen`?、`flagged`? | 修改服务器与本地的已读/星标状态 |
 | `send_email` | `account`?、`to`、`cc`?、`bcc`?、`subject`、`text`、`html`?、`inReplyTo`?、`attachments`? | SMTP 发送并归档到已发送 |
@@ -68,6 +68,11 @@ Bearer Token：
 - `account` 支持账号 **ID、邮箱地址或名称**；仅配置一个账号时可以省略。
 - `mailbox` 支持**路径或显示名**，默认 `INBOX`。
 - `list_messages` 默认 20 条、最多 100 条；`search_messages` 相同。
+- `search_messages` 要求 `query`、`from`、`subject`、`since`、`until` 至少
+  提供一个；未指定 `account` 时搜索所有账号。`query` 匹配主题与发件人/收件人
+  元数据；`body=true` 时还会匹配摘要与**已缓存的**正文（正文懒加载，正文搜索
+  也较慢）。`since`/`until` 接受 `YYYY-MM-DD`（本地时间，`until` 含当天整日）
+  或 RFC3339 时间戳。
 - `read_message` 返回的纯文本截断到 64 KiB；`includeHtml` 时 HTML 最多
   256 KiB。它**不会**把邮件标为已读。邮件带附件时，结果中包含
   `{id, filename, contentType, size}` 元数据数组，附件字节通过 REST 接口

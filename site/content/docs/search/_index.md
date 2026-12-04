@@ -12,25 +12,41 @@ menus:
       icon: fa-solid fa-magnifying-glass
 ---
 
-`GET /api/search` searches the local cache for a substring in the subject,
-snippet or body text.
+`GET /api/search` searches the local cache across every account. By default it
+matches **metadata only** — subject, sender and recipient fields — so even a
+large mailbox answers quickly. Set `body=1` to extend the query to message
+bodies.
 
 | Query | Default | Description |
 | --- | --- | --- |
-| `q` | required | Text to look for; `400` when missing or empty |
+| `q` | — | Text to look for in the subject, sender and recipient fields (plus snippet and body text when `body=1`) |
+| `from` | — | Only messages whose sender name or address contains this text |
+| `subject` | — | Only messages whose subject contains this text |
+| `since` | — | Only messages dated on or after this Unix timestamp (seconds) |
+| `until` | — | Only messages dated on or before this Unix timestamp (seconds) |
+| `body` | `0` | `1`/`true` also matches the snippet and body text of cached bodies |
 | `account` | `0` (all) | Restrict results to one account ID |
-| `limit` | `20` | Maximum results, capped at `100` |
+| `limit` | `50` | Maximum results, capped at `200` |
+| `offset` | `0` | Skip this many results, for paging |
+
+At least one of `q`, `from`, `subject`, `since` or `until` is required;
+otherwise the endpoint returns `400`. An inverted range (`since > until`) is
+also rejected with `400`.
 
 ```bash
-# Across all accounts
+# Metadata search across all accounts
 curl 'http://127.0.0.1:8787/api/search?q=invoice'
 
-# One account, more results
-curl 'http://127.0.0.1:8787/api/search?q=invoice&account=1&limit=50'
+# Advanced: sender + subject + date range
+curl 'http://127.0.0.1:8787/api/search?from=billing@example.com&subject=invoice&since=1764547200&until=1765151999'
+
+# Body search, second page
+curl 'http://127.0.0.1:8787/api/search?q=renewal&body=1&limit=50&offset=50'
 ```
 
-Results are message summaries ordered newest first, and include the mailbox
-path so you can tell where each hit lives:
+Results are message summaries ordered newest first (`date` descending, ties
+broken by `id` descending), and include the account and mailbox path so you
+can tell where each hit lives:
 
 ```json
 [
@@ -56,17 +72,29 @@ path so you can tell where each hit lives:
 Use [read message](../messages/#read-one-message) with a result `id` to fetch
 the full body.
 
+## Web interface
+
+- Type in the search box above the message list and press Enter to search all
+  accounts. Press `/` anywhere in the app to jump to the search box.
+- Each hit carries a chip naming its source account; opening a hit works
+  across accounts.
+- Expand **Advanced search** for sender, subject, date range, and the
+  **Also search message body** checkbox.
+- Press Esc or click the × button to leave the results and return to the
+  previous mailbox.
+
 ## Scope and limits
 
 - Search covers **only locally cached messages**. Run a
   [sync](../mailboxes/) first if the mailbox was never fetched.
 - Matching is a case-insensitive `LIKE` substring; `%` and `_` in the query
-  are escaped, so they match literally.
-- Body text is searchable because Pigeon derives it from HTML when an email
-  has no plain-text part.
+  are escaped, so they match literally. Sender matching runs over the stored
+  address JSON, so the literal words `name` and `address` can also match.
+- `body=1` only searches bodies that are already cached — Pigeon fetches
+  bodies lazily, so opening messages populates the searchable set over time.
+  Body searches are slower on large mailboxes.
 - There is no dedicated full-text index yet — predicates run over SQLite's
-  `LIKE`. For the cached window (the last 7 days per mailbox on first sync
-  plus incremental batches) this is fast.
+  `LIKE`. The date index keeps newest-first paging over the whole cache cheap.
 
-MCP clients can call the equivalent `search_messages` tool with the same
-semantics; see [MCP Server](../mcp/).
+MCP clients can call the equivalent `search_messages` tool; see
+[MCP Server](../mcp/).
