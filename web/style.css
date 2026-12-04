@@ -513,6 +513,22 @@ code {
   height: 30px;
 }
 #search-clear[hidden] { display: none; }
+.search-enter-hint {
+  position: absolute;
+  right: 12px;
+  top: 19px;
+  transform: translateY(-50%);
+  padding: 1px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--pane-2);
+  color: var(--muted-2);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  pointer-events: none;
+}
+.search-enter-hint[hidden] { display: none; }
 
 .list-search { padding: 0 14px 10px; }
 .list-search .search-bar { margin: 0; }

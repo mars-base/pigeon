@@ -57,6 +57,7 @@ const I18N = {
     'search.bodyHint': 'Body search only covers messages whose bodies are already cached and is slower on large mailboxes.',
     'search.submit': 'Search',
     'search.clear': 'Clear search',
+    'search.enterHint': 'Enter',
     'search.title': 'Search results',
     'search.count': '{n} results loaded',
     'search.emptyTitle': 'No matches',
@@ -292,6 +293,7 @@ const I18N = {
     'search.bodyHint': '正文搜索仅覆盖已缓存正文的邮件，邮箱较大时会明显变慢。',
     'search.submit': '搜索',
     'search.clear': '清除搜索',
+    'search.enterHint': '回车',
     'search.title': '搜索结果',
     'search.count': '已加载 {n} 条结果',
     'search.emptyTitle': '没有匹配的邮件',
@@ -1080,6 +1082,7 @@ function updateSearchClear() {
     || ['search-input', 'search-from', 'search-subject', 'search-since', 'search-until'].some((id) => trimInput($(id).value) !== '')
     || $('search-body').checked;
   $('search-clear').hidden = !filled;
+  $('search-enter-hint').hidden = filled;
 }
 
 function readSearchForm() {
@@ -3219,7 +3222,7 @@ function bindStatic() {
     beginSearch();
   });
   $('search-input').addEventListener('keydown', (ev) => {
-    if (ev.key !== 'Enter') return;
+    if (ev.key !== 'Enter' || ev.isComposing || ev.keyCode === 229) return;
     ev.preventDefault();
     beginSearch();
   });
