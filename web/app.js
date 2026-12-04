@@ -67,6 +67,7 @@ const I18N = {
     'reader.frameTitle': 'Message body',
     'reader.backToList': 'Back to list',
     'reader.to': 'To: {to}',
+    'reader.cc': 'Cc: {cc}',
     'reader.noBody': '(no body)',
     'reader.bodyError': 'Failed to fetch the body: {error}',
     'reader.imagesBlocked': 'Remote images are blocked for privacy',
@@ -77,10 +78,15 @@ const I18N = {
     'reader.loading': 'Loading message…',
     'reader.loadFailed': 'Failed to load: {error}',
     'reader.reply': 'Reply',
+    'reader.replyAll': 'Reply all',
     'compose.title': 'Reply',
+    'compose.titleAll': 'Reply all',
     'compose.to': 'To',
     'compose.cc': 'Cc',
-    'compose.ccPlaceholder': 'Optional, separate multiple addresses with commas',
+    'compose.ccPlaceholder': 'Optional, separate multiple addresses with commas or spaces',
+    'compose.addCc': 'Add Cc',
+    'compose.removeCc': 'Remove Cc',
+    'compose.ccExtraPlaceholder': 'Enter another Cc email address',
     'compose.subject': 'Subject',
     'compose.body': 'Message',
     'compose.send': 'Send',
@@ -252,6 +258,7 @@ const I18N = {
     'reader.frameTitle': '邮件正文',
     'reader.backToList': '返回列表',
     'reader.to': '收件人：{to}',
+    'reader.cc': '抄送：{cc}',
     'reader.noBody': '(无正文)',
     'reader.bodyError': '正文获取失败：{error}',
     'reader.imagesBlocked': '为保护隐私，远程图片已拦截',
@@ -262,10 +269,15 @@ const I18N = {
     'reader.loading': '正在加载邮件…',
     'reader.loadFailed': '加载失败：{error}',
     'reader.reply': '回复',
+    'reader.replyAll': '回复全部',
     'compose.title': '回复邮件',
+    'compose.titleAll': '回复全部',
     'compose.to': '收件人',
     'compose.cc': '抄送',
-    'compose.ccPlaceholder': '选填，多个地址用逗号分隔',
+    'compose.ccPlaceholder': '选填，多个地址可用逗号或空格分隔',
+    'compose.addCc': '可追加 Cc',
+    'compose.removeCc': '移除抄送',
+    'compose.ccExtraPlaceholder': '输入要追加的抄送邮箱地址',
     'compose.subject': '主题',
     'compose.body': '正文',
     'compose.send': '发送',
@@ -404,6 +416,8 @@ const ICON_PATHS = {
   mail: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
   inbox: '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
   send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+  reply: '<polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/>',
+  replyAll: '<polyline points="7 17 2 12 7 7"/><polyline points="12 17 7 12 12 7"/><path d="M22 18v-2a4 4 0 0 0-4-4H7"/>',
   file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
   trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
   alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
@@ -422,6 +436,7 @@ const ICON_PATHS = {
   eyeOff: '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
   copy: '<rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
   x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
 };
 
@@ -1225,6 +1240,8 @@ function readerMarkup(msg, { embedded = false } = {}) {
   const from = (msg.from && msg.from[0]) || {};
   const fromName = from.name || from.address || t('msg.noSender');
   const to = (msg.to || []).map((a) => a.name || a.address).filter(Boolean).join(', ');
+  const cc = (msg.cc || []).map((a) => a.name || a.address).filter(Boolean).join(', ');
+  const replyAll = canReplyAll(msg);
   const hue = (msg.id * 53) % 360;
   const initial = fromName.trim().charAt(0).toUpperCase();
   const hasHtml = !!msg.bodyHtml;
@@ -1265,10 +1282,14 @@ function readerMarkup(msg, { embedded = false } = {}) {
         <span class="reader-from">
           <strong>${esc(fromName)}</strong>
           ${from.address && from.name ? `<span class="addr">&lt;${esc(from.address)}&gt;</span>` : ''}
-          <div class="reader-to">${t('reader.to', { to: esc(to || '—') })}</div>
+          <div class="reader-to" title="${esc(to || '—')}">${t('reader.to', { to: esc(to || '—') })}</div>
+          ${cc ? `<div class="reader-to reader-cc" title="${esc(cc)}">${t('reader.cc', { cc: esc(cc) })}</div>` : ''}
         </span>
         <span class="reader-date">${fmtFull(msg.date)}</span>
-        <button type="button" class="ghost-btn reader-reply btn-reply" title="${esc(t('reader.reply'))}" aria-label="${esc(t('reader.reply'))}">${icon('send', 14)}<span>${esc(t('reader.reply'))}</span></button>
+        <div class="reader-reply-group">
+          <button type="button" class="ghost-btn reader-reply btn-reply" title="${esc(t('reader.reply'))}" aria-label="${esc(t('reader.reply'))}">${icon('reply', 14)}<span>${esc(t('reader.reply'))}</span></button>
+          ${replyAll ? `<button type="button" class="ghost-btn reader-reply btn-reply-all" title="${esc(t('reader.replyAll'))}" aria-label="${esc(t('reader.replyAll'))}">${icon('replyAll', 14)}<span>${esc(t('reader.replyAll'))}</span></button>` : ''}
+        </div>
       </div>
     </div>
     ${banners.join('')}
@@ -1286,6 +1307,7 @@ function bindReaderEvents(root, msg, rerender) {
   root.querySelector('#btn-reader-back')?.addEventListener('click', () => document.body.classList.remove('reading'));
   root.querySelector('.btn-reader-star')?.addEventListener('click', () => toggleStar(msg.id));
   root.querySelector('.btn-reply')?.addEventListener('click', () => openReplyCompose(msg));
+  root.querySelector('.btn-reply-all')?.addEventListener('click', () => openReplyCompose(msg, { all: true }));
   root.querySelector('.btn-show-images')?.addEventListener('click', () => {
     state.allowImages = true;
     rerender();
@@ -1315,21 +1337,70 @@ function readFileBase64(file) {
 
 function parseAddressList(raw) {
   const out = [];
+  const pushSegment = (seg) => {
+    const addr = trimInput(seg);
+    if (!addr) return;
+    if (!/[<>"]/.test(addr)) {
+      const parts = addr.split(/\s+/).filter(Boolean);
+      if (parts.length > 1 && parts.every((p) => p.includes('@'))) {
+        out.push(...parts);
+        return;
+      }
+    }
+    out.push(addr);
+  };
   let cur = '';
   let inQuote = false;
   for (const ch of String(raw ?? '')) {
     if (ch === '"') inQuote = !inQuote;
     if (!inQuote && (ch === ',' || ch === '，' || ch === ';' || ch === '；')) {
-      const addr = trimInput(cur);
-      if (addr) out.push(addr);
+      pushSegment(cur);
       cur = '';
     } else {
       cur += ch;
     }
   }
-  const last = trimInput(cur);
-  if (last) out.push(last);
+  pushSegment(cur);
   return out;
+}
+
+function uniqueAddresses(list, exclude = new Set()) {
+  const out = [];
+  const seen = new Set(exclude);
+  for (const item of list || []) {
+    const addr = trimInput(typeof item === 'string' ? item : item?.address);
+    if (!addr) continue;
+    const key = addr.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(addr);
+  }
+  return out;
+}
+
+function computeReplyRecipients(msg, { all = false } = {}) {
+  if (!all) {
+    const primary = trimInput(msg.replyTo?.[0]?.address || msg.from?.[0]?.address);
+    return { to: primary ? [primary] : [], cc: [] };
+  }
+  const acct = state.accounts.find((a) => a.id === msg.accountId);
+  const self = trimInput(acct?.email).toLowerCase();
+  const selfSet = self ? new Set([self]) : new Set();
+
+  let to = uniqueAddresses(msg.replyTo);
+  if (to.length === 0) to = uniqueAddresses(msg.from, selfSet);
+  if (to.length === 0) to = uniqueAddresses(msg.to, selfSet);
+  if (to.length === 0) to = uniqueAddresses(msg.from);
+
+  const ccExclude = new Set(selfSet);
+  for (const addr of to) ccExclude.add(addr.toLowerCase());
+  const cc = uniqueAddresses([...(msg.to || []), ...(msg.cc || [])], ccExclude);
+  return { to, cc };
+}
+
+function canReplyAll(msg) {
+  const { to, cc } = computeReplyRecipients(msg, { all: true });
+  return cc.length > 0 || to.length > 1;
 }
 
 function replySubject(subject) {
@@ -1351,27 +1422,34 @@ function buildReplyQuote(msg) {
   return `\n\n${marker}\n${quoted}`;
 }
 
-function openReplyCompose(msg) {
-  const recipient = msg.replyTo?.[0]?.address || msg.from?.[0]?.address || '';
+function openReplyCompose(msg, { all = false } = {}) {
+  const { to, cc } = computeReplyRecipients(msg, { all });
   const subject = replySubject(msg.subject);
   const body = buildReplyQuote(msg);
   const attachments = [];
+  const title = all ? t('compose.titleAll') : t('compose.title');
   const root = $('modal-root');
   root.innerHTML = `
     <div class="modal-overlay">
       <div class="modal wide" role="dialog" aria-modal="true" aria-labelledby="reply-title">
         <div class="modal-head">
-          <h2 id="reply-title">${esc(t('compose.title'))}</h2>
+          <h2 id="reply-title">${esc(title)}</h2>
           <button type="button" class="icon-btn" id="reply-close" title="${esc(t('common.cancel'))}" aria-label="${esc(t('common.cancel'))}">${icon('x', 16)}</button>
         </div>
         <form id="reply-form" novalidate>
           <div class="modal-body form">
             <label><span>${esc(t('compose.to'))}</span>
-              <input id="reply-to" type="text" value="${esc(recipient)}" autocomplete="off" spellcheck="false">
+              <input id="reply-to" type="text" value="${esc(to.join(', '))}" autocomplete="off" spellcheck="false">
             </label>
-            <label><span>${esc(t('compose.cc'))}</span>
-              <input id="reply-cc" type="text" value="" placeholder="${esc(t('compose.ccPlaceholder'))}" autocomplete="off" spellcheck="false">
-            </label>
+            <div class="field-group">
+              <div class="field-head">
+                <label for="reply-cc">${esc(t('compose.cc'))}</label>
+                <button type="button" class="field-add-btn" id="reply-cc-add" title="${esc(t('compose.addCc'))}" aria-label="${esc(t('compose.addCc'))}">${icon('plus', 13)}<span>${esc(t('compose.addCc'))}</span></button>
+              </div>
+              <div id="reply-cc-list" class="cc-input-list">
+                <input id="reply-cc" class="reply-cc-input" type="text" value="${esc(cc.join(', '))}" placeholder="${esc(t('compose.ccPlaceholder'))}" autocomplete="off" spellcheck="false">
+              </div>
+            </div>
             <label><span>${esc(t('compose.subject'))}</span>
               <input id="reply-subject" type="text" value="${esc(subject)}">
             </label>
@@ -1399,7 +1477,25 @@ function openReplyCompose(msg) {
   const attBox = $('reply-attachments');
   const fileInput = $('reply-files');
   const attachBtn = $('reply-attach');
+  const ccListBox = $('reply-cc-list');
+  const ccAddBtn = $('reply-cc-add');
   const modal = root.querySelector('.modal');
+
+  ccAddBtn.addEventListener('click', () => {
+    if ($('reply-send')?.disabled) return;
+    const row = document.createElement('div');
+    row.className = 'cc-extra-row';
+    row.innerHTML = `
+      <input class="reply-cc-input" type="text" placeholder="${esc(t('compose.ccExtraPlaceholder'))}" autocomplete="off" spellcheck="false">
+      <button type="button" class="icon-btn cc-remove-btn" title="${esc(t('compose.removeCc'))}" aria-label="${esc(t('compose.removeCc'))}">${icon('x', 14)}</button>`;
+    ccListBox.appendChild(row);
+    row.querySelector('input')?.focus();
+  });
+  ccListBox.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('.cc-remove-btn');
+    if (!btn || btn.disabled) return;
+    btn.closest('.cc-extra-row')?.remove();
+  });
 
   function renderAttachments() {
     if (!attachments.length) {
@@ -1496,19 +1592,28 @@ async function submitReply(msg, attachments, ev) {
     $('reply-to').focus();
     return;
   }
-  const ccList = parseAddressList($('reply-cc').value);
-  $('reply-cc').value = ccList.join(', ');
+  const ccInputs = Array.from(document.querySelectorAll('#reply-cc-list .reply-cc-input'));
+  const ccRaw = [];
+  for (const input of ccInputs) {
+    const parsed = parseAddressList(input.value);
+    input.value = parsed.join(', ');
+    ccRaw.push(...parsed);
+  }
+  const ccList = uniqueAddresses(ccRaw);
   const subject = trimInput($('reply-subject').value);
   $('reply-subject').value = subject;
   const text = $('reply-text').value;
   const sendBtn = $('reply-send');
   const cancelBtn = $('reply-cancel');
   const attachBtn = $('reply-attach');
+  const ccAddBtn = $('reply-cc-add');
   if (sendBtn.disabled) return;
   const setBusy = (busy) => {
     sendBtn.disabled = busy;
     cancelBtn.disabled = busy;
     attachBtn.disabled = busy;
+    if (ccAddBtn) ccAddBtn.disabled = busy;
+    document.querySelectorAll('#reply-cc-list .cc-remove-btn').forEach((b) => { b.disabled = busy; });
     document.querySelectorAll('#reply-attachments .compose-att-remove').forEach((b) => { b.disabled = busy; });
     sendBtn.textContent = busy ? t('compose.sending') : t('compose.send');
   };
