@@ -13,11 +13,11 @@ menus:
 ---
 
 Pigeon 是一个简单、美观、实用的邮件客户端，同时为 AI Agent 提供 REST API 与
-MCP 接口。以下功能全部装在一个 Go 二进制里。
+MCP 接口。以下功能全部装在一个二进制里。
 
 ## 单一二进制，零部署负担
 
-- **单个静态二进制。** Web UI、REST API、MCP Server 与 CLI 都在同一个 Go
+- **单个静态二进制。** Web UI、REST API、MCP Server 与 CLI 都在同一个
   可执行文件中——无需外部数据库，也没有前端构建链。
 - **一条命令启动。** `pigeon serve` 后浏览器打开 `http://127.0.0.1:8787`
   即可使用；数据保存在 `~/.pigeon`。

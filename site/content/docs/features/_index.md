@@ -13,12 +13,12 @@ menus:
 ---
 
 Pigeon is a simple, beautiful, practical email client, with a REST API and
-MCP for AI agents. Everything below ships in one Go binary.
+MCP for AI agents. Everything below ships in one binary.
 
 ## One binary, zero setup
 
 - **Single static binary.** The web UI, REST API, MCP server and CLI live in
-  one Go executable — no external database, no frontend build chain.
+  one executable — no external database, no frontend build chain.
 - **One command to run.** `pigeon serve` opens the web UI at
   `http://127.0.0.1:8787`; data lives in `~/.pigeon`.
 - **One-line install.** An install script downloads the latest release for
