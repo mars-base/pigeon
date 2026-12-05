@@ -133,12 +133,16 @@ func etagAssets(webFS fs.FS, next http.Handler) http.Handler {
 	})
 }
 
-func isLoopback(r *http.Request) bool {
+func remoteHost(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		host = r.RemoteAddr
+		return r.RemoteAddr
 	}
-	ip := net.ParseIP(host)
+	return host
+}
+
+func isLoopback(r *http.Request) bool {
+	ip := net.ParseIP(remoteHost(r))
 	return ip != nil && ip.IsLoopback()
 }
 
@@ -256,7 +260,7 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 		start := time.Now()
 		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
 		next.ServeHTTP(sw, r)
-		s.Log.Info("http", "method", r.Method, "path", r.URL.Path, "status", sw.status,
+		s.Log.Info("http", "method", r.Method, "remote", remoteHost(r), "path", r.URL.Path, "status", sw.status,
 			"dur", time.Since(start).Round(time.Millisecond))
 	})
 }
