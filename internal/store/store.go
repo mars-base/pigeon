@@ -122,6 +122,7 @@ type Token struct {
 	Name       string `json:"name"`
 	CreatedAt  int64  `json:"createdAt"`
 	LastUsedAt int64  `json:"lastUsedAt"`
+	ExpiresAt  int64  `json:"expiresAt"` // Unix seconds; 0 means the token never expires
 }
 
 type ListOptions struct {
@@ -227,7 +228,8 @@ CREATE TABLE IF NOT EXISTS tokens (
 	name         TEXT NOT NULL,
 	token_hash   TEXT NOT NULL,
 	created_at   INTEGER NOT NULL,
-	last_used_at INTEGER NOT NULL DEFAULT 0
+	last_used_at INTEGER NOT NULL DEFAULT 0,
+	expires_at   INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS settings (
@@ -299,33 +301,42 @@ func (s *Store) SecretKey() []byte {
 	return slices.Clone(s.key)
 }
 
-func migrate(db *sql.DB) error {
-	rows, err := db.Query(`PRAGMA table_info(messages)`)
+func hasColumn(db *sql.DB, table, column string) (bool, error) {
+	rows, err := db.Query(`PRAGMA table_info(` + table + `)`)
 	if err != nil {
-		return err
+		return false, err
 	}
-	hasReplyTo := false
+	defer rows.Close()
 	for rows.Next() {
 		var cid, notnull, pk int
 		var name, ctype string
 		var dflt sql.NullString
 		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
-			rows.Close()
-			return err
+			return false, err
 		}
-		if name == "reply_to" {
-			hasReplyTo = true
+		if name == column {
+			return true, nil
 		}
 	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return err
-	}
-	if err := rows.Close(); err != nil {
+	return false, rows.Err()
+}
+
+func migrate(db *sql.DB) error {
+	hasReplyTo, err := hasColumn(db, "messages", "reply_to")
+	if err != nil {
 		return err
 	}
 	if !hasReplyTo {
 		if _, err := db.Exec(`ALTER TABLE messages ADD COLUMN reply_to TEXT NOT NULL DEFAULT '[]'`); err != nil {
+			return err
+		}
+	}
+	hasExpiresAt, err := hasColumn(db, "tokens", "expires_at")
+	if err != nil {
+		return err
+	}
+	if !hasExpiresAt {
+		if _, err := db.Exec(`ALTER TABLE tokens ADD COLUMN expires_at INTEGER NOT NULL DEFAULT 0`); err != nil {
 			return err
 		}
 	}
@@ -1082,7 +1093,9 @@ func randomHex(n int) string {
 	return hex.EncodeToString(b)
 }
 
-func (s *Store) CreateToken(name string) (string, *Token, error) {
+// CreateToken issues a token that expires at the given Unix time. Pass 0 to
+// create a token that never expires.
+func (s *Store) CreateToken(name string, expiresAt int64) (string, *Token, error) {
 	if strings.TrimSpace(name) == "" {
 		name = "api"
 	}
@@ -1092,12 +1105,15 @@ func (s *Store) CreateToken(name string) (string, *Token, error) {
 	token := "pigeon_" + randomHex(24)
 	id := randomHex(8)
 	now := time.Now().Unix()
-	_, err := s.db.Exec(`INSERT INTO tokens (id, name, token_hash, created_at) VALUES (?, ?, ?, ?)`,
-		id, name, hashToken(token), now)
+	if expiresAt < 0 {
+		expiresAt = 0
+	}
+	_, err := s.db.Exec(`INSERT INTO tokens (id, name, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?)`,
+		id, name, hashToken(token), now, expiresAt)
 	if err != nil {
 		return "", nil, err
 	}
-	return token, &Token{ID: id, Name: name, CreatedAt: now}, nil
+	return token, &Token{ID: id, Name: name, CreatedAt: now, ExpiresAt: expiresAt}, nil
 }
 
 // EnsureInitialToken creates a token named "initial" when none exist. It
@@ -1110,7 +1126,7 @@ func (s *Store) EnsureInitialToken() (string, bool, error) {
 	if n > 0 {
 		return "", false, nil
 	}
-	token, _, err := s.CreateToken("initial")
+	token, _, err := s.CreateToken("initial", 0)
 	if err != nil {
 		return "", false, err
 	}
@@ -1118,7 +1134,7 @@ func (s *Store) EnsureInitialToken() (string, bool, error) {
 }
 
 func (s *Store) ListTokens() ([]Token, error) {
-	rows, err := s.db.Query(`SELECT id, name, created_at, last_used_at FROM tokens ORDER BY created_at`)
+	rows, err := s.db.Query(`SELECT id, name, created_at, last_used_at, expires_at FROM tokens ORDER BY created_at`)
 	if err != nil {
 		return nil, err
 	}
@@ -1126,7 +1142,7 @@ func (s *Store) ListTokens() ([]Token, error) {
 	out := []Token{}
 	for rows.Next() {
 		var t Token
-		if err := rows.Scan(&t.ID, &t.Name, &t.CreatedAt, &t.LastUsedAt); err != nil {
+		if err := rows.Scan(&t.ID, &t.Name, &t.CreatedAt, &t.LastUsedAt, &t.ExpiresAt); err != nil {
 			return nil, err
 		}
 		out = append(out, t)
@@ -1161,11 +1177,13 @@ func (s *Store) ValidateToken(token string) bool {
 		return false
 	}
 	var id string
-	err := s.db.QueryRow(`SELECT id FROM tokens WHERE token_hash=?`, hashToken(token)).Scan(&id)
+	now := time.Now().Unix()
+	err := s.db.QueryRow(`SELECT id FROM tokens WHERE token_hash=? AND (expires_at=0 OR expires_at>?)`,
+		hashToken(token), now).Scan(&id)
 	if err != nil {
 		return false
 	}
-	_, _ = s.db.Exec(`UPDATE tokens SET last_used_at=? WHERE id=?`, time.Now().Unix(), id)
+	_, _ = s.db.Exec(`UPDATE tokens SET last_used_at=? WHERE id=?`, now, id)
 	return true
 }
 

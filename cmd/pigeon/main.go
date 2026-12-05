@@ -230,15 +230,29 @@ func tokenCmd(args []string) {
 	switch sub {
 	case "create":
 		name := fs.String("name", "api", "token name")
+		expire := fs.Int("expire", 0, "token lifetime in days (0 = never expires)")
 		fs.Parse(args[1:])
+		if *expire < 0 {
+			fmt.Fprintln(os.Stderr, "pigeon token create: --expire must be >= 0")
+			os.Exit(2)
+		}
+		var expiresAt int64
+		if *expire > 0 {
+			expiresAt = time.Now().AddDate(0, 0, *expire).Unix()
+		}
 		st := openStore(*data)
 		defer st.Close()
-		token, tok, err := st.CreateToken(*name)
+		token, tok, err := st.CreateToken(*name, expiresAt)
 		if err != nil {
 			fatal("create token", "error", err)
 		}
 		fmt.Println(token)
-		fmt.Fprintf(os.Stderr, "created token %s (%s)\n", tok.ID, tok.Name)
+		if tok.ExpiresAt == 0 {
+			fmt.Fprintf(os.Stderr, "created token %s (%s), never expires\n", tok.ID, tok.Name)
+		} else {
+			fmt.Fprintf(os.Stderr, "created token %s (%s), expires %s\n", tok.ID, tok.Name,
+				time.Unix(tok.ExpiresAt, 0).Format("2006-01-02 15:04"))
+		}
 	case "list":
 		fs.Parse(args[1:])
 		st := openStore(*data)
@@ -248,11 +262,11 @@ func tokenCmd(args []string) {
 			fatal("list tokens", "error", err)
 		}
 		w := tabwriter.NewWriter(os.Stdout, 2, 0, 2, ' ', 0)
-		fmt.Fprintln(w, "ID\tNAME\tCREATED\tLAST USED")
+		fmt.Fprintln(w, "ID\tNAME\tCREATED\tLAST USED\tEXPIRES")
 		for _, t := range tokens {
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", t.ID, t.Name,
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", t.ID, t.Name,
 				time.Unix(t.CreatedAt, 0).Format("2006-01-02 15:04"),
-				formatLastUsed(t.LastUsedAt))
+				formatLastUsed(t.LastUsedAt), formatExpiry(t.ExpiresAt))
 		}
 		w.Flush()
 	case "delete":
@@ -292,6 +306,17 @@ func formatLastUsed(unix int64) string {
 		return "never"
 	}
 	return time.Unix(unix, 0).Format("2006-01-02 15:04")
+}
+
+func formatExpiry(unix int64) string {
+	if unix == 0 {
+		return "never"
+	}
+	label := time.Unix(unix, 0).Format("2006-01-02 15:04")
+	if time.Now().Unix() >= unix {
+		return label + " (expired)"
+	}
+	return label
 }
 
 type digestOutput struct {

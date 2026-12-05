@@ -22,7 +22,8 @@ They are shown **once** at creation; only a SHA-256 hash is stored.
   "id": "3f6a1c9e",
   "name": "agent",
   "createdAt": 1764550000,
-  "lastUsedAt": 1764553600
+  "lastUsedAt": 1764553600,
+  "expiresAt": 0
 }
 ```
 
@@ -32,6 +33,7 @@ They are shown **once** at creation; only a SHA-256 hash is stored.
 | `name` | Label of 1–64 characters drawn from letters, digits, `-` and `_`, such as `agent` or `ci` |
 | `createdAt` | Unix seconds |
 | `lastUsedAt` | Unix seconds of the last successful authentication, `0` if never used |
+| `expiresAt` | Unix seconds after which the token stops working; `0` means it never expires |
 
 Tokens themselves always start with `pigeon_` and are only returned by the
 creation call.
@@ -39,8 +41,12 @@ creation call.
 ## Create a token
 
 ```bash
-pigeon token create --name agent   # token to stdout, id/name to stderr
+pigeon token create --name agent              # never expires
+pigeon token create --name agent --expire 30  # expires in 30 days
 ```
+
+Tokens never expire unless `--expire DAYS` is given. An expired token is
+rejected like an invalid one (`401`) the moment it lapses.
 
 `pigeon serve` also creates an `initial` token on first start and prints it in
 the log exactly once. This only happens while the `tokens` table is empty —
@@ -52,16 +58,19 @@ The REST API is equivalent — `POST /api/tokens`:
 ```bash
 curl -X POST http://127.0.0.1:8787/api/tokens \
   -H 'Content-Type: application/json' \
-  -d '{"name": "agent"}'
+  -d '{"name": "agent", "expireDays": 30}'
 ```
 
 ```json
 {
   "token": "pigeon_edf58beef210f1462bc3fcc35c8589acf4f7b555c4313017",
   "id": "3f6a1c9e",
-  "name": "agent"
+  "name": "agent",
+  "expiresAt": 1767145600
 }
 ```
+
+Omit `expireDays` (or pass `0`) for a token that never expires.
 
 Store the `token` value now — it cannot be retrieved again. If it is lost,
 revoke the token and create a new one.
@@ -73,9 +82,9 @@ pigeon token list
 ```
 
 ```
-ID                NAME     CREATED           LAST USED
-e7f7e83b68bd02a6  initial  2026-12-01 18:16  2026-12-02 15:48
-97934e60b55cb9bf  e2e      2026-12-01 18:21  2026-12-03 09:42
+ID                NAME     CREATED           LAST USED  EXPIRES
+e7f7e83b68bd02a6  initial  2026-12-01 18:16  2026-12-02 15:48  never
+97934e60b55cb9bf  e2e      2026-12-01 18:21  2026-12-03 09:42  2026-12-31 18:21
 ```
 
 The plaintext token is never shown: the database stores only its SHA-256

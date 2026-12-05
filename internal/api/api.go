@@ -862,12 +862,21 @@ func (s *Server) handleListTokens(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleCreateToken(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Name string `json:"name"`
+		Name       string `json:"name"`
+		ExpireDays int    `json:"expireDays"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	token, tok, err := s.Store.CreateToken(req.Name)
+	if req.ExpireDays < 0 {
+		writeError(w, http.StatusBadRequest, "expireDays must be >= 0")
+		return
+	}
+	var expiresAt int64
+	if req.ExpireDays > 0 {
+		expiresAt = time.Now().AddDate(0, 0, req.ExpireDays).Unix()
+	}
+	token, tok, err := s.Store.CreateToken(req.Name, expiresAt)
 	if err != nil {
 		if errors.Is(err, store.ErrInvalidTokenName) {
 			writeError(w, http.StatusBadRequest, err.Error())
@@ -876,7 +885,9 @@ func (s *Server) handleCreateToken(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"token": token, "id": tok.ID, "name": tok.Name})
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"token": token, "id": tok.ID, "name": tok.Name, "expiresAt": tok.ExpiresAt,
+	})
 }
 
 func (s *Server) handleDeleteToken(w http.ResponseWriter, r *http.Request) {

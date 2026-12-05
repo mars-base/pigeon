@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func newTestStore(t *testing.T) *Store {
@@ -566,7 +567,7 @@ func TestSetFlagsUpdatesUnreadCount(t *testing.T) {
 func TestTokens(t *testing.T) {
 	s := newTestStore(t)
 
-	token, tok, err := s.CreateToken("ci")
+	token, tok, err := s.CreateToken("ci", 0)
 	if err != nil {
 		t.Fatalf("CreateToken: %v", err)
 	}
@@ -610,7 +611,7 @@ func TestTokens(t *testing.T) {
 	}
 
 	for range 2 {
-		if _, _, err := s.CreateToken("dup"); err != nil {
+		if _, _, err := s.CreateToken("dup", 0); err != nil {
 			t.Fatalf("CreateToken dup: %v", err)
 		}
 	}
@@ -623,16 +624,48 @@ func TestTokens(t *testing.T) {
 	}
 }
 
+func TestTokenExpiry(t *testing.T) {
+	s := newTestStore(t)
+
+	expired, _, err := s.CreateToken("old", time.Now().Add(-time.Minute).Unix())
+	if err != nil {
+		t.Fatalf("CreateToken expired: %v", err)
+	}
+	if s.ValidateToken(expired) {
+		t.Fatal("expired token accepted")
+	}
+
+	expiresAt := time.Now().Add(time.Hour).Unix()
+	live, tok, err := s.CreateToken("fresh", expiresAt)
+	if err != nil {
+		t.Fatalf("CreateToken live: %v", err)
+	}
+	if tok.ExpiresAt != expiresAt {
+		t.Fatalf("ExpiresAt = %d, want %d", tok.ExpiresAt, expiresAt)
+	}
+	if !s.ValidateToken(live) {
+		t.Fatal("live token rejected")
+	}
+
+	list, err := s.ListTokens()
+	if err != nil {
+		t.Fatalf("ListTokens: %v", err)
+	}
+	if len(list) != 2 || list[0].ExpiresAt == 0 || list[1].ExpiresAt != expiresAt {
+		t.Fatalf("ListTokens = %+v", list)
+	}
+}
+
 func TestCreateTokenNameValidation(t *testing.T) {
 	s := newTestStore(t)
 
 	for _, name := range []string{"a", "agent", "Agent-01", "snake_case", strings.Repeat("a", 64)} {
-		if _, _, err := s.CreateToken(name); err != nil {
+		if _, _, err := s.CreateToken(name, 0); err != nil {
 			t.Fatalf("CreateToken(%q) error = %v", name, err)
 		}
 	}
 	for _, name := range []string{"has space", "中文", "bad!", "semi;colon", "ci/run", strings.Repeat("a", 65)} {
-		if _, _, err := s.CreateToken(name); !errors.Is(err, ErrInvalidTokenName) {
+		if _, _, err := s.CreateToken(name, 0); !errors.Is(err, ErrInvalidTokenName) {
 			t.Fatalf("CreateToken(%q) error = %v, want ErrInvalidTokenName", name, err)
 		}
 	}

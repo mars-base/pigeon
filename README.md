@@ -197,7 +197,8 @@ pigeon digest                    # 打印收件箱摘要（最近 10 封）
 pigeon digest --unread --limit 5 # 只看 5 封未读
 pigeon digest --sync --json      # 先同步再到输出 JSON
 pigeon digest --mailbox Sent     # 查看已发送
-pigeon token create --name ci    # 创建 API Token（仅输出一次）
+pigeon token create --name ci    # 创建 API Token（默认永久有效，仅输出一次）
+pigeon token create --name ci --expire 30  # 创建 30 天后过期的 Token
 pigeon token list                # 列出 Token
 pigeon backup                    # 备份数据库与 secret.key 为 tar.gz
 pigeon restore -f FILE           # 从 tar.gz 备份恢复数据库与 secret.key

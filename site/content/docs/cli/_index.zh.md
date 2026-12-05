@@ -86,10 +86,13 @@ pigeon digest --mailbox Sent           # 查看已发送
 ## token
 
 ```bash
-pigeon token create --name agent   # 创建；Token 只向 stdout 输出一次
-pigeon token list                  # id、名称、创建与最近使用时间
+pigeon token create --name agent              # 创建；Token 只向 stdout 输出一次
+pigeon token create --name agent --expire 30  # 同上，但 Token 30 天后过期
+pigeon token list                  # id、名称、创建、最近使用与过期时间
 pigeon token delete <id>           # 吊销
 ```
+
+不传 `--expire 天数` 时 Token 永久有效。
 
 同样的操作也通过 REST API 提供，见 [Token 与鉴权](../tokens/)。
 

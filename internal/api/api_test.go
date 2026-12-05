@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/mars-base/pigeon/internal/mailer"
 	"github.com/mars-base/pigeon/internal/store"
@@ -101,7 +102,7 @@ func TestAuth(t *testing.T) {
 		t.Fatalf("loopback without token status = %d, want 200", rec.Code)
 	}
 
-	token, _, err := s.Store.CreateToken("test")
+	token, _, err := s.Store.CreateToken("test", 0)
 	if err != nil {
 		t.Fatalf("CreateToken: %v", err)
 	}
@@ -125,7 +126,7 @@ func TestAuth(t *testing.T) {
 
 func TestSessionAuth(t *testing.T) {
 	s, h := newTestHandler(t)
-	token, tok, err := s.Store.CreateToken("browser")
+	token, tok, err := s.Store.CreateToken("browser", 0)
 	if err != nil {
 		t.Fatalf("CreateToken: %v", err)
 	}
@@ -528,12 +529,33 @@ func TestTokenAPI(t *testing.T) {
 		t.Fatalf("create token status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 	created := decode[struct {
-		Token string `json:"token"`
-		ID    string `json:"id"`
-		Name  string `json:"name"`
+		Token     string `json:"token"`
+		ID        string `json:"id"`
+		Name      string `json:"name"`
+		ExpiresAt int64  `json:"expiresAt"`
 	}](t, rec)
 	if !strings.HasPrefix(created.Token, "pigeon_") || created.Name != "cli" {
 		t.Fatalf("created token = %+v", created)
+	}
+	if created.ExpiresAt != 0 {
+		t.Fatalf("token without expireDays expires at %d, want 0 (never)", created.ExpiresAt)
+	}
+
+	before := time.Now().Unix()
+	rec = request(t, h, http.MethodPost, "/api/tokens", map[string]any{"name": "temp", "expireDays": 30}, loopbackAddr, "")
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create expiring token status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	expiring := decode[struct {
+		ExpiresAt int64 `json:"expiresAt"`
+	}](t, rec)
+	if got, want := expiring.ExpiresAt, before+30*24*60*60; got < want || got > want+60 {
+		t.Fatalf("expiresAt = %d, want about %d", got, want)
+	}
+
+	rec = request(t, h, http.MethodPost, "/api/tokens", map[string]any{"name": "bad", "expireDays": -1}, loopbackAddr, "")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("negative expireDays status = %d, want 400", rec.Code)
 	}
 
 	rec = request(t, h, http.MethodPost, "/api/tokens", map[string]any{"name": "bad name!"}, loopbackAddr, "")
@@ -542,7 +564,7 @@ func TestTokenAPI(t *testing.T) {
 	}
 
 	rec = request(t, h, http.MethodGet, "/api/tokens", nil, loopbackAddr, "")
-	if got := decode[[]store.Token](t, rec); len(got) != 1 || got[0].ID != created.ID {
+	if got := decode[[]store.Token](t, rec); len(got) != 2 || got[0].ID != created.ID && got[1].ID != created.ID {
 		t.Fatalf("tokens = %+v", got)
 	}
 

@@ -89,10 +89,13 @@ for details and restrictions.
 ## token
 
 ```bash
-pigeon token create --name agent   # create; the token is printed once to stdout
-pigeon token list                  # id, name, created and last-used times
+pigeon token create --name agent              # create; the token is printed once to stdout
+pigeon token create --name agent --expire 30  # same, but the token expires in 30 days
+pigeon token list                  # id, name, created, last-used and expiry times
 pigeon token delete <id>           # revoke
 ```
+
+Tokens never expire unless `--expire DAYS` is given.
 
 The same operations are available over the REST API; see
 [Tokens & Auth](../tokens/).

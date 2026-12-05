@@ -22,7 +22,8 @@ API Token 用于鉴权不来自回环地址的客户端。Token 只在创建时�
   "id": "3f6a1c9e",
   "name": "agent",
   "createdAt": 1764550000,
-  "lastUsedAt": 1764553600
+  "lastUsedAt": 1764553600,
+  "expiresAt": 0
 }
 ```
 
@@ -32,14 +33,18 @@ API Token 用于鉴权不来自回环地址的客户端。Token 只在创建时�
 | `name` | 由 1–64 个字母、数字、`-` 或 `_` 组成的标签，如 `agent`、`ci` |
 | `createdAt` | Unix 秒 |
 | `lastUsedAt` | 最近一次成功鉴权的 Unix 秒；从未使用时为 `0` |
+| `expiresAt` | 过期时间（Unix 秒），到期后 Token 失效；`0` 表示永久有效 |
 
 Token 本身以 `pigeon_` 开头，只会在创建接口中返回。
 
 ## 创建 Token
 
 ```bash
-pigeon token create --name agent   # Token 输出到 stdout，id/name 到 stderr
+pigeon token create --name agent              # 永久有效
+pigeon token create --name agent --expire 30  # 30 天后过期
 ```
+
+不传 `--expire 天数` 时 Token 永久有效；到期后与无效 Token 一样被拒绝（`401`）。
 
 `pigeon serve` 首次启动时也会创建名为 `initial` 的初始 Token，并在日志中
 打印一次。这仅在 `tokens` 表为空时发生——之后的启动不会重复生成；如果删除了
@@ -50,16 +55,19 @@ REST API 等价——`POST /api/tokens`：
 ```bash
 curl -X POST http://127.0.0.1:8787/api/tokens \
   -H 'Content-Type: application/json' \
-  -d '{"name": "agent"}'
+  -d '{"name": "agent", "expireDays": 30}'
 ```
 
 ```json
 {
   "token": "pigeon_edf58beef210f1462bc3fcc35c8589acf4f7b555c4313017",
   "id": "3f6a1c9e",
-  "name": "agent"
+  "name": "agent",
+  "expiresAt": 1767145600
 }
 ```
+
+省略 `expireDays`（或传 `0`）即为永久有效的 Token。
 
 请立即保存 `token`——之后无法再次获取。丢失后只能吊销并新建。
 
@@ -70,9 +78,9 @@ pigeon token list
 ```
 
 ```
-ID                NAME     CREATED           LAST USED
-e7f7e83b68bd02a6  initial  2026-12-01 18:16  2026-12-02 15:48
-97934e60b55cb9bf  e2e      2026-12-01 18:21  2026-12-03 09:42
+ID                NAME     CREATED           LAST USED  EXPIRES
+e7f7e83b68bd02a6  initial  2026-12-01 18:16  2026-12-02 15:48  never
+97934e60b55cb9bf  e2e      2026-12-01 18:21  2026-12-03 09:42  2026-12-31 18:21
 ```
 
 列表中不会显示 Token 明文：数据库只保存其 SHA-256 哈希，创建后密钥无法
