@@ -114,6 +114,14 @@ func TestAuth(t *testing.T) {
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("remote with bad token status = %d, want 401", rec.Code)
 	}
+	rec = request(t, h, http.MethodGet, "/api/accounts", nil, loopbackAddr, token)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("loopback with valid token status = %d, want 200", rec.Code)
+	}
+	rec = request(t, h, http.MethodGet, "/api/accounts", nil, loopbackAddr, "pigeon_bogus")
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("loopback with bad token status = %d, want 401", rec.Code)
+	}
 
 	rec = request(t, h, http.MethodOptions, "/api/accounts", nil, remoteAddr, "")
 	if rec.Code != http.StatusNoContent {
@@ -196,6 +204,16 @@ func TestSessionAuth(t *testing.T) {
 	// CSRF: cookie-authenticated writes need a matching Origin.
 	withCookie := func(req *http.Request) { req.AddCookie(c) }
 	evilOrigin := func(req *http.Request) { req.Header.Set("Origin", "http://evil.example") }
+	expiredToken, _, err := s.Store.CreateToken("expired", time.Now().Add(-time.Minute).Unix())
+	if err != nil {
+		t.Fatalf("CreateToken expired: %v", err)
+	}
+	withExpiredCookie := func(req *http.Request) {
+		req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: expiredToken})
+	}
+	withExpiredBearer := func(req *http.Request) {
+		req.Header.Set("Authorization", "Bearer "+expiredToken)
+	}
 	cases := []struct {
 		name   string
 		method string
@@ -220,8 +238,13 @@ func TestSessionAuth(t *testing.T) {
 				req.Header.Set("Authorization", "Bearer "+token)
 				evilOrigin(req)
 			}, http.StatusOK},
-		{"loopback write cross-origin", http.MethodPut, "/api/settings", map[string]string{"lang": "zh"}, loopbackAddr,
-			func(req *http.Request) { withCookie(req); evilOrigin(req) }, http.StatusOK},
+		{"loopback cookie write cross-origin", http.MethodPut, "/api/settings", map[string]string{"lang": "zh"}, loopbackAddr,
+			func(req *http.Request) { withCookie(req); evilOrigin(req) }, http.StatusForbidden},
+		{"loopback without credentials", http.MethodPut, "/api/settings", map[string]string{"lang": "zh"}, loopbackAddr,
+			evilOrigin, http.StatusOK},
+		{"loopback expired bearer", http.MethodGet, "/api/accounts", nil, loopbackAddr, withExpiredBearer, http.StatusUnauthorized},
+		{"loopback expired cookie", http.MethodGet, "/api/accounts", nil, loopbackAddr, withExpiredCookie, http.StatusUnauthorized},
+		{"remote expired bearer", http.MethodGet, "/api/accounts", nil, remoteAddr, withExpiredBearer, http.StatusUnauthorized},
 	}
 	for _, tc := range cases {
 		rec = do(t, h, tc.method, tc.path, tc.body, tc.remote, tc.mutate)

@@ -142,20 +142,29 @@ func isLoopback(r *http.Request) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-// auth allows loopback requests and otherwise requires a bearer token or a
-// signed-in browser session (cookie).
+// auth requires a valid bearer token or signed-in browser session. Loopback
+// requests without credentials pass; credentials presented on any request,
+// loopback included, must validate so expired tokens never work.
 func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if isLoopback(r) {
-			next(w, r)
+		token := bearerToken(r)
+		var cookie *http.Cookie
+		if c, err := r.Cookie(sessionCookieName); err == nil && c.Value != "" {
+			cookie = c
+		}
+		if token == "" && cookie == nil {
+			if isLoopback(r) {
+				next(w, r)
+				return
+			}
+			writeError(w, http.StatusUnauthorized, "unauthorized: sign in on the web UI or pass a valid API token as a bearer token")
 			return
 		}
-		token := bearerToken(r)
 		if token != "" && s.Store.ValidateToken(token) {
 			next(w, r)
 			return
 		}
-		if c, err := r.Cookie(sessionCookieName); err == nil && c.Value != "" && s.Store.ValidateToken(c.Value) {
+		if cookie != nil && s.Store.ValidateToken(cookie.Value) {
 			if !originAllowed(r) {
 				writeError(w, http.StatusForbidden, "forbidden: cross-origin request with cookie authentication")
 				return
@@ -163,7 +172,7 @@ func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 			next(w, r)
 			return
 		}
-		writeError(w, http.StatusUnauthorized, "unauthorized: sign in on the web UI or pass a valid API token as a bearer token")
+		writeError(w, http.StatusUnauthorized, "unauthorized: invalid or expired token")
 	}
 }
 

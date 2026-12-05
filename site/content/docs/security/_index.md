@@ -51,6 +51,9 @@ in the data directory; `chmod 700` on it is a sensible baseline.
 
 The loopback test uses the TCP **remote address**. Consequences:
 
+- Credentials are still checked when a loopback request carries them: an
+  expired or revoked bearer token or session cookie yields `401` even from
+  `127.0.0.1`; only requests without any credentials use the exemption.
 - **Same-host reverse proxy**: a proxy connecting from `127.0.0.1` is trusted,
   so the API is effectively unauthenticated behind it. Either authenticate at
   the proxy or run Pigeon somewhere its clients are not loopback (for example

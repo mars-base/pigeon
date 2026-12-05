@@ -155,6 +155,10 @@ revoking the token logs every signed-in browser out immediately.
 | Any other address | Valid `Authorization: Bearer pigeon_…` header or signed-in web session |
 | `/api/health` | Always public |
 
+Credentials are always checked when present: a loopback request that carries
+an expired or revoked bearer token or session cookie gets `401`, so expired
+tokens never work regardless of where the request comes from.
+
 The loopback exemption is based on the **TCP remote address**, not on
 `X-Forwarded-For`. When Pigeon runs behind a reverse proxy on the same host,
 the proxy's loopback connection is trusted — protect the site at the proxy
