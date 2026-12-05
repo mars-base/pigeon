@@ -1,0 +1,304 @@
+/* Pigeon home page — cyber-blue tech styling, scoped to body.td-home so the
+   documentation pages keep following the reader's preset and colour mode. */
+
+body.td-home {
+  --tg-bg: #050a12;
+  --tg-bg-soft: #081120;
+  --tg-surface: #0a1524;
+  --tg-line: rgba(94, 234, 255, 0.14);
+  --tg-line-strong: rgba(94, 234, 255, 0.38);
+  --tg-cyan: #22d3ee;
+  --tg-cyan-soft: #67e8f9;
+  --tg-violet: #8b9cf9;
+  --tg-ink: #e6f1ff;
+  --tg-soft: #9db3c8;
+  --tg-muted: #6c8298;
+
+  /* Fixed dark canvas: the home page is the product's hero surface and does
+     not follow the site-wide light/dark switch. */
+  --bs-body-bg: var(--tg-bg);
+  --bs-body-bg-rgb: 5, 10, 18;
+  --bs-body-color: var(--tg-ink);
+  --bs-body-color-rgb: 230, 241, 255;
+  --bs-emphasis-color: #f2f9ff;
+  --bs-emphasis-color-rgb: 242, 249, 255;
+  --bs-secondary-color: var(--tg-soft);
+  --bs-secondary-color-rgb: 157, 179, 200;
+  --bs-tertiary-color: var(--tg-muted);
+  --bs-tertiary-color-rgb: 108, 130, 152;
+  --bs-secondary-bg: var(--tg-bg-soft);
+  --bs-secondary-bg-rgb: 8, 17, 32;
+  --bs-tertiary-bg: #0d1a2b;
+  --bs-tertiary-bg-rgb: 13, 26, 43;
+  --bs-border-color: var(--tg-line);
+  --bs-border-color-translucent: var(--tg-line);
+  --bs-link-color: #67c7ff;
+  --bs-link-hover-color: #9ee6ff;
+  --bs-link-color-rgb: 103, 199, 255;
+  --bs-link-hover-color-rgb: 158, 230, 255;
+  --bs-code-color: #7de3f4;
+
+  --td-brand-header-bg: rgba(5, 10, 18, 0.74);
+  --td-brand-mark-gradient: linear-gradient(115deg, #7de3f4, #67c7ff 46%, #8b9cf9);
+  --td-brand-silk: #8aa7c4;
+  --td-brand-copper: var(--tg-cyan);
+  --td-brand-copper-dim: rgba(34, 211, 238, 0.4);
+  --td-brand-line-strong: var(--tg-line-strong);
+  --td-brand-elev: var(--tg-surface);
+  --td-brand-shadow-sm: 0 1px 0 rgba(94, 234, 255, 0.12), 0 12px 30px rgba(0, 4, 12, 0.5);
+  --td-brand-shadow-md: 0 22px 60px rgba(0, 4, 12, 0.65);
+
+  background: var(--tg-bg);
+  color: var(--tg-ink);
+}
+
+body.td-home ::selection {
+  background: rgba(34, 211, 238, 0.28);
+  color: #f4fcff;
+}
+
+body.td-home .td-site-header {
+  border-bottom-color: rgba(94, 234, 255, 0.12);
+}
+
+body.td-home .td-site-header::after {
+  background: linear-gradient(to bottom, rgba(5, 10, 18, 0.85), transparent);
+}
+
+/* ---- landing tokens ------------------------------------------------------ */
+
+body.td-home .td-landing-landing {
+  --td-grid: rgba(94, 234, 255, 0.05);
+  --td-terminal: #040910;
+  --td-terminal-line: rgba(94, 234, 255, 0.22);
+  --td-line: var(--tg-line);
+  --td-line-strong: var(--tg-line-strong);
+  --td-paper: rgba(10, 21, 36, 0.78);
+  --td-ink: var(--tg-ink);
+  --td-soft: var(--tg-soft);
+  --td-muted: var(--tg-muted);
+  --td-blue: #67c7ff;
+  --td-blue-strong: #9ee6ff;
+  --td-copper: var(--tg-cyan);
+  --td-copper-dim: rgba(34, 211, 238, 0.42);
+  --td-primary-bg: linear-gradient(135deg, #22d3ee, #3b82f6);
+  --td-primary-bg-hover: linear-gradient(135deg, #67e8f9, #60a5fa);
+  --td-primary-fg: #03121a;
+  --td-primary-shadow: 0 8px 28px rgba(34, 211, 238, 0.28);
+  --td-primary-shadow-hover: 0 12px 36px rgba(34, 211, 238, 0.4);
+  --td-shadow: 0 18px 44px rgba(0, 6, 18, 0.6);
+  --td-shadow-lg: 0 26px 70px rgba(0, 4, 12, 0.7);
+  /* OINK resolves these tokens on :root, so the theme preset's warm inline
+     code would otherwise leak into the fixed-dark landing page. */
+  --td-code-inline-bg: rgba(125, 227, 244, 0.1);
+  --td-code-inline-fg: #7de3f4;
+  --td-code-strong-fg: #bff3ff;
+  --td-pre-bg: #040910;
+  --td-code-header-bg: #081120;
+  --td-code-border-color: var(--tg-line-strong);
+}
+
+/* Grid plus a soft cyan bloom behind the hero. */
+body.td-home .td-landing-landing::before {
+  background-image:
+    radial-gradient(58% 42% at 50% 0%, rgba(34, 211, 238, 0.12), transparent 72%),
+    linear-gradient(var(--td-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--td-grid) 1px, transparent 1px);
+  background-size: 100% 100%, 44px 44px, 44px 44px;
+}
+
+/* ---- hero ---------------------------------------------------------------- */
+
+body.td-home .td-landing-hero__glow {
+  background:
+    radial-gradient(46% 50% at 50% 0%, rgba(34, 211, 238, 0.2), transparent 70%),
+    radial-gradient(34% 40% at 82% 30%, rgba(139, 156, 249, 0.12), transparent 72%);
+}
+
+body.td-home .td-landing-hero__eyebrow {
+  color: var(--tg-cyan-soft);
+  font-family: var(--bs-font-monospace);
+  letter-spacing: 0.18em;
+}
+
+body.td-home .td-landing-hero__eyebrow::after {
+  content: '_';
+  margin-inline-start: 2px;
+  color: var(--tg-cyan);
+  animation: tg-blink 1.2s steps(1) infinite;
+}
+
+body.td-home .td-landing-status-dot {
+  background: var(--tg-cyan);
+  box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.16), 0 0 12px rgba(34, 211, 238, 0.8);
+}
+
+body.td-home .td-landing-hero__title > span:first-child {
+  background: linear-gradient(100deg, #bff3ff, #67e8f9 35%, #67c7ff 65%, #a5b4fc);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 24px rgba(34, 211, 238, 0.25));
+}
+
+body.td-home .td-landing-hero__note i {
+  color: var(--tg-cyan);
+}
+
+/* ---- metrics ------------------------------------------------------------- */
+
+body.td-home .td-landing-metrics {
+  background: linear-gradient(180deg, rgba(8, 17, 32, 0.9), rgba(5, 10, 18, 0.35));
+}
+
+body.td-home .td-landing-metric {
+  position: relative;
+  overflow: hidden;
+  border-color: var(--tg-line);
+  background: linear-gradient(180deg, rgba(13, 26, 43, 0.85), rgba(8, 16, 28, 0.85));
+}
+
+body.td-home .td-landing-metric::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(94, 234, 255, 0.6), transparent);
+  opacity: 0.5;
+}
+
+body.td-home .td-landing-metric:hover {
+  border-color: var(--tg-line-strong);
+}
+
+body.td-home .td-landing-metric strong {
+  color: #eafcff;
+  font-family: var(--bs-font-monospace);
+  text-shadow: 0 0 18px rgba(34, 211, 238, 0.35);
+}
+
+body.td-home .td-landing-metric > i {
+  color: var(--tg-cyan);
+}
+
+/* ---- quick start terminal ------------------------------------------------ */
+
+body.td-home .td-landing-command-box {
+  position: relative;
+  padding-block-start: 32px;
+  border-color: var(--tg-line-strong);
+  background: linear-gradient(180deg, rgba(6, 13, 23, 0.96), rgba(3, 8, 15, 0.98));
+  box-shadow:
+    0 0 0 1px rgba(94, 234, 255, 0.06),
+    0 24px 70px rgba(0, 4, 12, 0.6),
+    inset 0 1px 0 rgba(94, 234, 255, 0.08);
+}
+
+/* Terminal window dots. */
+body.td-home .td-landing-command-box::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 13px;
+  inset-inline-start: 18px;
+  width: 34px;
+  height: 8px;
+  background:
+    radial-gradient(circle at 4px 4px, #22d3ee 3.5px, transparent 4px),
+    radial-gradient(circle at 17px 4px, #8b9cf9 3.5px, transparent 4px),
+    radial-gradient(circle at 30px 4px, rgba(230, 241, 255, 0.45) 3.5px, transparent 4px);
+}
+
+body.td-home .td-landing-command-box code {
+  color: #c9f4ff;
+}
+
+/* ---- gallery screenshots ------------------------------------------------- */
+
+body.td-home .td-landing-gallery-card {
+  border-color: var(--tg-line);
+  background: linear-gradient(180deg, rgba(11, 22, 38, 0.92), rgba(6, 13, 23, 0.94));
+}
+
+body.td-home .td-landing-gallery-card:hover {
+  border-color: rgba(94, 234, 255, 0.45);
+  box-shadow:
+    0 0 0 1px rgba(34, 211, 238, 0.14),
+    0 18px 44px rgba(0, 6, 18, 0.65),
+    0 0 28px rgba(34, 211, 238, 0.1);
+}
+
+body.td-home .td-landing-gallery-card__media {
+  border-bottom-color: var(--tg-line);
+  background: linear-gradient(180deg, #0a1524, #050a12);
+}
+
+body.td-home .td-landing-gallery-card__media img {
+  display: block;
+}
+
+body.td-home .td-landing-gallery-card__body {
+  min-height: 0;
+}
+
+/* ---- cards --------------------------------------------------------------- */
+
+body.td-home .td-landing-card {
+  position: relative;
+  overflow: hidden;
+  border-color: var(--tg-line);
+  background: linear-gradient(180deg, rgba(11, 22, 38, 0.9), rgba(6, 13, 23, 0.92));
+}
+
+body.td-home .td-landing-card::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 18px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(94, 234, 255, 0.55), transparent);
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+body.td-home .td-landing-card:hover {
+  border-color: rgba(94, 234, 255, 0.45);
+  box-shadow:
+    0 0 0 1px rgba(34, 211, 238, 0.14),
+    0 18px 44px rgba(0, 6, 18, 0.65),
+    0 0 28px rgba(34, 211, 238, 0.1);
+}
+
+body.td-home .td-landing-card:hover::before {
+  opacity: 1;
+}
+
+body.td-home .td-landing-card__media {
+  border-color: var(--tg-line-strong);
+  background: radial-gradient(120% 120% at 30% 20%, rgba(34, 211, 238, 0.18), rgba(34, 211, 238, 0.03) 70%);
+  color: var(--tg-cyan-soft);
+  box-shadow: inset 0 0 18px rgba(34, 211, 238, 0.08);
+}
+
+/* ---- final call to action ------------------------------------------------ */
+
+body.td-home .td-landing-final-cta {
+  border: 1px solid rgba(94, 234, 255, 0.28);
+  background:
+    radial-gradient(120% 160% at 0% 0%, rgba(34, 211, 238, 0.14), transparent 55%),
+    radial-gradient(120% 160% at 100% 100%, rgba(139, 156, 249, 0.12), transparent 55%),
+    rgba(8, 17, 32, 0.8);
+  box-shadow: 0 24px 70px rgba(0, 4, 12, 0.5);
+}
+
+@keyframes tg-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.td-home .td-landing-hero__eyebrow::after {
+    animation: none;
+  }
+}

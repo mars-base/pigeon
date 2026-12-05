@@ -14,7 +14,7 @@ cascade:
   footer_style: slim
 ---
 
-Pigeon 是单一 Go 二进制的本地优先邮件客户端。它把 IMAP 账号同步到 SQLite，并通过
+Pigeon 是单一二进制的本地优先邮件客户端。它把 IMAP 账号同步到 SQLite，并通过
 REST API、MCP Server 和命令行摘要对外提供能力。
 
 建议先看快速开始，然后按需跳转到对应功能的文档。REST API 部分按业务功能划分。

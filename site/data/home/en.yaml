@@ -1,4 +1,4 @@
-sections: [hero, cards, cta]
+sections: [hero, gallery, metrics, command-box, cards, cta]
 
 hero:
   align: center
@@ -6,10 +6,52 @@ hero:
   title_lines:
     - words: [{ text: Pigeon }]
     - words: [{ text: Email for you and your AI agents }]
-  lead: "A simple, beautiful, practical email client in a single Go binary. Pigeon syncs your IMAP mailboxes into local SQLite and exposes them through a REST API, an MCP server and a command-line digest — so humans and agents can read, search and send mail from anywhere."
+  lead: "A simple, beautiful, practical email client in a single binary. Pigeon syncs your IMAP mailboxes into local SQLite and exposes them through a REST API, an MCP server and a command-line digest — so humans and agents can read, search and send mail from anywhere."
+  note: Single binary · local database · no cloud middleman
+  note_icon: fa-solid fa-terminal
   actions:
     - { label: Read the docs, url: docs/, icon: fa-solid fa-book, style: primary }
     - { label: Quick start, url: docs/quickstart/, icon: fa-solid fa-rocket, style: ghost }
+
+gallery:
+  eyebrow: Product tour
+  title: See Pigeon in action
+  desc: A dark-first web UI — sign in with autodetection, then read, search and send from one clean three-pane window.
+  columns: 2
+  items:
+    - title: Sign in with autodetection
+      desc: Enter an email address and Pigeon finds the IMAP/SMTP settings from provider databases, MX records and sensible guesses — no manual server setup.
+      image: /images/app/login-en.webp
+      alt: Pigeon sign-in screen in dark mode with provider autodetection
+    - title: Three-pane mailbox
+      desc: Accounts and folders on the left, the message list in the middle, a distraction-free reader on the right — with stars, attachments and full-text search.
+      image: /images/app/mailbox-en.webp
+      alt: Pigeon inbox in dark mode with folders, message list and reader
+
+metrics:
+  columns: 4
+  items:
+    - value: 1
+      label: one file
+      desc: nothing else to install
+    - value: 4
+      label: interfaces
+      desc: Web UI · REST · MCP · CLI
+    - value: 8
+      label: MCP tools
+      desc: stdio and Streamable HTTP
+    - value: 0
+      label: cloud dependencies
+      desc: your mail stays local
+
+command-box:
+  eyebrow: Quick start
+  title: One binary, one command
+  desc: Install, launch and open the Web UI.
+  code: |
+    curl -fsSL https://raw.githubusercontent.com/mars-base/pigeon/main/scripts/install.sh | bash
+    pigeon serve
+  note: "Then open `http://127.0.0.1:8787` — continue with the [quick start](docs/quickstart/)."
 
 cards:
   eyebrow: Key features
@@ -17,26 +59,32 @@ cards:
   columns: 3
   items:
     - title: Provider autodetection
+      meta: 01 / Autodetect
       desc: Enter an email address and Pigeon finds the IMAP/SMTP settings from the Thunderbird ISPDB, MX records and sensible hostname guesses.
       icon: fa-solid fa-at
       url: docs/accounts/
     - title: IMAP sync & local cache
+      meta: 02 / Sync
       desc: Mailboxes are mirrored into SQLite with incremental UID sync. Recent bodies are cached for offline reading and instant search.
       icon: fa-solid fa-inbox
       url: docs/mailboxes/
     - title: REST API
+      meta: 03 / REST API
       desc: Clean JSON endpoints for accounts, mailboxes, messages, search and sending — curl-friendly and ready for scripts or AI agents.
       icon: fa-solid fa-code
       url: docs/api/
     - title: MCP server
+      meta: 04 / MCP
       desc: Eight mail tools over stdio or Streamable HTTP. Plug Pigeon into Claude Code, Claude Desktop or any MCP client.
       icon: fa-solid fa-robot
       url: docs/mcp/
     - title: Command-line digest
+      meta: 05 / CLI
       desc: "`pigeon digest` prints unread counts and recent mail in a tidy table, with JSON output for automation."
       icon: fa-solid fa-terminal
       url: docs/cli/
     - title: Secure by design
+      meta: 06 / Security
       desc: AES-256-GCM encrypted credentials, hashed API tokens, loopback-first authentication and no cloud middleman.
       icon: fa-solid fa-shield-halved
       url: docs/security/

@@ -14,7 +14,7 @@ cascade:
   footer_style: slim
 ---
 
-Pigeon is a local-first email client in a single Go binary. It syncs IMAP
+Pigeon is a local-first email client in a single binary. It syncs IMAP
 accounts into SQLite and exposes them through a REST API, an MCP server and a
 command-line digest.
 

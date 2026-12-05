@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pigeon — 登录邮箱（模拟）</title>
+<link rel="icon" href="/web/favicon.svg">
+<link rel="stylesheet" href="/web/style.css">
+<style>
+  /* 宣传用登录页：真实 overlay 是不透明的，这里保留模糊的邮箱背景，
+     让截图同时展示产品上下文。 */
+  .mock-backdrop {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    pointer-events: none;
+  }
+  .mock-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 85;
+    background:
+      radial-gradient(1200px 600px at 20% -10%, rgba(99, 102, 241, 0.24), transparent 60%),
+      radial-gradient(1000px 500px at 100% 110%, rgba(139, 92, 246, 0.2), transparent 55%),
+      rgba(5, 8, 14, 0.62);
+    backdrop-filter: blur(7px) saturate(1.05);
+  }
+  #setup-overlay { background: transparent; }
+</style>
+</head>
+<body>
+<iframe class="mock-backdrop" src="/scripts/mockups/mailbox-zh.html" title="" aria-hidden="true" tabindex="-1"></iframe>
+<div class="mock-scrim"></div>
+<div id="setup-overlay">
+  <div class="setup-card">
+    <div class="setup-head">
+      <img src="/web/favicon.svg" alt="" class="auth-logo">
+      <h1 id="setup-title">登录邮箱</h1>
+      <p>Pigeon 会自动适配你输入的邮箱账号。</p>
+    </div>
+    <form id="setup-form" class="form" novalidate>
+      <label><span>邮箱地址</span>
+        <input type="email" value="mars@qq.com" autocomplete="username" spellcheck="false">
+      </label>
+      <label><span>专属密码</span>
+        <div class="password-wrap">
+          <input type="password" value="pigeon-demo-app-password" autocomplete="current-password">
+          <button type="button" class="eye-btn" title="显示密码" aria-label="显示密码" aria-pressed="false">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+      </label>
+      <p id="setup-detect" class="hint">已识别：QQ 邮箱</p>
+      <details class="advanced">
+        <summary>服务器设置（自动识别后可跳过）</summary>
+      </details>
+      <button type="submit" class="primary-btn" id="setup-submit">登录</button>
+    </form>
+  </div>
+</div>
+</body>
+</html>

@@ -1,4 +1,4 @@
-sections: [hero, cards, cta]
+sections: [hero, gallery, metrics, command-box, cards, cta]
 
 hero:
   align: center
@@ -6,10 +6,52 @@ hero:
   title_lines:
     - words: [{ text: Pigeon }]
     - words: [{ text: 为你和你的 AI Agent 收发邮件 }]
-  lead: "简单、美观、实用的邮件客户端，单一 Go 二进制。Pigeon 把你的 IMAP 邮箱同步到本地 SQLite，并通过 REST API、MCP Server 和命令行摘要对外提供——人和 AI Agent 都能随时读取、搜索和发送邮件。"
+  lead: "简单、美观、实用的邮件客户端，单一二进制。Pigeon 把你的 IMAP 邮箱同步到本地 SQLite，并通过 REST API、MCP Server 和命令行摘要对外提供——人和 AI Agent 都能随时读取、搜索和发送邮件。"
+  note: 单一二进制 · 本地数据库 · 不经过云端中间人
+  note_icon: fa-solid fa-terminal
   actions:
     - { label: 阅读文档, url: docs/, icon: fa-solid fa-book, style: primary }
     - { label: 快速开始, url: docs/quickstart/, icon: fa-solid fa-rocket, style: ghost }
+
+gallery:
+  eyebrow: 产品一览
+  title: 看看 Pigeon 长什么样
+  desc: 深色优先的 Web 界面——自动识别并登录邮箱，然后在清爽的三栏窗口中阅读、搜索和发送邮件。
+  columns: 2
+  items:
+    - title: 自动识别，一键登录
+      desc: 输入邮箱地址，Pigeon 就从服务商数据库、MX 记录和常见配置中自动找到 IMAP/SMTP 设置，无需手动填写服务器。
+      image: /images/app/login-zh.webp
+      alt: Pigeon 深色模式登录页，自动识别邮箱服务商
+    - title: 三栏式邮箱
+      desc: 左侧账号与文件夹，中间邮件列表，右侧专注阅读——星标、附件与全文搜索一应俱全。
+      image: /images/app/mailbox-zh.webp
+      alt: Pigeon 深色模式收件箱，包含文件夹、邮件列表和阅读窗格
+
+metrics:
+  columns: 4
+  items:
+    - value: 1
+      label: 一个文件
+      desc: 下载即用
+    - value: 4
+      label: 种接入方式
+      desc: Web UI · REST · MCP · CLI
+    - value: 8
+      label: 个 MCP 工具
+      desc: stdio 与 Streamable HTTP
+    - value: 0
+      label: 云端依赖
+      desc: 邮件数据留在本地
+
+command-box:
+  eyebrow: 快速开始
+  title: 一个二进制，一条命令
+  desc: 安装、启动并打开 Web UI。
+  code: |
+    curl -fsSL https://raw.githubusercontent.com/mars-base/pigeon/main/scripts/install.sh | bash
+    pigeon serve
+  note: "然后打开 `http://127.0.0.1:8787`，详见[快速开始](docs/quickstart/)。"
 
 cards:
   eyebrow: 核心功能
@@ -17,26 +59,32 @@ cards:
   columns: 3
   items:
     - title: 服务商自动探测
+      meta: 01 / 探测
       desc: 输入邮箱地址，Pigeon 通过 Thunderbird ISPDB、MX 记录与常见主机名猜测自动找到 IMAP/SMTP 配置。
       icon: fa-solid fa-at
       url: docs/accounts/
     - title: IMAP 同步与本地缓存
+      meta: 02 / 同步
       desc: 邮箱镜像到 SQLite，基于 UID 增量同步；最近邮件的正文缓存在本地，离线阅读与搜索都能秒开。
       icon: fa-solid fa-inbox
       url: docs/mailboxes/
     - title: REST API
+      meta: 03 / REST API
       desc: 账号、邮箱、邮件、搜索、发信一整套 JSON 接口——curl 友好，脚本和 AI Agent 拿来即用。
       icon: fa-solid fa-code
       url: docs/api/
     - title: MCP Server
+      meta: 04 / MCP
       desc: 8 个邮件工具，支持 stdio 与 Streamable HTTP，可直接接入 Claude Code、Claude Desktop 等 MCP 客户端。
       icon: fa-solid fa-robot
       url: docs/mcp/
     - title: 命令行摘要
+      meta: 05 / CLI
       desc: "`pigeon digest` 一条命令打印未读数与最近邮件表格，支持 JSON 输出供自动化使用。"
       icon: fa-solid fa-terminal
       url: docs/cli/
     - title: 安全设计
+      meta: 06 / 安全
       desc: AES-256-GCM 加密凭据、Token 仅存哈希、回环地址优先鉴权，不经过任何云端中间人。
       icon: fa-solid fa-shield-halved
       url: docs/security/
