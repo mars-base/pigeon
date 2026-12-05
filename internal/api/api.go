@@ -15,6 +15,7 @@ import (
 	"net"
 	"net/http"
 	"net/mail"
+	"net/url"
 	"path"
 	"strconv"
 	"strings"
@@ -26,6 +27,11 @@ import (
 	"github.com/mars-base/pigeon/internal/mailer"
 	"github.com/mars-base/pigeon/internal/mcpsrv"
 	"github.com/mars-base/pigeon/internal/store"
+)
+
+const (
+	sessionCookieName = "pigeon_token"
+	sessionMaxAge     = 30 * 24 * 60 * 60 // seconds
 )
 
 type Server struct {
@@ -53,6 +59,9 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("GET /api/health", s.handleHealth)
 	mux.HandleFunc("GET /api/meta", s.auth(s.handleMeta))
+
+	mux.HandleFunc("POST /api/session", s.handleCreateSession)
+	mux.HandleFunc("DELETE /api/session", s.handleDeleteSession)
 
 	mux.HandleFunc("GET /api/settings", s.auth(s.handleGetSettings))
 	mux.HandleFunc("PUT /api/settings", s.auth(s.handleUpdateSettings))
@@ -133,7 +142,8 @@ func isLoopback(r *http.Request) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-// auth allows loopback requests and otherwise requires a bearer token.
+// auth allows loopback requests and otherwise requires a bearer token or a
+// signed-in browser session (cookie).
 func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if isLoopback(r) {
@@ -145,7 +155,15 @@ func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 			next(w, r)
 			return
 		}
-		writeError(w, http.StatusUnauthorized, "unauthorized: pass a valid API token as a bearer token")
+		if c, err := r.Cookie(sessionCookieName); err == nil && c.Value != "" && s.Store.ValidateToken(c.Value) {
+			if !originAllowed(r) {
+				writeError(w, http.StatusForbidden, "forbidden: cross-origin request with cookie authentication")
+				return
+			}
+			next(w, r)
+			return
+		}
+		writeError(w, http.StatusUnauthorized, "unauthorized: sign in on the web UI or pass a valid API token as a bearer token")
 	}
 }
 
@@ -159,6 +177,42 @@ func bearerToken(r *http.Request) string {
 		return strings.TrimSpace(v)
 	}
 	return ""
+}
+
+func requestIsSecure(r *http.Request) bool {
+	return r.TLS != nil ||
+		strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https")
+}
+
+func sessionCookie(r *http.Request, value string, maxAge int) *http.Cookie {
+	return &http.Cookie{
+		Name:     sessionCookieName,
+		Value:    value,
+		Path:     "/",
+		MaxAge:   maxAge,
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   requestIsSecure(r),
+	}
+}
+
+// originAllowed guards cookie-authenticated unsafe requests against CSRF.
+// Browsers send Origin on cross-origin writes, so a mismatch with the request
+// Host is rejected; requests without Origin (curl, MCP clients) pass.
+func originAllowed(r *http.Request) bool {
+	switch r.Method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		return true
+	}
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true
+	}
+	u, err := url.Parse(origin)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	return strings.EqualFold(u.Host, r.Host)
 }
 
 func (s *Server) cors(next http.Handler) http.Handler {
@@ -240,6 +294,29 @@ func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 		"loopback":  isLoopback(r),
 		"connected": true,
 	})
+}
+
+// ---- sessions ----
+
+func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Token string `json:"token"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	token := strings.TrimSpace(req.Token)
+	if token == "" || !s.Store.ValidateToken(token) {
+		writeError(w, http.StatusUnauthorized, "invalid token")
+		return
+	}
+	http.SetCookie(w, sessionCookie(r, token, sessionMaxAge))
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleDeleteSession(w http.ResponseWriter, r *http.Request) {
+	http.SetCookie(w, sessionCookie(r, "", -1))
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // ---- settings ----

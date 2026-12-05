@@ -46,7 +46,7 @@ in the data directory; `chmod 700` on it is a sensible baseline.
 | Request source | Access |
 | --- | --- |
 | Loopback (`127.0.0.1`, `::1`) | Allowed without credentials |
-| Anything else | Requires `Authorization: Bearer pigeon_…` |
+| Anything else | Requires `Authorization: Bearer pigeon_…` or a signed-in web session |
 | `GET /api/health` | Public |
 
 The loopback test uses the TCP **remote address**. Consequences:
@@ -63,6 +63,23 @@ The loopback test uses the TCP **remote address**. Consequences:
 CORS allows any origin by design (the API targets local tools and agents).
 Authentication still applies to non-loopback requests; do not expose the
 service to the internet without TLS and a token.
+
+## Web UI sign-in
+
+Signing in to the web UI exchanges an API token for a browser session cookie:
+
+- `POST /api/session` with `{"token": "pigeon_…"}` sets a `pigeon_token`
+  cookie that is `HttpOnly` (page scripts cannot read it) and `SameSite=Lax`.
+- `Secure` is added automatically when the request arrives over HTTPS (direct
+  TLS or `X-Forwarded-Proto: https` from a reverse proxy). Plain-HTTP LAN
+  access keeps working, but the token is then unencrypted in transit.
+- The cookie holds the token itself and is validated against the database on
+  every request, so revoking the token signs every browser out immediately.
+- Settings → Security has **Sign out this browser**, which calls
+  `DELETE /api/session` and clears the cookie.
+- Cookie-authenticated writes are rejected unless the `Origin` header matches
+  the request host, as CSRF protection. If a reverse proxy rewrites the
+  `Host` header, preserve the original host so origins line up.
 
 ## Transport security
 
@@ -118,8 +135,10 @@ Recommended patterns, most to least conservative:
 - HTML mail in the web UI is rendered in a sandboxed iframe (no scripts, no
   same-origin access) and remote images are blocked until you click "show
   images" for that message.
-- When the web UI talks to a remote server it keeps the API token in browser
-  `localStorage`; anyone with access to that browser profile can read it.
-  Prefer dedicated tokens and revoke them when done.
+- When the web UI talks to a remote server it keeps the API token in an
+  `HttpOnly` session cookie, so page scripts cannot read it. Anyone with
+  access to the browser profile can still act as the signed-in session until
+  the cookie expires or the token is revoked. Prefer dedicated tokens and
+  revoke them when done.
 - There is no built-in rate limiting; rely on the proxy or network boundary
   for internet-facing deployments.

@@ -250,6 +250,8 @@ const I18N = {
     'settings.passwordLabel': 'New app password',
     'settings.passwordSaved': 'Password updated',
     'settings.passwordSaveFailed': 'Could not update the password: {error}',
+    'settings.signOut': 'Sign out this browser',
+    'settings.signOutHint': 'Clears the sign-in cookie for this browser only.',
     'group.count': '{n} messages',
     'group.countUnread': '{n} messages · {unread} unread',
     'group.back': 'Back',
@@ -486,6 +488,8 @@ const I18N = {
     'settings.passwordLabel': '新密码',
     'settings.passwordSaved': '密码已更新',
     'settings.passwordSaveFailed': '更新密码失败：{error}',
+    'settings.signOut': '退出此浏览器登录',
+    'settings.signOutHint': '仅清除此浏览器的登录 Cookie。',
     'group.count': '{n} 封邮件',
     'group.countUnread': '{n} 封邮件 · {unread} 封未读',
     'group.back': '返回',
@@ -667,11 +671,14 @@ class ApiError extends Error {
 async function api(path, { method = 'GET', body } = {}) {
   const headers = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  const token = localStorage.getItem('pigeon.token');
-  if (token) headers['Authorization'] = 'Bearer ' + token;
   let res;
   try {
-    res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    res = await fetch(path, {
+      method,
+      headers,
+      credentials: 'same-origin',
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
   } catch {
     throw new ApiError(0, t('error.network'));
   }
@@ -782,6 +789,7 @@ async function boot() {
   initTheme();
   applyLang();
   bindStatic();
+  await migrateStoredToken();
   startAutoRefresh();
   try {
     await loadSettings();
@@ -2347,12 +2355,9 @@ async function submitNewCompose(attachments, ev) {
 // Attachments are fetched only when clicked — message detail carries metadata
 // alone, so large files never slow down opening mail.
 async function downloadAttachment(id, filename) {
-  const headers = {};
-  const token = localStorage.getItem('pigeon.token');
-  if (token) headers['Authorization'] = 'Bearer ' + token;
   let res;
   try {
-    res = await fetch(`/api/attachments/${id}`, { headers });
+    res = await fetch(`/api/attachments/${id}`, { credentials: 'same-origin' });
   } catch {
     toast(t('reader.attachFailed'), 'error');
     return;
@@ -2963,22 +2968,59 @@ function showAuth(message) {
   setTimeout(() => $('auth-token').focus(), 30);
 }
 
+// One-time upgrade path: swap a token saved by older versions for an
+// HttpOnly session cookie, then scrub it from localStorage.
+async function migrateStoredToken() {
+  const token = localStorage.getItem('pigeon.token');
+  if (!token) return;
+  try {
+    await fetch('/api/session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ token }),
+    });
+    localStorage.removeItem('pigeon.token');
+  } catch {
+    // network error: keep the token and retry on the next load
+  }
+}
+
+async function signOutBrowser() {
+  try {
+    await fetch('/api/session', { method: 'DELETE', credentials: 'same-origin' });
+  } catch { /* reload regardless */ }
+  window.location.reload();
+}
+
 async function submitAuth(ev) {
   ev.preventDefault();
   const token = trimInput($('auth-token').value);
   $('auth-token').value = token;
   if (!token) return;
-  localStorage.setItem('pigeon.token', token);
+  let res;
+  try {
+    res = await fetch('/api/session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ token }),
+    });
+  } catch {
+    showAuth(t('auth.connectFailed'));
+    return;
+  }
+  if (!res.ok) {
+    showAuth(res.status === 401 ? t('auth.invalidToken') : t('auth.connectFailed'));
+    return;
+  }
   try {
     await enterApp();
     await loadSettings();
     $('auth-overlay').hidden = true;
     $('auth-token').value = '';
   } catch (err) {
-    localStorage.removeItem('pigeon.token');
-    const el = $('auth-error');
-    el.hidden = false;
-    el.textContent = err.status === 401 ? t('auth.invalidToken') : (err.message || t('auth.connectFailed'));
+    showAuth(err.status === 401 ? t('auth.invalidToken') : (err.message || t('auth.connectFailed')));
   }
 }
 
@@ -3161,6 +3203,7 @@ function bindStatic() {
   $('btn-add-account').addEventListener('click', () => showSetup({ first: false }));
   $('btn-settings').addEventListener('click', openSettings);
   $('settings-close').addEventListener('click', doneSettings);
+  $('btn-signout').addEventListener('click', signOutBrowser);
   for (const btn of document.querySelectorAll('[data-settings-tab]')) {
     btn.addEventListener('click', () => switchSettingsTab(btn.dataset.settingsTab));
   }

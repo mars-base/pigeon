@@ -91,8 +91,8 @@ REST API 参考、MCP、CLI、安全与架构）位于 `site/`，中英双语。
 
 ## REST API
 
-本机回环地址访问默认免鉴权，便于开发调试；远程访问需 `Authorization: Bearer <token>`。
-所有接口返回 JSON。
+本机回环地址访问默认免鉴权，便于开发调试；远程访问需 `Authorization: Bearer <token>`，
+浏览器 UI 则用 Token 换取 `HttpOnly` 会话 Cookie 登录。所有接口返回 JSON。
 
 ```bash
 # 健康检查

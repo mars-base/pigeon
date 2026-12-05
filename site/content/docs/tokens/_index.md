@@ -129,12 +129,21 @@ The MCP HTTP endpoint uses the same header:
 }
 ```
 
+## Web UI sign-in
+
+When the web UI is opened from a non-loopback address it asks for a token and
+sends it once to `POST /api/session`. The browser then stores a `pigeon_token`
+cookie that is `HttpOnly` and `SameSite=Lax` (plus `Secure` over HTTPS), so
+page scripts never see the token. `DELETE /api/session` clears the cookie
+(also available as **Sign out this browser** under Settings → Security), and
+revoking the token logs every signed-in browser out immediately.
+
 ## Authentication rules
 
 | Source | Requirement |
 | --- | --- |
 | Loopback (`127.0.0.1`, `::1`) | No token needed |
-| Any other address | Valid `Authorization: Bearer pigeon_…` header |
+| Any other address | Valid `Authorization: Bearer pigeon_…` header or signed-in web session |
 | `/api/health` | Always public |
 
 The loopback exemption is based on the **TCP remote address**, not on

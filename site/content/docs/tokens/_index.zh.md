@@ -122,12 +122,20 @@ MCP HTTP 端点使用同样的请求头：
 }
 ```
 
+## Web UI 登录
+
+从非回环地址打开 Web UI 时会要求输入 Token，并一次性提交到
+`POST /api/session`。浏览器随后保存一个 `HttpOnly`、`SameSite=Lax` 的
+`pigeon_token` Cookie（HTTPS 下再加 `Secure`），页面脚本始终读不到 Token。
+`DELETE /api/session` 会清除 Cookie（设置 → 安全中的**退出此浏览器登录**同样
+可用）；吊销 Token 会立即登出所有已登录的浏览器。
+
 ## 鉴权规则
 
 | 来源 | 要求 |
 | --- | --- |
 | 回环地址（`127.0.0.1`、`::1`） | 无需 Token |
-| 其他任何地址 | 有效的 `Authorization: Bearer pigeon_…` 请求头 |
+| 其他任何地址 | 有效的 `Authorization: Bearer pigeon_…` 请求头，或已登录的网页会话 |
 | `/api/health` | 永远公开 |
 
 回环豁免基于 **TCP 对端地址**，不读取 `X-Forwarded-For`。当 Pigeon 位于同机

@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"crypto/tls"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -35,6 +36,16 @@ func newTestHandler(t *testing.T) (*Server, http.Handler) {
 
 func request(t *testing.T, h http.Handler, method, path string, body any, remote, token string) *httptest.ResponseRecorder {
 	t.Helper()
+	return do(t, h, method, path, body, remote, func(req *http.Request) {
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+	})
+}
+
+// do issues a request and applies mutate before it is served.
+func do(t *testing.T, h http.Handler, method, path string, body any, remote string, mutate func(*http.Request)) *httptest.ResponseRecorder {
+	t.Helper()
 	var rd io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
@@ -48,8 +59,8 @@ func request(t *testing.T, h http.Handler, method, path string, body any, remote
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
+	if mutate != nil {
+		mutate(req)
 	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -109,6 +120,132 @@ func TestAuth(t *testing.T) {
 	}
 	if rec.Header().Get("Access-Control-Allow-Origin") != "*" {
 		t.Fatalf("missing CORS header")
+	}
+}
+
+func TestSessionAuth(t *testing.T) {
+	s, h := newTestHandler(t)
+	token, tok, err := s.Store.CreateToken("browser")
+	if err != nil {
+		t.Fatalf("CreateToken: %v", err)
+	}
+
+	createSession := func(t *testing.T, token string, mutate func(*http.Request)) *http.Cookie {
+		t.Helper()
+		rec := do(t, h, http.MethodPost, "/api/session", map[string]string{"token": token}, remoteAddr, mutate)
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("POST /api/session status = %d, body %s", rec.Code, rec.Body.String())
+		}
+		cookies := rec.Result().Cookies()
+		if len(cookies) != 1 {
+			t.Fatalf("cookies = %v, want exactly one", cookies)
+		}
+		return cookies[0]
+	}
+
+	c := createSession(t, token, nil)
+	if c.Name != sessionCookieName || c.Value != token {
+		t.Fatalf("cookie = %+v", c)
+	}
+	if !c.HttpOnly || c.Path != "/" || c.Secure || c.SameSite != http.SameSiteLaxMode || c.MaxAge != sessionMaxAge {
+		t.Fatalf("cookie attributes = %+v", c)
+	}
+
+	// Cookie alone authenticates remote requests.
+	rec := do(t, h, http.MethodGet, "/api/accounts", nil, remoteAddr, func(req *http.Request) {
+		req.AddCookie(c)
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("cookie auth status = %d, want 200", rec.Code)
+	}
+
+	// Bad tokens are rejected without setting a cookie.
+	for _, body := range []map[string]string{{"token": "pigeon_bogus"}, {}} {
+		rec = request(t, h, http.MethodPost, "/api/session", body, remoteAddr, "")
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("POST /api/session %v status = %d, want 401", body, rec.Code)
+		}
+		if len(rec.Result().Cookies()) != 0 {
+			t.Fatalf("POST /api/session %v must not set a cookie", body)
+		}
+	}
+
+	// Malformed JSON is a 400, not a 401.
+	raw := httptest.NewRequest(http.MethodPost, "/api/session", strings.NewReader("{"))
+	raw.RemoteAddr = remoteAddr
+	raw.Header.Set("Content-Type", "application/json")
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, raw)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("malformed JSON status = %d, want 400", rec.Code)
+	}
+
+	// Secure is set for TLS and for an HTTPS reverse proxy.
+	if sc := createSession(t, token, func(req *http.Request) {
+		req.Header.Set("X-Forwarded-Proto", "https")
+	}); !sc.Secure {
+		t.Fatalf("X-Forwarded-Proto https cookie not Secure: %+v", sc)
+	}
+	if sc := createSession(t, token, func(req *http.Request) {
+		req.TLS = &tls.ConnectionState{}
+	}); !sc.Secure {
+		t.Fatalf("TLS cookie not Secure: %+v", sc)
+	}
+
+	// CSRF: cookie-authenticated writes need a matching Origin.
+	withCookie := func(req *http.Request) { req.AddCookie(c) }
+	evilOrigin := func(req *http.Request) { req.Header.Set("Origin", "http://evil.example") }
+	cases := []struct {
+		name   string
+		method string
+		path   string
+		body   any
+		remote string
+		mutate func(*http.Request)
+		want   int
+	}{
+		{"cookie write cross-origin", http.MethodPut, "/api/settings", map[string]string{"lang": "zh"}, remoteAddr,
+			func(req *http.Request) { withCookie(req); evilOrigin(req) }, http.StatusForbidden},
+		{"cookie write same origin", http.MethodPut, "/api/settings", map[string]string{"lang": "zh"}, remoteAddr,
+			func(req *http.Request) {
+				withCookie(req)
+				req.Header.Set("Origin", "http://"+req.Host)
+			}, http.StatusOK},
+		{"cookie write no origin", http.MethodPut, "/api/settings", map[string]string{"lang": "zh"}, remoteAddr, withCookie, http.StatusOK},
+		{"cookie read cross-origin", http.MethodGet, "/api/accounts", nil, remoteAddr,
+			func(req *http.Request) { withCookie(req); evilOrigin(req) }, http.StatusOK},
+		{"bearer write cross-origin", http.MethodPut, "/api/settings", map[string]string{"lang": "zh"}, remoteAddr,
+			func(req *http.Request) {
+				req.Header.Set("Authorization", "Bearer "+token)
+				evilOrigin(req)
+			}, http.StatusOK},
+		{"loopback write cross-origin", http.MethodPut, "/api/settings", map[string]string{"lang": "zh"}, loopbackAddr,
+			func(req *http.Request) { withCookie(req); evilOrigin(req) }, http.StatusOK},
+	}
+	for _, tc := range cases {
+		rec = do(t, h, tc.method, tc.path, tc.body, tc.remote, tc.mutate)
+		if rec.Code != tc.want {
+			t.Fatalf("%s status = %d, want %d (body %s)", tc.name, rec.Code, tc.want, rec.Body.String())
+		}
+	}
+
+	// Logout clears the cookie.
+	rec = request(t, h, http.MethodDelete, "/api/session", nil, remoteAddr, "")
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("DELETE /api/session status = %d, want 204", rec.Code)
+	}
+	cookies := rec.Result().Cookies()
+	if len(cookies) != 1 || cookies[0].Name != sessionCookieName || cookies[0].Value != "" || cookies[0].MaxAge > 0 {
+		t.Fatalf("logout cookies = %+v", cookies)
+	}
+
+	// Revoking the token invalidates live sessions immediately.
+	if err := s.Store.RevokeToken(tok.ID); err != nil {
+		t.Fatalf("RevokeToken: %v", err)
+	}
+	rec = do(t, h, http.MethodGet, "/api/accounts", nil, remoteAddr, withCookie)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("revoked token status = %d, want 401", rec.Code)
 	}
 }
 

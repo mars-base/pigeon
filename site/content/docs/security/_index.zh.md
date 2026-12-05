@@ -40,7 +40,7 @@ SQLite 中的邮件正文、主题与地址**未加密**——如有需要，请
 | 请求来源 | 访问权限 |
 | --- | --- |
 | 回环（`127.0.0.1`、`::1`） | 免凭据 |
-| 其他任何地址 | 需要 `Authorization: Bearer pigeon_…` |
+| 其他任何地址 | 需要 `Authorization: Bearer pigeon_…` 或已登录的网页会话 |
 | `GET /api/health` | 公开 |
 
 回环判断基于 TCP **对端地址**，由此带来：
@@ -55,6 +55,22 @@ SQLite 中的邮件正文、主题与地址**未加密**——如有需要，请
 
 CORS 按设计允许任意来源（API 面向本地工具与 Agent）。非回环请求仍然强制鉴权；
 不要把服务在没有 TLS 和 Token 的情况下暴露到公网。
+
+## Web UI 登录
+
+在网页界面登录会把 API Token 换成浏览器会话 Cookie：
+
+- `POST /api/session` 提交 `{"token": "pigeon_…"}` 后，服务端下发
+  `pigeon_token` Cookie，属性为 `HttpOnly`（页面脚本读不到）与
+  `SameSite=Lax`。
+- 请求经 HTTPS（直接 TLS 或反向代理的 `X-Forwarded-Proto: https`）到达时会
+  自动加上 `Secure`。明文 HTTP 的局域网访问依然可用，但 Token 在传输中不加密。
+- Cookie 中保存的就是 Token 本身，每个请求都会查库校验，因此吊销 Token 会
+  立刻登出所有浏览器。
+- 设置 → 安全 中有**退出此浏览器登录**按钮，调用 `DELETE /api/session`
+  清除 Cookie。
+- 使用 Cookie 鉴权的写请求要求 `Origin` 头与请求 Host 一致，用于防 CSRF。
+  若反向代理改写了 `Host` 头，请保留原始 Host 以保证两者匹配。
 
 ## 传输安全
 
@@ -103,6 +119,7 @@ curl -H "Authorization: Bearer pigeon_…" \
 
 - Web UI 中的 HTML 邮件在沙箱 iframe 中渲染（禁用脚本、无同源权限），远程
   图片默认拦截，需对该邮件点击“显示图片”后才加载。
-- Web UI 访问远程服务器时会把 API Token 保存在浏览器 `localStorage`；能访问
-  该浏览器配置的人都能读取。建议使用专用 Token 并及时吊销。
+- Web UI 访问远程服务器时会把 API Token 保存在 `HttpOnly` 会话 Cookie 中，
+  页面脚本读不到；但能使用该浏览器配置的人仍可沿用登录状态，直到 Cookie
+  过期或 Token 被吊销。建议使用专用 Token 并及时吊销。
 - 没有内置限流；面向公网部署时请依赖代理或网络边界。
