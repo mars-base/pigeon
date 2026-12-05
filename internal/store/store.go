@@ -214,6 +214,7 @@ CREATE TABLE IF NOT EXISTS messages (
 CREATE INDEX IF NOT EXISTS idx_messages_mailbox_date ON messages(mailbox_id, date DESC);
 CREATE INDEX IF NOT EXISTS idx_messages_account ON messages(account_id);
 CREATE INDEX IF NOT EXISTS idx_messages_date ON messages(date DESC);
+CREATE INDEX IF NOT EXISTS idx_messages_flagged_date ON messages(date DESC, id DESC) WHERE flagged = 1;
 
 CREATE TABLE IF NOT EXISTS attachments (
 	id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -972,6 +973,35 @@ func (s *Store) ListInboxMessages(opts ListOptions) ([]Message, error) {
 	where := []string{`(lower(mb.path) = 'inbox' OR lower(mb.name) = 'inbox' OR lower(mb.attrs) LIKE '%inbox%')`}
 	where, args := messageFilters(opts, where, nil)
 	query := `SELECT ` + messageColumns + ` FROM messages m JOIN mailboxes mb ON mb.id = m.mailbox_id WHERE ` +
+		strings.Join(where, " AND ") + ` ORDER BY m.date DESC, m.id DESC LIMIT ? OFFSET ?`
+	args = append(args, limit, opts.Offset)
+	rows, err := s.db.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Message{}
+	for rows.Next() {
+		m, err := scanMessage(rows, false)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *m)
+	}
+	return out, rows.Err()
+}
+
+// ListStarredMessages lists every flagged message across all accounts,
+// newest first. Mirrors ListInboxMessages without the inbox constraint.
+func (s *Store) ListStarredMessages(opts ListOptions) ([]Message, error) {
+	limit := opts.Limit
+	if limit <= 0 {
+		limit = 50
+	}
+	limit = min(limit, 200)
+	where := []string{"m.flagged = 1"}
+	where, args := messageFilters(opts, where, nil)
+	query := `SELECT ` + messageColumns + ` FROM messages m WHERE ` +
 		strings.Join(where, " AND ") + ` ORDER BY m.date DESC, m.id DESC LIMIT ? OFFSET ?`
 	args = append(args, limit, opts.Offset)
 	rows, err := s.db.Query(query, args...)

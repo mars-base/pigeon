@@ -790,3 +790,112 @@ func TestSendEmptyRecipientReturns400(t *testing.T) {
 		t.Fatalf("empty recipient status = %d, want 400; body=%s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestStarredMessagesAPI(t *testing.T) {
+	s, h := newTestHandler(t)
+
+	rec := request(t, h, http.MethodGet, "/api/starred/messages", nil, loopbackAddr, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("empty starred status = %d", rec.Code)
+	}
+	if body := strings.TrimSpace(rec.Body.String()); body != "[]" {
+		t.Fatalf("empty starred body = %q, want []", body)
+	}
+
+	acctA, err := s.Store.CreateAccount(&store.Account{
+		Name: "a", Email: "a@example.com", Username: "a@example.com",
+		IMAPHost: "imap.example.com", IMAPPort: 993, IMAPSecurity: "tls",
+		SMTPHost: "smtp.example.com", SMTPPort: 465, SMTPSecurity: "tls", SentMailbox: "Sent",
+	}, "pw")
+	if err != nil {
+		t.Fatalf("CreateAccount(a): %v", err)
+	}
+	acctB, err := s.Store.CreateAccount(&store.Account{
+		Name: "b", Email: "b@example.com", Username: "b@example.com",
+		IMAPHost: "imap.example.com", IMAPPort: 993, IMAPSecurity: "tls",
+		SMTPHost: "smtp.example.com", SMTPPort: 465, SMTPSecurity: "tls", SentMailbox: "Sent",
+	}, "pw")
+	if err != nil {
+		t.Fatalf("CreateAccount(b): %v", err)
+	}
+	boxA, err := s.Store.UpsertMailbox(&store.Mailbox{AccountID: acctA, Name: "INBOX", Path: "INBOX"})
+	if err != nil {
+		t.Fatalf("UpsertMailbox(a): %v", err)
+	}
+	boxB, err := s.Store.UpsertMailbox(&store.Mailbox{AccountID: acctB, Name: "INBOX", Path: "INBOX"})
+	if err != nil {
+		t.Fatalf("UpsertMailbox(b): %v", err)
+	}
+	seed := func(acctID, boxID int64, uid uint32, subject string, flagged bool, date int64) {
+		t.Helper()
+		if err := s.Store.UpsertMessage(&store.Message{
+			AccountID: acctID, MailboxID: boxID, UID: uid, Subject: subject,
+			From: []store.Address{{Address: "bob@example.com"}},
+			Date: date, Snippet: subject, Flagged: flagged,
+		}); err != nil {
+			t.Fatalf("UpsertMessage(%s): %v", subject, err)
+		}
+	}
+	seed(acctA, boxA, 1, "a starred newest", true, 300)
+	seed(acctA, boxA, 2, "a plain", false, 250)
+	seed(acctA, boxA, 3, "a starred oldest", true, 100)
+	seed(acctB, boxB, 1, "b starred middle", true, 200)
+
+	rec = request(t, h, http.MethodGet, "/api/starred/messages?limit=10", nil, loopbackAddr, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("starred status = %d", rec.Code)
+	}
+	got := decode[[]store.Message](t, rec)
+	if len(got) != 3 ||
+		got[0].Subject != "a starred newest" || got[1].Subject != "b starred middle" || got[2].Subject != "a starred oldest" {
+		t.Fatalf("starred = %+v", got)
+	}
+	if got[0].AccountID == got[1].AccountID {
+		t.Fatalf("starred list spans a single account: %+v", got)
+	}
+
+	rec = request(t, h, http.MethodGet, "/api/starred/messages?limit=1&offset=1", nil, loopbackAddr, "")
+	got = decode[[]store.Message](t, rec)
+	if len(got) != 1 || got[0].Subject != "b starred middle" {
+		t.Fatalf("starred page = %+v", got)
+	}
+}
+
+func TestSetFlagsLocalFirst(t *testing.T) {
+	s, h := newTestHandler(t)
+
+	acctID, err := s.Store.CreateAccount(&store.Account{
+		Name: "offline", Email: "offline@example.com", Username: "offline@example.com",
+		IMAPHost: "127.0.0.1", IMAPPort: 1, IMAPSecurity: "none",
+		SMTPHost: "127.0.0.1", SMTPPort: 1, SMTPSecurity: "none", SentMailbox: "Sent",
+	}, "pw")
+	if err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	boxID, err := s.Store.UpsertMailbox(&store.Mailbox{AccountID: acctID, Name: "INBOX", Path: "INBOX"})
+	if err != nil {
+		t.Fatalf("UpsertMailbox: %v", err)
+	}
+	msgID, err := s.Store.UpsertMessageID(&store.Message{
+		AccountID: acctID, MailboxID: boxID, UID: 1, Subject: "unreachable server",
+		From: []store.Address{{Address: "bob@example.com"}},
+		Date: 100, Snippet: "unreachable server",
+	})
+	if err != nil {
+		t.Fatalf("UpsertMessage: %v", err)
+	}
+
+	rec := request(t, h, http.MethodPost, "/api/messages/"+itoa(msgID)+"/flags", map[string]any{
+		"flagged": true, "seen": true,
+	}, loopbackAddr, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("set flags status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	got, err := s.Store.GetMessage(msgID)
+	if err != nil {
+		t.Fatalf("GetMessage: %v", err)
+	}
+	if !got.Flagged || !got.Seen {
+		t.Fatalf("flags after unreachable IMAP = seen:%v flagged:%v, want both true", got.Seen, got.Flagged)
+	}
+}

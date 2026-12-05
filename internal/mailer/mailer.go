@@ -685,26 +685,39 @@ func (s *Service) EnsureAttachments(msg *store.Message) error {
 	return s.Store.SaveMessageAttachments(msg.ID, body.Attachments)
 }
 
-// SetFlags applies \Seen and \Flagged changes on the IMAP server, then stores
-// them locally. A nil pointer leaves that flag untouched.
+// SetFlags records \Seen and \Flagged changes in the local database and makes
+// a best-effort attempt to persist them on the IMAP server. The local update
+// always happens, so starring works even when the provider does not support
+// \Flagged or the mailbox is read-only. A nil pointer leaves that flag
+// untouched.
 func (s *Service) SetFlags(messageID int64, seen, flagged *bool) (*store.Message, error) {
 	msg, err := s.Store.GetMessage(messageID)
 	if err != nil {
 		return nil, err
 	}
+	if err := s.applyRemoteFlags(msg, seen, flagged); err != nil {
+		s.Log.Warn("imap set flags, kept locally only", "message", messageID, "error", err)
+	}
+	return s.Store.SetFlags(messageID, seen, flagged)
+}
+
+// applyRemoteFlags mirrors flag changes to the IMAP server. Any failure —
+// unsupported flags, read-only mailbox, unreachable server — is reported to
+// the caller, which treats it as non-fatal.
+func (s *Service) applyRemoteFlags(msg *store.Message, seen, flagged *bool) error {
 	acct, err := s.Store.GetAccount(msg.AccountID)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	c, err := s.connect(acct)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer c.Close()
 	if _, err := imapReply(c, imapReplyTimeout, func() (*imap.SelectData, error) {
 		return c.Select(msg.Mailbox, nil).Wait()
 	}); err != nil {
-		return nil, fmt.Errorf("imap select %s: %w", msg.Mailbox, err)
+		return fmt.Errorf("imap select %s: %w", msg.Mailbox, err)
 	}
 	set := imap.UIDSetNum(imap.UID(msg.UID))
 	apply := func(on bool, flag imap.Flag) error {
@@ -719,15 +732,15 @@ func (s *Service) SetFlags(messageID int64, seen, flagged *bool) (*store.Message
 	}
 	if seen != nil {
 		if err := apply(*seen, imap.FlagSeen); err != nil {
-			return nil, fmt.Errorf("imap store flag: %w", err)
+			return fmt.Errorf("imap store flag: %w", err)
 		}
 	}
 	if flagged != nil {
 		if err := apply(*flagged, imap.FlagFlagged); err != nil {
-			return nil, fmt.Errorf("imap store flag: %w", err)
+			return fmt.Errorf("imap store flag: %w", err)
 		}
 	}
-	return s.Store.SetFlags(messageID, seen, flagged)
+	return nil
 }
 
 type parsedBody struct {

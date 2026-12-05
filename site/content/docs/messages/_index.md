@@ -74,6 +74,20 @@ curl 'http://127.0.0.1:8787/api/mailboxes/1/messages?unseen=1'
 Messages are ordered newest first (`date DESC, id DESC`). The list reads only
 the local cache — it does not contact IMAP and does not mark anything as read.
 
+## List starred messages
+
+`GET /api/starred/messages`
+
+```bash
+curl 'http://127.0.0.1:8787/api/starred/messages?limit=20&offset=0'
+```
+
+Returns every starred (`flagged`) message across all accounts, newest first
+(`date DESC, id DESC`). Accepts the same `limit`, `offset`, `q`, `unseen` and
+`since` parameters as the mailbox listing above (`limit` defaults to 50,
+maximum 200). Like the mailbox list it reads only the local cache; no starred
+mail is returned as an empty array, not `404`.
+
 ## Read one message
 
 `GET /api/messages/{id}`
@@ -140,15 +154,17 @@ curl -X POST http://127.0.0.1:8787/api/messages/42/flags \
 | `flagged` | Starred (`\Flagged`) |
 
 Pass at least one field; both are optional pointers, so omitted fields are left
-untouched. Pigeon applies the change on the IMAP server first (selecting the
-mailbox read-write), then updates the local cache and mailbox counts, and
-returns the updated message.
+untouched. The local cache is always updated — starring works even when the
+provider does not support `\Flagged` or the mailbox is read-only. Pigeon first
+makes a best-effort `STORE` on the IMAP server; if that fails (unsupported
+flag, read-only mailbox, unreachable server) the error is logged and the change
+is kept locally only. The response returns the updated message.
 
 | Status | Meaning |
 | --- | --- |
 | `400` | Neither `seen` nor `flagged` provided |
 | `404` | Message not found |
-| `502` | IMAP update failed; nothing changed locally |
+| `500` | Local database update failed |
 
 Reading mail through the API never marks it as read automatically — clients
 should call this endpoint explicitly (the built-in web UI does so when a

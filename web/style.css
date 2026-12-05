@@ -326,6 +326,9 @@ code {
   margin: 2px 0 10px;
   background: var(--input-bg);
 }
+#accounts .unified-entry[data-unified] { margin-bottom: 4px; }
+#accounts .unified-entry[data-starred] { margin-top: 0; }
+#accounts .unified-entry[data-starred] .mb-icon { color: #f59e0b; }
 
 .acct-chip {
   flex-shrink: 0;

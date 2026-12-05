@@ -46,6 +46,9 @@ const I18N = {
     'list.failed': 'Failed to load',
     'list.moreFailed': 'Failed to load more: {error}',
     'list.counts': '{total} messages · {unread} unread',
+    'list.starredCount': '{n} starred messages',
+    'list.noStarred': 'No starred messages',
+    'list.noStarredHint': 'Star any message and it will show up here.',
     'search.placeholder': 'Search all mail',
     'search.advanced': 'Advanced search',
     'search.from': 'From',
@@ -284,6 +287,9 @@ const I18N = {
     'list.failed': '加载失败',
     'list.moreFailed': '加载更多失败：{error}',
     'list.counts': '{total} 封 · {unread} 封未读',
+    'list.starredCount': '{n} 封星标邮件',
+    'list.noStarred': '没有星标邮件',
+    'list.noStarredHint': '在任意邮件上点星标，就会出现在这里。',
     'search.placeholder': '搜索所有邮件',
     'search.advanced': '高级搜索',
     'search.from': '发件人',
@@ -709,10 +715,12 @@ const state = {
   accounts: [],
   mailboxes: new Map(), // accountId -> Mailbox[]
   expandedAccounts: new Set(),
-  sel: null,            // {accountId, mailbox} or the unified sentinel {unified: true, accountId: 0, mailbox: null}
+  sel: null,            // {accountId, mailbox}, the unified sentinel {unified: true, accountId: 0, mailbox: null},
+                        // or the starred sentinel {starred: true, accountId: 0, mailbox: null}
   unifiedInbox: false,
   messages: [],
   listSeq: 0,
+  listFetched: 0,       // rows requested from the server for the current list (paging offset)
   loading: false,
   lastPageFull: false,  // the last fetched page was a full LIST_LIMIT page
   fetchingOlder: false, // a fetch-older backfill request is in flight
@@ -774,7 +782,7 @@ function applyLang() {
   renderSettingsPwToggle();
   if (!$('setup-submit').disabled) $('setup-submit').textContent = t('setup.submit');
   renderSidebar();
-  if (state.sel && !isSearching()) $('mailbox-title').textContent = isUnifiedSel() ? t('folder.allInboxes') : mailboxLabel(state.sel.mailbox);
+  if (state.sel && !isSearching()) $('mailbox-title').textContent = listTitle();
   updateSyncTooltip();
   updateMailboxSub();
   updateAccountSyncInfo();
@@ -855,6 +863,21 @@ function isUnifiedSel() {
   return !!(state.sel && state.sel.unified);
 }
 
+function isStarredSel() {
+  return !!(state.sel && state.sel.starred);
+}
+
+function isCrossAccountView() {
+  return isUnifiedSel() || isStarredSel() || isSearching();
+}
+
+// Title for the message list header; safe for sentinels whose mailbox is null.
+function listTitle() {
+  if (isUnifiedSel()) return t('folder.allInboxes');
+  if (isStarredSel()) return t('folder.starred');
+  return state.sel ? mailboxLabel(state.sel.mailbox) : t('list.defaultTitle');
+}
+
 function isSearching() {
   return state.search.active;
 }
@@ -918,7 +941,12 @@ function renderSidebar() {
       ${unread > 0 ? `<span class="badge">${unread}</span>` : ''}
     </div>`;
   }
-  nav.innerHTML = unified + state.accounts.map((acc) => {
+  const starredActive = isStarredSel();
+  const starred = `<div class="unified-entry mailbox${starredActive ? ' active' : ''}" data-starred="1" role="button" tabindex="0" aria-label="${esc(t('folder.starred'))}">
+    <span class="mb-icon">${icon('star', 16)}</span>
+    <span class="mb-name">${esc(t('folder.starred'))}</span>
+  </div>`;
+  nav.innerHTML = unified + starred + state.accounts.map((acc) => {
     const list = (state.mailboxes.get(acc.id) || []).filter((m) => !isNoselect(m));
     const sorted = [...list].sort((a, b) => (isInbox(b) - isInbox(a)));
     const hue = (acc.id * 47) % 360;
@@ -1006,6 +1034,10 @@ function updateMailboxSub() {
     return;
   }
   if (!state.sel) return;
+  if (isStarredSel()) {
+    $('mailbox-sub').textContent = t('list.starredCount', { n: state.messages.length });
+    return;
+  }
   const counts = isUnifiedSel() ? inboxTotals() : state.sel.mailbox;
   $('mailbox-sub').textContent = t('list.counts', { total: counts.total || 0, unread: counts.unread || 0 });
 }
@@ -1047,7 +1079,7 @@ function syncEnd(accountId) {
 }
 
 function updateSyncTooltip() {
-  const key = isUnifiedSel() ? 'list.syncInboxes' : 'list.syncMailbox';
+  const key = isUnifiedSel() || isStarredSel() ? 'list.syncInboxes' : 'list.syncMailbox';
   const btn = $('btn-sync');
   btn.title = t(key);
   btn.setAttribute('aria-label', t(key));
@@ -1058,6 +1090,7 @@ function primeList() {
   closeReader();
   renderSidebar();
   state.messages = [];
+  state.listFetched = 0;
   state.listSeq++;
   $('message-list').innerHTML = skeletonRows(6);
   $('btn-more').hidden = true;
@@ -1078,6 +1111,16 @@ async function selectUnified() {
   state.sel = { unified: true, accountId: 0, mailbox: null };
   primeList();
   $('mailbox-title').textContent = t('folder.allInboxes');
+  updateSyncTooltip();
+  updateMailboxSub();
+  await loadMessages();
+}
+
+async function selectStarred() {
+  if (isSearching()) await exitSearch(true);
+  state.sel = { starred: true, accountId: 0, mailbox: null };
+  primeList();
+  $('mailbox-title').textContent = t('folder.starred');
   updateSyncTooltip();
   updateMailboxSub();
   await loadMessages();
@@ -1176,7 +1219,7 @@ async function exitSearch(silent = false) {
   updateSearchClear();
   if (silent || !state.sel) return;
   primeList();
-  $('mailbox-title').textContent = isUnifiedSel() ? t('folder.allInboxes') : mailboxLabel(state.sel.mailbox);
+  $('mailbox-title').textContent = listTitle();
   updateSyncTooltip();
   updateMailboxSub();
   await loadMessages();
@@ -1187,14 +1230,18 @@ async function loadMessages(append = false) {
   const seq = ++state.listSeq;
   state.loading = true;
   const unified = isUnifiedSel();
+  const starred = isStarredSel();
   const mb = state.sel.mailbox;
-  const offset = append ? state.messages.length : 0;
+  const offset = append ? state.listFetched : 0;
   const url = unified
     ? `/api/inbox/messages?limit=${LIST_LIMIT}&offset=${offset}`
-    : `/api/mailboxes/${mb.id}/messages?limit=${LIST_LIMIT}&offset=${offset}`;
+    : starred
+      ? `/api/starred/messages?limit=${LIST_LIMIT}&offset=${offset}`
+      : `/api/mailboxes/${mb.id}/messages?limit=${LIST_LIMIT}&offset=${offset}`;
   try {
     const data = await api(url);
     if (seq !== state.listSeq) return null;
+    state.listFetched = offset + data.length;
     if (append) {
       // Backfilled rows slot in according to their date, so an offset page
       // can repeat earlier rows; drop the duplicates and keep date order.
@@ -1207,6 +1254,7 @@ async function loadMessages(append = false) {
     state.lastPageFull = data.length >= LIST_LIMIT;
     renderMessages();
     updateMoreButton();
+    updateMailboxSub();
     if (state.currentGroup) renderGroupView();
     return data;
   } catch (err) {
@@ -1221,7 +1269,7 @@ async function loadMessages(append = false) {
 
 function updateMoreButton() {
   const btn = $('btn-more');
-  if (isSearching()) {
+  if (isSearching() || isStarredSel()) {
     btn.hidden = !state.lastPageFull;
     btn.disabled = false;
     btn.textContent = t('list.loadMore');
@@ -1287,6 +1335,7 @@ const loadPrompt = {
 async function loadMore() {
   if (!state.sel || state.loading || state.fetchingOlder) return;
   if (isSearching()) return runSearch(true);
+  if (isStarredSel()) return loadMessages(true);
   const sel = state.sel;
   if (isUnifiedSel()) return loadMoreUnified(sel);
   const page = await loadMessages(true);
@@ -1390,7 +1439,7 @@ function msgRow(m) {
   return `<div class="msg${m.seen ? '' : ' unread'}${m.flagged ? ' starred' : ''}${active ? ' selected' : ''}" data-id="${m.id}" role="listitem" tabindex="0">
     <span class="avatar sm" style="--hue:${hue}">${esc(initial)}</span>
     <div class="msg-main">
-      <div class="msg-top"><span class="msg-sender">${esc(name)}</span>${isUnifiedSel() || isSearching() ? acctChip(m.accountId) : ''}<time>${fmtDate(m.date)}</time></div>
+      <div class="msg-top"><span class="msg-sender">${esc(name)}</span>${isCrossAccountView() ? acctChip(m.accountId) : ''}<time>${fmtDate(m.date)}</time></div>
       <div class="msg-subject">${esc(m.subject || t('msg.noSubject'))}</div>
       <div class="msg-snippet">${esc(m.snippet || '')}</div>
       ${m.hasAttachments ? `<span class="msg-chip">${icon('paperclip', 11)} ${esc(t('msg.attachment'))}</span>` : ''}
@@ -1407,7 +1456,9 @@ function renderMessages() {
   if (!state.messages.length) {
     box.innerHTML = isSearching()
       ? emptyList(t('search.emptyTitle'), t('search.emptyHint'))
-      : emptyList(t('list.emptyTitle'), t('list.emptyHint'));
+      : isStarredSel()
+        ? emptyList(t('list.noStarred'), t('list.noStarredHint'))
+        : emptyList(t('list.emptyTitle'), t('list.emptyHint'));
     return;
   }
   if (state.groupBySender && !isSearching()) {
@@ -1535,7 +1586,7 @@ function gmsgRow(m) {
   const open = state.openMsgId === m.id;
   return `<div class="gmsg${m.seen ? '' : ' unread'}${m.flagged ? ' starred' : ''}${open ? ' open' : ''}" data-gmid="${m.id}" role="listitem" tabindex="0">
     <div class="msg-main">
-      <div class="msg-top"><span class="msg-subject">${esc(m.subject || t('msg.noSubject'))}</span>${isUnifiedSel() ? acctChip(m.accountId) : ''}<time>${fmtDate(m.date)}</time></div>
+      <div class="msg-top"><span class="msg-subject">${esc(m.subject || t('msg.noSubject'))}</span>${isCrossAccountView() ? acctChip(m.accountId) : ''}<time>${fmtDate(m.date)}</time></div>
       <div class="msg-snippet">${esc(m.snippet || '')}</div>
     </div>
     <div class="msg-side">
@@ -1595,6 +1646,11 @@ async function toggleStar(id) {
     if (rowMsg) rowMsg.flagged = updated.flagged;
     if (state.openMsg && state.openMsg.id === id) state.openMsg.flagged = updated.flagged;
     if (state.current && state.current.id === id) state.current.flagged = updated.flagged;
+    if (isStarredSel() && !updated.flagged) {
+      state.messages = state.messages.filter((m) => m.id !== id);
+      updateMoreButton();
+      updateMailboxSub();
+    }
     renderMessages();
     if (state.current && state.current.id === id) renderReader(state.current);
     else if (state.currentGroup) renderGroupView();
@@ -2522,7 +2578,7 @@ async function syncAccount(accountId) {
     await refreshMailboxes(accountId);
     if (isSearching()) {
       await runSearch();
-    } else if (isUnifiedSel()) {
+    } else if (isUnifiedSel() || isStarredSel()) {
       updateMailboxSub();
       await loadMessages();
     } else if (state.sel && state.sel.accountId === accountId) {
@@ -2572,7 +2628,7 @@ async function syncCurrent(btn) {
     toast(t('toast.selectFirst'));
     return;
   }
-  if (isUnifiedSel()) {
+  if (isUnifiedSel() || isStarredSel()) {
     await syncAllInboxes(btn);
     return;
   }
@@ -2624,8 +2680,8 @@ async function autoSyncAccount(acc) {
   try {
     const res = await api(`/api/accounts/${acc.id}/sync`, { method: 'POST', body: { mailbox: target.path } });
     await refreshMailboxes(acc.id, { silent: true });
-    if ((isUnifiedSel() || (sel && state.sel === sel)) && !isSearching() && !state.loading && !state.fetchingOlder && state.messages.length <= LIST_LIMIT) {
-      if (!isUnifiedSel()) {
+    if ((isUnifiedSel() || isStarredSel() || (sel && state.sel === sel)) && !isSearching() && !state.loading && !state.fetchingOlder && state.messages.length <= LIST_LIMIT) {
+      if (!isUnifiedSel() && !isStarredSel()) {
         const mb = (state.mailboxes.get(acc.id) || []).find((m) => m.id === sel.mailbox.id);
         if (mb) sel.mailbox = mb;
       }
@@ -3276,6 +3332,12 @@ function bindStatic() {
   $('search-clear').innerHTML = icon('x', 16);
 
   $('accounts').addEventListener('click', (ev) => {
+    const starredEntry = ev.target.closest('[data-starred]');
+    if (starredEntry) {
+      selectStarred();
+      document.body.classList.remove('sidebar-open');
+      return;
+    }
     const unifiedEntry = ev.target.closest('[data-unified]');
     if (unifiedEntry) {
       selectUnified();
@@ -3302,6 +3364,12 @@ function bindStatic() {
 
   $('accounts').addEventListener('keydown', (ev) => {
     if (ev.key !== 'Enter' && ev.key !== ' ') return;
+    const starredEntry = ev.target.closest('[data-starred]');
+    if (starredEntry) {
+      ev.preventDefault();
+      selectStarred();
+      return;
+    }
     const unifiedEntry = ev.target.closest('[data-unified]');
     if (unifiedEntry) {
       ev.preventDefault();

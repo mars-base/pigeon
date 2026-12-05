@@ -78,6 +78,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/mailboxes/{id}/messages", s.auth(s.handleListMessages))
 	mux.HandleFunc("POST /api/mailboxes/{id}/fetch-older", s.auth(s.handleFetchOlder))
 	mux.HandleFunc("GET /api/inbox/messages", s.auth(s.handleListInboxMessages))
+	mux.HandleFunc("GET /api/starred/messages", s.auth(s.handleListStarredMessages))
 	mux.HandleFunc("GET /api/messages/{id}", s.auth(s.handleGetMessage))
 	mux.HandleFunc("POST /api/messages/{id}/flags", s.auth(s.handleSetFlags))
 	mux.HandleFunc("GET /api/attachments/{id}", s.auth(s.handleGetAttachment))
@@ -741,6 +742,15 @@ func (s *Server) handleListInboxMessages(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, messages)
 }
 
+func (s *Server) handleListStarredMessages(w http.ResponseWriter, r *http.Request) {
+	messages, err := s.Store.ListStarredMessages(listOptionsFrom(r))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, messages)
+}
+
 func (s *Server) handleGetMessage(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r, "id")
 	if !ok {
@@ -827,7 +837,7 @@ func (s *Server) handleSetFlags(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "message not found")
 			return
 		}
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, msg)
