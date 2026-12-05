@@ -10,7 +10,7 @@ const EDGE_WS = new RegExp(`^[\\s${EDGE_WS_CHARS}]+|[\\s${EDGE_WS_CHARS}]+$`, 'g
 const trimInput = (s) => String(s ?? '').replace(EDGE_WS, '');
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ESCAPES[c]);
-const LIST_LIMIT = 50;
+const LIST_LIMIT = 100;
 const DEFAULT_REFRESH_MS = 60000;
 const REFRESH_OPTIONS = [0, 30000, 60000, 120000, 300000, 900000];
 const SYNC_INFO_MS = 30000;
