@@ -30,7 +30,8 @@ menus:
   "smtpSecurity": "tls",
   "sentMailbox": "Sent",
   "createdAt": 1764550000,
-  "unread": 3
+  "unread": 3,
+  "locked": false
 }
 ```
 
@@ -45,6 +46,7 @@ menus:
 | `sentMailbox` | 发信后存档的邮箱（默认 `Sent`） |
 | `createdAt` | Unix 秒 |
 | `unread` | 已缓存邮箱的未读总数 |
+| `locked` | 锁定标记，默认 `false`。锁定的账号无法删除（`DELETE` 返回 `409`），需先解锁；用 `pigeon account lock` / `unlock` 切换。 |
 
 任何接口都不会返回密码。密码使用 AES-256-GCM 加密落盘，见[安全](../security/)。
 
@@ -124,7 +126,8 @@ curl -X PATCH http://127.0.0.1:8787/api/accounts/1 \
 ## 删除账号
 
 `DELETE /api/accounts/{id}` 返回 `204`。该账号的邮箱与缓存邮件会一并删除，
-服务器上的邮件不受影响。
+服务器上的邮件不受影响。锁定的账号会返回 `409`，需先用 `pigeon account unlock`
+解除锁定。
 
 ## 探测服务商配置
 

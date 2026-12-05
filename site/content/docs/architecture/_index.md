@@ -91,7 +91,7 @@ The data directory contains:
 | `settings` | Client preferences shared by all clients: language, refresh interval, the remote-image auto-load toggle and sender grouping |
 
 Deleting an account cascades to its mailboxes and messages, but never touches
-the IMAP server.
+the IMAP server. Locked accounts cannot be deleted — the API returns `409`.
 
 ## Design decisions
 

@@ -21,6 +21,7 @@ pigeon digest [flags]                     # 打印邮件摘要
 pigeon backup [-o FILE]                   # 备份数据库与 secret.key
 pigeon restore [-f FILE]                  # 从备份恢复数据库与 secret.key
 pigeon token create|list|delete ...       # 管理 API Token
+pigeon account list|lock|unlock ...       # 查看与锁定邮箱账号
 pigeon version
 pigeon help
 ```
@@ -95,6 +96,17 @@ pigeon token delete <id>           # 吊销
 不传 `--expire 天数` 时 Token 永久有效。
 
 同样的操作也通过 REST API 提供，见 [Token 与鉴权](../tokens/)。
+
+## account
+
+```bash
+pigeon account list                 # id、邮箱、名称与锁定状态
+pigeon account lock <id|email>      # 标记账号为锁定
+pigeon account unlock <id|email>    # 解除锁定
+```
+
+锁定是落库的标记，体现在账号对象的 `locked` 字段上；不会影响同步与发信。
+锁定的账号无法删除：`DELETE /api/accounts/{id}` 会返回 `409`，需先解锁。
 
 ## 环境变量
 

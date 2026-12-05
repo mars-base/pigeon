@@ -595,6 +595,19 @@ func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid account id")
 		return
 	}
+	acct, err := s.Store.GetAccount(id)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "account not found")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if acct.Locked {
+		writeError(w, http.StatusConflict, "account is locked; unlock it first")
+		return
+	}
 	if err := s.Store.DeleteAccount(id); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "account not found")

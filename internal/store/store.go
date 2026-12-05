@@ -58,6 +58,7 @@ type Account struct {
 	SentMailbox  string `json:"sentMailbox"`
 	CreatedAt    int64  `json:"createdAt"`
 	Unread       int    `json:"unread"`
+	Locked       bool   `json:"locked"`
 }
 
 type Mailbox struct {
@@ -166,7 +167,8 @@ CREATE TABLE IF NOT EXISTS accounts (
 	smtp_port     INTEGER NOT NULL DEFAULT 465,
 	smtp_security TEXT NOT NULL DEFAULT 'tls',
 	sent_mailbox  TEXT NOT NULL DEFAULT 'Sent',
-	created_at    INTEGER NOT NULL
+	created_at    INTEGER NOT NULL,
+	locked        INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS mailboxes (
@@ -340,6 +342,15 @@ func migrate(db *sql.DB) error {
 			return err
 		}
 	}
+	hasLocked, err := hasColumn(db, "accounts", "locked")
+	if err != nil {
+		return err
+	}
+	if !hasLocked {
+		if _, err := db.Exec(`ALTER TABLE accounts ADD COLUMN locked INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -463,6 +474,21 @@ func (s *Store) UpdateAccountName(id int64, name string) error {
 	return nil
 }
 
+func (s *Store) SetAccountLocked(id int64, locked bool) error {
+	res, err := s.db.Exec(`UPDATE accounts SET locked=? WHERE id=?`, locked, id)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (s *Store) UpdateAccountPassword(id int64, password string) error {
 	enc, err := s.encrypt(password)
 	if err != nil {
@@ -495,13 +521,13 @@ func (s *Store) DeleteAccount(id int64) error {
 }
 
 const accountColumns = `a.id, a.name, a.email, a.username, a.imap_host, a.imap_port, a.imap_security,
-	a.smtp_host, a.smtp_port, a.smtp_security, a.sent_mailbox, a.created_at,
+	a.smtp_host, a.smtp_port, a.smtp_security, a.sent_mailbox, a.created_at, a.locked,
 	COALESCE((SELECT SUM(unread) FROM mailboxes WHERE account_id = a.id), 0)`
 
 func scanAccount(sc interface{ Scan(...any) error }) (*Account, error) {
 	var a Account
 	err := sc.Scan(&a.ID, &a.Name, &a.Email, &a.Username, &a.IMAPHost, &a.IMAPPort, &a.IMAPSecurity,
-		&a.SMTPHost, &a.SMTPPort, &a.SMTPSecurity, &a.SentMailbox, &a.CreatedAt, &a.Unread)
+		&a.SMTPHost, &a.SMTPPort, &a.SMTPSecurity, &a.SentMailbox, &a.CreatedAt, &a.Locked, &a.Unread)
 	if err != nil {
 		return nil, err
 	}

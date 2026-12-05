@@ -43,6 +43,8 @@ func main() {
 		mcpCmd(os.Args[2:])
 	case "token":
 		tokenCmd(os.Args[2:])
+	case "account":
+		accountCmd(os.Args[2:])
 	case "digest":
 		digestCmd(os.Args[2:])
 	case "backup":
@@ -73,6 +75,7 @@ Usage:
   pigeon backup [--data DIR] [-o FILE]      back up the database and secret key to a tar.gz archive
   pigeon restore [--data DIR] -f FILE       restore the database and secret key from a tar.gz archive
   pigeon token create|list|delete ...       manage API tokens
+  pigeon account list|lock|unlock ...       inspect and lock mail accounts
   pigeon version
 
 Environment:
@@ -297,6 +300,64 @@ func tokenCmd(args []string) {
 		fmt.Fprintf(os.Stderr, "revoked %d token(s) named %q\n", n, target)
 	default:
 		fmt.Fprintf(os.Stderr, "unknown token subcommand %q\n", sub)
+		os.Exit(2)
+	}
+}
+
+func accountCmd(args []string) {
+	if len(args) == 0 {
+		fmt.Fprintln(os.Stderr, "usage: pigeon account list|lock|unlock")
+		os.Exit(2)
+	}
+	sub := args[0]
+	fs := flag.NewFlagSet("account "+sub, flag.ExitOnError)
+	data := dataFlag(fs)
+	switch sub {
+	case "list":
+		fs.Parse(args[1:])
+		st := openStore(*data)
+		defer st.Close()
+		accounts, err := st.ListAccounts()
+		if err != nil {
+			fatal("list accounts", "error", err)
+		}
+		w := tabwriter.NewWriter(os.Stdout, 2, 0, 2, ' ', 0)
+		fmt.Fprintln(w, "ID\tEMAIL\tNAME\tLOCKED")
+		for _, a := range accounts {
+			locked := "-"
+			if a.Locked {
+				locked = "yes"
+			}
+			fmt.Fprintf(w, "%d\t%s\t%s\t%s\n", a.ID, a.Email, a.Name, locked)
+		}
+		w.Flush()
+	case "lock", "unlock":
+		fs.Parse(args[1:])
+		if fs.NArg() != 1 {
+			fmt.Fprintf(os.Stderr, "usage: pigeon account %s <id|email|name>\n", sub)
+			os.Exit(2)
+		}
+		st := openStore(*data)
+		defer st.Close()
+		accounts, err := st.ListAccounts()
+		if err != nil {
+			fatal("list accounts", "error", err)
+		}
+		acct, err := pickAccount(accounts, fs.Arg(0))
+		if err != nil {
+			fatal("account", "error", err)
+		}
+		locked := sub == "lock"
+		if err := st.SetAccountLocked(acct.ID, locked); err != nil {
+			fatal(sub+" account", "error", err)
+		}
+		state := "unlocked"
+		if locked {
+			state = "locked"
+		}
+		fmt.Fprintf(os.Stderr, "account %d (%s) %s\n", acct.ID, acct.Email, state)
+	default:
+		fmt.Fprintf(os.Stderr, "unknown account subcommand %q\n", sub)
 		os.Exit(2)
 	}
 }

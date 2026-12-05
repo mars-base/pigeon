@@ -393,6 +393,20 @@ func TestAccountCRUD(t *testing.T) {
 		t.Fatalf("invalid create status = %d, want 400", rec.Code)
 	}
 
+	if err := srv.Store.SetAccountLocked(created.ID, true); err != nil {
+		t.Fatalf("SetAccountLocked: %v", err)
+	}
+	rec = request(t, h, http.MethodDelete, "/api/accounts/"+itoa(created.ID), nil, loopbackAddr, "")
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("delete locked account status = %d, want 409", rec.Code)
+	}
+	if _, err := srv.Store.GetAccount(created.ID); err != nil {
+		t.Fatalf("locked account was deleted: %v", err)
+	}
+	if err := srv.Store.SetAccountLocked(created.ID, false); err != nil {
+		t.Fatalf("SetAccountLocked: %v", err)
+	}
+
 	rec = request(t, h, http.MethodDelete, "/api/accounts/"+itoa(created.ID), nil, loopbackAddr, "")
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("delete status = %d, body = %s", rec.Code, rec.Body.String())

@@ -31,7 +31,8 @@ Pigeon supports any standard IMAP/SMTP provider.
   "smtpSecurity": "tls",
   "sentMailbox": "Sent",
   "createdAt": 1764550000,
-  "unread": 3
+  "unread": 3,
+  "locked": false
 }
 ```
 
@@ -46,6 +47,7 @@ Pigeon supports any standard IMAP/SMTP provider.
 | `sentMailbox` | Mailbox that receives sent copies (default `Sent`) |
 | `createdAt` | Unix seconds |
 | `unread` | Total unread messages across cached mailboxes |
+| `locked` | Lock flag, `false` by default. Locked accounts cannot be deleted — `DELETE` returns `409` until unlocked. Toggle it with `pigeon account lock` / `unlock`. |
 
 Passwords are never returned by any endpoint. They are encrypted at rest with
 AES-256-GCM; see [Security](../security/).
@@ -134,7 +136,8 @@ new credential.
 ## Delete an account
 
 `DELETE /api/accounts/{id}` returns `204`. Mailboxes and cached messages of the
-account are deleted with it; the mail on the server is untouched.
+account are deleted with it; the mail on the server is untouched. A locked
+account returns `409`; unlock it first with `pigeon account unlock`.
 
 ## Detect provider settings
 

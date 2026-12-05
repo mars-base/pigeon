@@ -144,6 +144,48 @@ func TestAccountPasswordEncryption(t *testing.T) {
 	}
 }
 
+func TestAccountLock(t *testing.T) {
+	s := newTestStore(t)
+	id := createAccount(t, s, "locked@example.com")
+
+	acct, err := s.GetAccount(id)
+	if err != nil {
+		t.Fatalf("GetAccount: %v", err)
+	}
+	if acct.Locked {
+		t.Fatal("new account is locked")
+	}
+
+	if err := s.SetAccountLocked(id, true); err != nil {
+		t.Fatalf("SetAccountLocked(true): %v", err)
+	}
+	acct, err = s.GetAccount(id)
+	if err != nil {
+		t.Fatalf("GetAccount: %v", err)
+	}
+	if !acct.Locked {
+		t.Fatal("account not locked after SetAccountLocked(true)")
+	}
+	list, err := s.ListAccounts()
+	if err != nil {
+		t.Fatalf("ListAccounts: %v", err)
+	}
+	if len(list) != 1 || !list[0].Locked {
+		t.Fatalf("ListAccounts = %+v", list)
+	}
+
+	if err := s.SetAccountLocked(id, false); err != nil {
+		t.Fatalf("SetAccountLocked(false): %v", err)
+	}
+	if acct, _ = s.GetAccount(id); acct.Locked {
+		t.Fatal("account still locked after SetAccountLocked(false)")
+	}
+
+	if err := s.SetAccountLocked(99999, true); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("SetAccountLocked(missing) error = %v, want ErrNotFound", err)
+	}
+}
+
 func TestAccountsCascadeDelete(t *testing.T) {
 	s := newTestStore(t)
 	id := createAccount(t, s, "alice@example.com")

@@ -21,6 +21,7 @@ pigeon digest [flags]                     # print a mail summary
 pigeon backup [-o FILE]                   # back up the database and secret key
 pigeon restore [-f FILE]                  # restore the database and secret key from a backup
 pigeon token create|list|delete ...       # manage API tokens
+pigeon account list|lock|unlock ...       # inspect and lock mail accounts
 pigeon version
 pigeon help
 ```
@@ -99,6 +100,18 @@ Tokens never expire unless `--expire DAYS` is given.
 
 The same operations are available over the REST API; see
 [Tokens & Auth](../tokens/).
+
+## account
+
+```bash
+pigeon account list                 # id, email, name and lock state
+pigeon account lock <id|email>      # mark an account as locked
+pigeon account unlock <id|email>    # clear the lock
+```
+
+The lock is a database marker exposed as the account object's `locked`
+field; it does not change syncing or sending. Locked accounts cannot be
+deleted — the delete API returns `409` until the lock is cleared.
 
 ## Environment variables
 

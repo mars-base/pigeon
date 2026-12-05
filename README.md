@@ -200,6 +200,9 @@ pigeon digest --mailbox Sent     # 查看已发送
 pigeon token create --name ci    # 创建 API Token（默认永久有效，仅输出一次）
 pigeon token create --name ci --expire 30  # 创建 30 天后过期的 Token
 pigeon token list                # 列出 Token
+pigeon token delete <id>         # 吊销 Token
+pigeon account list              # 查看账号与锁定状态
+pigeon account lock <id|email>   # 锁定账号（锁定后删除接口返回 409，需先解锁）
 pigeon backup                    # 备份数据库与 secret.key 为 tar.gz
 pigeon restore -f FILE           # 从 tar.gz 备份恢复数据库与 secret.key
 ```
