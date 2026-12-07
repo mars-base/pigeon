@@ -989,6 +989,24 @@ html[data-theme="dark"] .reader-body iframe {
 .group-row.selected .msg-subject { color: var(--sel-text); }
 .group-row.unread .msg-sender { font-weight: 700; }
 
+/* Current row under the arrow keys: an accent bar plus a filled tint, strong
+   enough to stand out from hover and from the unread tint that would
+   otherwise win the cascade on selected unread rows. */
+.msg.selected,
+.msg.selected.unread,
+.group-row.selected,
+.group-row.selected.unread {
+  background: var(--sel-bg);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+html[data-theme="dark"] .msg.selected,
+html[data-theme="dark"] .msg.selected.unread,
+html[data-theme="dark"] .group-row.selected,
+html[data-theme="dark"] .group-row.selected.unread {
+  background: rgba(99, 102, 241, 0.32);
+  box-shadow: inset 3px 0 0 #818cf8, inset 0 0 0 1px rgba(129, 140, 248, 0.55);
+}
+
 .group-chip {
   min-width: 22px;
   height: 20px;
