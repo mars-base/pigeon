@@ -44,6 +44,12 @@ func (a Address) String() string {
 	return fmt.Sprintf("%s <%s>", a.Name, a.Address)
 }
 
+// Contact is a recipient suggestion aggregated from the local mail history.
+type Contact struct {
+	Name    string `json:"name"`
+	Address string `json:"address"`
+}
+
 type Account struct {
 	ID           int64  `json:"id"`
 	Name         string `json:"name"`
@@ -1090,6 +1096,110 @@ func (s *Store) SearchMessages(opts SearchOptions) ([]Message, error) {
 	return out, rows.Err()
 }
 
+// Contacts aggregates addresses from the headers of recent messages that
+// mention q, ranked by prefix match, frequency and recency. It reads only the
+// local cache and is meant for compose-time autocomplete.
+func (s *Store) Contacts(q string, limit int) ([]Contact, error) {
+	q = strings.TrimSpace(q)
+	if limit <= 0 {
+		limit = 8
+	}
+	if limit > 50 {
+		limit = 50
+	}
+	out := []Contact{}
+	if q == "" {
+		return out, nil
+	}
+	lowerQ := strings.ToLower(q)
+	pattern := "%" + escapeLike(lowerQ) + "%"
+	rows, err := s.db.Query(`SELECT from_json, to_json, cc_json, date FROM messages
+		WHERE lower(from_json) LIKE ? ESCAPE '\'
+			OR lower(to_json) LIKE ? ESCAPE '\'
+			OR lower(cc_json) LIKE ? ESCAPE '\'
+		ORDER BY date DESC, id DESC LIMIT 3000`, pattern, pattern, pattern)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	type candidate struct {
+		addr   string
+		name   string
+		count  int
+		latest int64
+		prefix bool
+	}
+	byAddr := map[string]*candidate{}
+	for rows.Next() {
+		var fromJSON, toJSON, ccJSON string
+		var date int64
+		if err := rows.Scan(&fromJSON, &toJSON, &ccJSON, &date); err != nil {
+			return nil, err
+		}
+		inMessage := map[string]bool{}
+		for _, field := range []string{fromJSON, toJSON, ccJSON} {
+			var addrs []Address
+			if json.Unmarshal([]byte(field), &addrs) != nil {
+				continue
+			}
+			for _, a := range addrs {
+				addr := strings.TrimSpace(a.Address)
+				if addr == "" || !strings.Contains(addr, "@") {
+					continue
+				}
+				key := strings.ToLower(addr)
+				if inMessage[key] {
+					continue
+				}
+				inMessage[key] = true
+				c := byAddr[key]
+				if c == nil {
+					c = &candidate{addr: addr, latest: date}
+					byAddr[key] = c
+				}
+				c.count++
+				if c.name == "" {
+					c.name = strings.TrimSpace(a.Name)
+				}
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	matches := make([]*candidate, 0, len(byAddr))
+	for key, c := range byAddr {
+		name := strings.ToLower(c.name)
+		if !strings.Contains(name, lowerQ) && !strings.Contains(key, lowerQ) {
+			continue
+		}
+		c.prefix = strings.HasPrefix(key, lowerQ) || strings.HasPrefix(name, lowerQ)
+		matches = append(matches, c)
+	}
+	sort.Slice(matches, func(i, j int) bool {
+		a, b := matches[i], matches[j]
+		if a.prefix != b.prefix {
+			return a.prefix
+		}
+		if a.count != b.count {
+			return a.count > b.count
+		}
+		if a.latest != b.latest {
+			return a.latest > b.latest
+		}
+		return a.addr < b.addr
+	})
+	for _, c := range matches {
+		if len(out) >= limit {
+			break
+		}
+		out = append(out, Contact{Name: c.name, Address: c.addr})
+	}
+	return out, nil
+}
+
 // SetFlags updates read/flagged state locally, adjusting the mailbox unread
 // counter. The caller is responsible for syncing the change to the IMAP server.
 func (s *Store) SetFlags(id int64, seen, flagged *bool) (*Message, error) {
@@ -1159,6 +1269,41 @@ func (s *Store) DeleteMessage(id int64) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+// MoveMessage retargets a cached message to another mailbox after the IMAP
+// server copied it there and expunged the source copy. Counter deltas move
+// with the message: total and unread shift from the source to the destination.
+func (s *Store) MoveMessage(id, destMailboxID int64, destUID uint32) (*Message, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	var srcMailboxID int64
+	var seen int
+	err = tx.QueryRow(`SELECT mailbox_id, seen FROM messages WHERE id=?`, id).Scan(&srcMailboxID, &seen)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(`UPDATE messages SET mailbox_id=?, uid=? WHERE id=?`, destMailboxID, destUID, id); err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(`UPDATE mailboxes SET total = MAX(0, total - 1), unread = MAX(0, unread - ?) WHERE id = ?`,
+		1-seen, srcMailboxID); err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(`UPDATE mailboxes SET total = total + 1, unread = unread + ? WHERE id = ?`,
+		1-seen, destMailboxID); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return s.GetMessage(id)
 }
 
 // ---- tokens ----

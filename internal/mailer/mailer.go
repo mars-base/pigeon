@@ -64,6 +64,14 @@ var ErrDeleteRemote = errors.New("imap delete failed")
 // account, mirroring the protection around account deletion.
 var ErrAccountLocked = errors.New("account is locked; unlock it first")
 
+// ErrMoveCrossAccount reports an attempt to move a message into a mailbox of
+// another account.
+var ErrMoveCrossAccount = errors.New("destination mailbox belongs to another account")
+
+// ErrMoveRemote reports that the move failed on the IMAP server. The local
+// cache is left untouched.
+var ErrMoveRemote = errors.New("imap move failed")
+
 type Service struct {
 	Store *store.Store
 	Log   *slog.Logger
@@ -629,10 +637,14 @@ func (s *Service) fetchRaw(msg *store.Message) ([]byte, error) {
 		return nil, err
 	}
 	defer c.Close()
-	if _, err := imapReply(c, imapReplyTimeout, func() (*imap.SelectData, error) {
+	sel, err := imapReply(c, imapReplyTimeout, func() (*imap.SelectData, error) {
 		return c.Select(msg.Mailbox, &imap.SelectOptions{ReadOnly: true}).Wait()
-	}); err != nil {
+	})
+	if err != nil {
 		return nil, fmt.Errorf("imap select %s: %w", msg.Mailbox, err)
+	}
+	if mb, err := s.Store.GetMailbox(msg.MailboxID); err == nil && mb.UIDValidity != 0 && sel.UIDValidity != 0 && int64(sel.UIDValidity) != mb.UIDValidity {
+		return nil, ErrUIDValidityChanged
 	}
 	section := &imap.FetchItemBodySection{Peek: true}
 	bufs, err := imapReply(c, imapReplyTimeout, func() ([]*imapclient.FetchMessageBuffer, error) {
@@ -671,6 +683,17 @@ func (s *Service) EnsureBody(msg *store.Message) error {
 		return s.Store.SaveMessageAttachments(msg.ID, body.Attachments)
 	}
 	return nil
+}
+
+// FetchRaw returns the raw RFC822 source of a cached message without storing
+// it locally. It backs "forward as attachment" so the client gets an .eml
+// file byte-identical to the server copy.
+func (s *Service) FetchRaw(messageID int64) ([]byte, error) {
+	msg, err := s.Store.GetMessage(messageID)
+	if err != nil {
+		return nil, err
+	}
+	return s.fetchRaw(msg)
 }
 
 // EnsureAttachments backfills attachment blobs for messages cached before
@@ -814,6 +837,11 @@ func (s *Service) DeleteMessage(messageID int64, permanent bool) error {
 	if trash == "" {
 		return ErrNoTrash
 	}
+	// Check before COPY: with a plain EXPUNGE this refusal must not leave a
+	// duplicate behind in Trash.
+	if err := ensureExpungeSafe(c, imap.UID(msg.UID)); err != nil {
+		return fmt.Errorf("%w: %v", ErrDeleteRemote, err)
+	}
 	if trash != msg.Mailbox {
 		if err := imapReplyErr(c, imapReplyTimeout, func() error {
 			_, err := c.Copy(imap.UIDSetNum(imap.UID(msg.UID)), trash).Wait()
@@ -854,6 +882,102 @@ func (s *Service) findTrashPath(c *imapclient.Client, accountID int64) (string, 
 	return "", nil
 }
 
+// MoveMessage moves a cached message into another mailbox of the same
+// account. IMAP has no standard move, so this is COPY followed by an expunge
+// of the source copy, reusing the delete safety checks. With UIDPLUS the new
+// UID is captured and the cache row is retargeted in place; without it the
+// row is dropped and the destination mailbox's next sync rebuilds it.
+func (s *Service) MoveMessage(messageID, destMailboxID int64) (*store.Message, error) {
+	msg, err := s.Store.GetMessage(messageID)
+	if err != nil {
+		return nil, err
+	}
+	if msg.MailboxID == destMailboxID {
+		return msg, nil
+	}
+	dest, err := s.Store.GetMailbox(destMailboxID)
+	if err != nil {
+		return nil, err
+	}
+	if dest.AccountID != msg.AccountID {
+		return nil, ErrMoveCrossAccount
+	}
+	acct, err := s.Store.GetAccount(msg.AccountID)
+	if err != nil {
+		return nil, err
+	}
+	s.syncMu.Lock()
+	defer s.syncMu.Unlock()
+
+	c, err := s.connect(acct)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrMoveRemote, err)
+	}
+	defer c.Close()
+
+	mb, err := s.Store.GetMailbox(msg.MailboxID)
+	if err != nil {
+		return nil, err
+	}
+	sel, err := imapReply(c, imapReplyTimeout, func() (*imap.SelectData, error) {
+		return c.Select(msg.Mailbox, nil).Wait()
+	})
+	if err != nil {
+		return nil, fmt.Errorf("%w: imap select %s: %v", ErrMoveRemote, msg.Mailbox, err)
+	}
+	if mb.UIDValidity != 0 && sel.UIDValidity != 0 && int64(sel.UIDValidity) != mb.UIDValidity {
+		return nil, ErrUIDValidityChanged
+	}
+	if err := ensureExpungeSafe(c, imap.UID(msg.UID)); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrMoveRemote, err)
+	}
+	var copyData *imap.CopyData
+	if err := imapReplyErr(c, imapReplyTimeout, func() error {
+		var err error
+		copyData, err = c.Copy(imap.UIDSetNum(imap.UID(msg.UID)), dest.Path).Wait()
+		return err
+	}); err != nil {
+		return nil, fmt.Errorf("%w: imap copy to %s: %v", ErrMoveRemote, dest.Path, err)
+	}
+	if err := expungeUID(c, imap.UID(msg.UID)); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrMoveRemote, err)
+	}
+	if copyData != nil {
+		if uids, ok := copyData.DestUIDs.Nums(); ok && len(uids) > 0 {
+			return s.Store.MoveMessage(msg.ID, destMailboxID, uint32(uids[0]))
+		}
+	}
+	if err := s.Store.DeleteMessage(msg.ID); err != nil {
+		return nil, err
+	}
+	return nil, nil
+}
+
+// ensureExpungeSafe refuses a plain EXPUNGE (no UIDPLUS) when another message
+// is already flagged \Deleted, because it would be removed too. Callers run
+// this before COPY so a refusal leaves the server untouched.
+func ensureExpungeSafe(c *imapclient.Client, uid imap.UID) error {
+	if c.Caps().Has(imap.CapUIDPlus) {
+		return nil
+	}
+	deleted, err := imapReply(c, imapReplyTimeout, func() ([]imap.UID, error) {
+		data, err := c.UIDSearch(&imap.SearchCriteria{Flag: []imap.Flag{imap.FlagDeleted}}, nil).Wait()
+		if err != nil {
+			return nil, err
+		}
+		return data.AllUIDs(), nil
+	})
+	if err != nil {
+		return fmt.Errorf("imap search deleted: %w", err)
+	}
+	for _, other := range deleted {
+		if other != uid {
+			return fmt.Errorf("refusing expunge: message uid %d would also be deleted", other)
+		}
+	}
+	return nil
+}
+
 // expungeUID permanently removes one message from the selected mailbox. With
 // UIDPLUS (IMAP4rev2 implies it) UID EXPUNGE is used so only this message is
 // removed. Otherwise a plain EXPUNGE deletes every \Deleted message in the
@@ -861,22 +985,8 @@ func (s *Service) findTrashPath(c *imapclient.Client, accountID int64) (string, 
 // check runs before any STORE, keeping the server untouched on refusal.
 func expungeUID(c *imapclient.Client, uid imap.UID) error {
 	safe := c.Caps().Has(imap.CapUIDPlus)
-	if !safe {
-		deleted, err := imapReply(c, imapReplyTimeout, func() ([]imap.UID, error) {
-			data, err := c.UIDSearch(&imap.SearchCriteria{Flag: []imap.Flag{imap.FlagDeleted}}, nil).Wait()
-			if err != nil {
-				return nil, err
-			}
-			return data.AllUIDs(), nil
-		})
-		if err != nil {
-			return fmt.Errorf("imap search deleted: %w", err)
-		}
-		for _, other := range deleted {
-			if other != uid {
-				return fmt.Errorf("refusing expunge: message uid %d would also be deleted", other)
-			}
-		}
+	if err := ensureExpungeSafe(c, uid); err != nil {
+		return err
 	}
 	set := imap.UIDSetNum(uid)
 	if err := imapReplyErr(c, imapReplyTimeout, func() error {

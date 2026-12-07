@@ -98,6 +98,59 @@ curl -X POST http://127.0.0.1:8787/api/accounts/1/send \
 - 已发送邮件不会直接写入本地缓存；要能通过 API 列出发件记录，请同步 Sent
   邮箱。
 
+## 收件人补全建议
+
+`GET /api/contacts?q=<查询>&limit=8`
+
+```bash
+curl 'http://127.0.0.1:8787/api/contacts?q=ann&limit=8'
+```
+
+返回最多 `limit` 条（默认 8、最大 50）`{"name", "address"}` 建议，来自最近
+3000 封本地缓存邮件的 From/To/Cc 头部聚合。排序为：前缀匹配（地址或姓名）
+优先，其次出现频次，最后是最近使用时间。`q` 至少一个字，匹配不区分大小写。
+结果只读本地缓存，不连接 IMAP。
+
+Web UI 在 To/Cc/Bcc 输入框中调用该接口显示下拉补全：↑/↓ 移动高亮、
+Enter/Tab 选择、Esc 关闭列表、点击选择。选中后把最后一个分隔符（逗号、
+分号或空白）之后的输入替换为 `Name <address>` 并追加 `, `。
+
+## 转发
+
+Web UI 阅读器提供两种转发方式：
+
+- **转发**：打开写信模态，主题预填 `Fwd: <原主题>`，正文为转发的头部信息块
+  （发件人/日期/收件人/主题），后接原文纯文本，原附件通过
+  `GET /api/attachments/{id}` 重新取回并附上。
+- **作为附件转发**：把原始 RFC822 源码下载为 `.eml` 文件并作为附件填入写信
+  模态，收件人拿到的是逐字节一致的原始邮件（包括其 HTML 部分与全部头部）。
+
+两种方式都只是预填写信模态；实际发送仍走 `POST /api/accounts/{id}/send`，且
+都不会设置 `inReplyTo`（转发会开启新会话）。
+
+### 原始邮件源码
+
+`GET /api/messages/{id}/raw` 返回 IMAP 服务器上保存的原始邮件源码。
+
+```bash
+curl -OJ http://127.0.0.1:8787/api/messages/42/raw
+```
+
+响应头为 `Content-Type: message/rfc822`、
+`Content-Disposition: attachment; filename="<主题>.eml"`。文件名保留字母（含
+中文）、数字、空格、`.`、`_`、`-`，其余字符丢弃；若结果为空则回退为
+`message-<id>`。
+
+| 状态码 | 含义 |
+| --- | --- |
+| `200` | 已返回原始源码 |
+| `400` | 邮件 ID 无效 |
+| `404` | 邮件不存在 |
+| `409` | 邮箱的 UIDVALIDITY 已变化（`code: "uid_validity_changed"`），请先同步该邮箱 |
+| `502` | 无法从 IMAP 服务器取回源码（`code: "raw_fetch_failed"`） |
+
+源码每次从 IMAP 服务器实时获取，不会写入本地缓存。
+
 ## 草稿
 
 `POST /api/accounts/{id}/draft` 把当前写信内容存为草稿而不是发送。请求体与

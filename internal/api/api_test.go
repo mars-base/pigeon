@@ -1051,3 +1051,185 @@ func TestDeleteMessageAPI(t *testing.T) {
 		t.Fatalf("message vanished on locked account: %v", err)
 	}
 }
+
+func TestGetRawMessageAPI(t *testing.T) {
+	s, h := newTestHandler(t)
+
+	acctID, err := s.Store.CreateAccount(&store.Account{
+		Name: "offline", Email: "offline@example.com", Username: "offline@example.com",
+		IMAPHost: "127.0.0.1", IMAPPort: 1, IMAPSecurity: "none",
+		SMTPHost: "127.0.0.1", SMTPPort: 1, SMTPSecurity: "none", SentMailbox: "Sent",
+	}, "pw")
+	if err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	inboxID, err := s.Store.UpsertMailbox(&store.Mailbox{AccountID: acctID, Name: "INBOX", Path: "INBOX"})
+	if err != nil {
+		t.Fatalf("UpsertMailbox: %v", err)
+	}
+	msgID, err := s.Store.UpsertMessageID(&store.Message{
+		AccountID: acctID, MailboxID: inboxID, UID: 1, Subject: "raw test",
+		From: []store.Address{{Address: "bob@example.com"}},
+		Date: 100, Snippet: "raw",
+	})
+	if err != nil {
+		t.Fatalf("UpsertMessageID: %v", err)
+	}
+
+	rec := request(t, h, http.MethodGet, "/api/messages/abc/raw", nil, loopbackAddr, "")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid id status = %d, want 400", rec.Code)
+	}
+
+	rec = request(t, h, http.MethodGet, "/api/messages/99999/raw", nil, loopbackAddr, "")
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("unknown id status = %d, want 404; body=%s", rec.Code, rec.Body.String())
+	}
+
+	// IMAP is unreachable, so the raw fetch fails with a gateway error.
+	rec = request(t, h, http.MethodGet, "/api/messages/"+itoa(msgID)+"/raw", nil, loopbackAddr, "")
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("unreachable IMAP status = %d, want 502; body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestRawFilename(t *testing.T) {
+	cases := []struct{ subject, want string }{
+		{"Hello world", "Hello world.eml"},
+		{"原始邮件：测试", "原始邮件测试.eml"},
+		{"a/b\\c:d*e?f\"g<h>i|j", "abcdefghij.eml"},
+		{"  ...  ", "message-7.eml"},
+		{strings.Repeat("长", 100), strings.Repeat("长", 80) + ".eml"},
+	}
+	for _, tc := range cases {
+		got := rawFilename(&store.Message{ID: 7, Subject: tc.subject})
+		if got != tc.want {
+			t.Errorf("rawFilename(%q) = %q, want %q", tc.subject, got, tc.want)
+		}
+	}
+}
+
+func TestMoveMessageAPI(t *testing.T) {
+	s, h := newTestHandler(t)
+
+	mkAcct := func(name string) (int64, int64, int64) {
+		t.Helper()
+		acctID, err := s.Store.CreateAccount(&store.Account{
+			Name: name, Email: name + "@example.com", Username: name + "@example.com",
+			IMAPHost: "127.0.0.1", IMAPPort: 1, IMAPSecurity: "none",
+			SMTPHost: "127.0.0.1", SMTPPort: 1, SMTPSecurity: "none", SentMailbox: "Sent",
+		}, "pw")
+		if err != nil {
+			t.Fatalf("CreateAccount(%s): %v", name, err)
+		}
+		inboxID, err := s.Store.UpsertMailbox(&store.Mailbox{AccountID: acctID, Name: "INBOX", Path: "INBOX"})
+		if err != nil {
+			t.Fatalf("UpsertMailbox(%s INBOX): %v", name, err)
+		}
+		archiveID, err := s.Store.UpsertMailbox(&store.Mailbox{AccountID: acctID, Name: "Archive", Path: "Archive"})
+		if err != nil {
+			t.Fatalf("UpsertMailbox(%s Archive): %v", name, err)
+		}
+		return acctID, inboxID, archiveID
+	}
+	acctID, inboxID, archiveID := mkAcct("alice")
+	_, _, otherArchiveID := mkAcct("bob")
+
+	msgID, err := s.Store.UpsertMessageID(&store.Message{
+		AccountID: acctID, MailboxID: inboxID, UID: 1, Subject: "movable",
+		From: []store.Address{{Address: "bob@example.com"}},
+		Date: 100, Snippet: "movable",
+	})
+	if err != nil {
+		t.Fatalf("UpsertMessageID: %v", err)
+	}
+
+	rec := request(t, h, http.MethodPost, "/api/messages/abc/move", map[string]any{"mailboxId": archiveID}, loopbackAddr, "")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid id status = %d, want 400", rec.Code)
+	}
+	rec = request(t, h, http.MethodPost, "/api/messages/"+itoa(msgID)+"/move", map[string]any{}, loopbackAddr, "")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("missing mailboxId status = %d, want 400; body=%s", rec.Code, rec.Body.String())
+	}
+	rec = request(t, h, http.MethodPost, "/api/messages/99999/move", map[string]any{"mailboxId": archiveID}, loopbackAddr, "")
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("unknown message status = %d, want 404; body=%s", rec.Code, rec.Body.String())
+	}
+	rec = request(t, h, http.MethodPost, "/api/messages/"+itoa(msgID)+"/move", map[string]any{"mailboxId": otherArchiveID}, loopbackAddr, "")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("cross-account status = %d, want 400; body=%s", rec.Code, rec.Body.String())
+	}
+
+	// IMAP is unreachable; a locked account may still attempt the move, which
+	// fails at the gateway rather than with 423.
+	if err := s.Store.SetAccountLocked(acctID, true); err != nil {
+		t.Fatalf("SetAccountLocked: %v", err)
+	}
+	rec = request(t, h, http.MethodPost, "/api/messages/"+itoa(msgID)+"/move", map[string]any{"mailboxId": archiveID}, loopbackAddr, "")
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("unreachable IMAP status = %d, want 502; body=%s", rec.Code, rec.Body.String())
+	}
+	if _, err := s.Store.GetMessage(msgID); err != nil {
+		t.Fatalf("message vanished after failed move: %v", err)
+	}
+}
+
+func TestContactsAPI(t *testing.T) {
+	s, h := newTestHandler(t)
+
+	acctID, err := s.Store.CreateAccount(&store.Account{
+		Name: "acct", Email: "me@example.com", Username: "me@example.com",
+		IMAPHost: "imap.example.com", IMAPPort: 993, IMAPSecurity: "tls",
+		SMTPHost: "smtp.example.com", SMTPPort: 465, SMTPSecurity: "tls", SentMailbox: "Sent",
+	}, "pw")
+	if err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	inboxID, err := s.Store.UpsertMailbox(&store.Mailbox{AccountID: acctID, Name: "INBOX", Path: "INBOX"})
+	if err != nil {
+		t.Fatalf("UpsertMailbox: %v", err)
+	}
+	seed := []store.Message{
+		{UID: 1, From: []store.Address{{Name: "Zoe Zhang", Address: "zoe@example.com"}}, Date: 100},
+		{UID: 2, From: []store.Address{{Address: "me@example.com"}}, To: []store.Address{{Name: "Zack", Address: "zack@example.com"}}, Date: 200},
+	}
+	for i := range seed {
+		seed[i].AccountID = acctID
+		seed[i].MailboxID = inboxID
+		seed[i].Subject = "seed"
+		if _, err := s.Store.UpsertMessageID(&seed[i]); err != nil {
+			t.Fatalf("UpsertMessageID: %v", err)
+		}
+	}
+
+	rec := request(t, h, http.MethodGet, "/api/contacts", nil, loopbackAddr, "")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("missing q status = %d, want 400; body=%s", rec.Code, rec.Body.String())
+	}
+
+	rec = request(t, h, http.MethodGet, "/api/contacts?q=z", nil, loopbackAddr, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("contacts status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	var contacts []store.Contact
+	if err := json.Unmarshal(rec.Body.Bytes(), &contacts); err != nil {
+		t.Fatalf("decode contacts: %v", err)
+	}
+	if len(contacts) != 2 ||
+		contacts[0].Address != "zack@example.com" || contacts[0].Name != "Zack" ||
+		contacts[1].Address != "zoe@example.com" || contacts[1].Name != "Zoe Zhang" {
+		t.Fatalf("contacts = %+v", contacts)
+	}
+
+	rec = request(t, h, http.MethodGet, "/api/contacts?q=z&limit=1", nil, loopbackAddr, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("limit status = %d, want 200", rec.Code)
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &contacts); err != nil {
+		t.Fatalf("decode limited contacts: %v", err)
+	}
+	if len(contacts) != 1 || contacts[0].Address != "zack@example.com" {
+		t.Fatalf("limited contacts = %+v", contacts)
+	}
+}

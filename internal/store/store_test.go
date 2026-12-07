@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -655,6 +656,64 @@ func TestDeleteMessage(t *testing.T) {
 	}
 }
 
+func TestMoveMessage(t *testing.T) {
+	s := newTestStore(t)
+	acctID := createAccount(t, s, "alice@example.com")
+	inboxID := createMailbox(t, s, acctID, "INBOX")
+	archiveID := createMailbox(t, s, acctID, "Archive")
+	if err := s.UpsertMessage(testMessage(acctID, inboxID, 1, "unread")); err != nil {
+		t.Fatalf("UpsertMessage unread: %v", err)
+	}
+	seenMsg := testMessage(acctID, inboxID, 2, "seen")
+	seenMsg.Seen = true
+	if err := s.UpsertMessage(seenMsg); err != nil {
+		t.Fatalf("UpsertMessage seen: %v", err)
+	}
+	if err := s.UpdateMailboxCounts(inboxID, 2, 1); err != nil {
+		t.Fatalf("UpdateMailboxCounts(INBOX): %v", err)
+	}
+	if err := s.UpdateMailboxCounts(archiveID, 0, 0); err != nil {
+		t.Fatalf("UpdateMailboxCounts(Archive): %v", err)
+	}
+
+	unread := getByUID(t, s, inboxID, 1)
+	moved, err := s.MoveMessage(unread.ID, archiveID, 41)
+	if err != nil {
+		t.Fatalf("MoveMessage unread: %v", err)
+	}
+	if moved.MailboxID != archiveID || moved.UID != 41 {
+		t.Fatalf("moved message mailbox=%d uid=%d, want %d/41", moved.MailboxID, moved.UID, archiveID)
+	}
+	inbox, _ := s.GetMailbox(inboxID)
+	archive, _ := s.GetMailbox(archiveID)
+	if inbox.Total != 1 || inbox.Unread != 0 {
+		t.Fatalf("INBOX counts after move = %d/%d, want 1/0", inbox.Total, inbox.Unread)
+	}
+	if archive.Total != 1 || archive.Unread != 1 {
+		t.Fatalf("Archive counts after move = %d/%d, want 1/1", archive.Total, archive.Unread)
+	}
+
+	read := getByUID(t, s, inboxID, 2)
+	if _, err := s.MoveMessage(read.ID, archiveID, 42); err != nil {
+		t.Fatalf("MoveMessage seen: %v", err)
+	}
+	inbox, _ = s.GetMailbox(inboxID)
+	archive, _ = s.GetMailbox(archiveID)
+	if inbox.Total != 0 || inbox.Unread != 0 {
+		t.Fatalf("INBOX counts after second move = %d/%d, want 0/0", inbox.Total, inbox.Unread)
+	}
+	if archive.Total != 2 || archive.Unread != 1 {
+		t.Fatalf("Archive counts after second move = %d/%d, want 2/1", archive.Total, archive.Unread)
+	}
+	if list, err := s.ListMessages(archiveID, ListOptions{Limit: 10}); err != nil || len(list) != 2 {
+		t.Fatalf("Archive messages = %d (%v), want 2", len(list), err)
+	}
+
+	if _, err := s.MoveMessage(99999, archiveID, 1); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("MoveMessage missing error = %v, want ErrNotFound", err)
+	}
+}
+
 func TestTokens(t *testing.T) {
 	s := newTestStore(t)
 
@@ -955,5 +1014,67 @@ func TestMigrateAddsReplyToColumn(t *testing.T) {
 	}
 	if len(got.ReplyTo) != 1 || got.ReplyTo[0].Address != "migrated@example.com" {
 		t.Fatalf("ReplyTo after migrate = %+v", got.ReplyTo)
+	}
+}
+
+func TestContacts(t *testing.T) {
+	s := newTestStore(t)
+	acct := createAccount(t, s, "me@example.com")
+	box := createMailbox(t, s, acct, "INBOX")
+
+	add := func(uid uint32, date int64, from, to, cc []Address) {
+		t.Helper()
+		m := testMessage(acct, box, uid, "contact seed")
+		m.Date = date
+		m.From = from
+		m.To = to
+		m.Cc = cc
+		if err := s.UpsertMessage(m); err != nil {
+			t.Fatalf("UpsertMessage: %v", err)
+		}
+	}
+
+	anna := Address{Name: "Anna", Address: "anna@example.com"}
+	annChen := Address{Name: "Ann Chen", Address: "achen@corp.example"}
+	joanne := Address{Name: "Joanne", Address: "joanne@example.com"}
+	xavier := Address{Name: "Xavier", Address: "xavier@example.com"}
+	me := Address{Address: "me@example.com"}
+
+	// Anna appears in From, To and Cc of one message; she must count once.
+	add(1, 100, []Address{anna}, []Address{me}, []Address{anna})
+	add(2, 400, []Address{me}, []Address{annChen}, nil)
+	add(3, 500, []Address{joanne}, []Address{me}, nil)
+	add(4, 600, []Address{joanne}, []Address{me}, nil)
+	add(5, 700, []Address{joanne}, []Address{me}, nil)
+	// Xavier only rides along on a message that matched through Joanne.
+	add(6, 800, []Address{xavier}, []Address{joanne}, nil)
+
+	// Ann Chen and Anna both prefix-match and appear once each, so recency
+	// orders them; Joanne matches by substring only and ranks after them
+	// despite appearing most often.
+	want := []Contact{
+		{Name: "Ann Chen", Address: "achen@corp.example"},
+		{Name: "Anna", Address: "anna@example.com"},
+		{Name: "Joanne", Address: "joanne@example.com"},
+	}
+	got, err := s.Contacts("ann", 8)
+	if err != nil {
+		t.Fatalf("Contacts: %v", err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("Contacts(ann) = %+v, want %+v", got, want)
+	}
+
+	if got, _ := s.Contacts("ANN", 2); len(got) != 2 {
+		t.Fatalf("limit 2 returned %d contacts", len(got))
+	}
+	if got, _ := s.Contacts("ann", 500); len(got) != 3 {
+		t.Fatalf("large limit returned %d contacts", len(got))
+	}
+	if got, _ := s.Contacts("  ", 8); len(got) != 0 {
+		t.Fatalf("empty q returned %+v", got)
+	}
+	if got, _ := s.Contacts("nobody", 8); len(got) != 0 {
+		t.Fatalf("no matches returned %+v", got)
 	}
 }

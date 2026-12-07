@@ -160,6 +160,37 @@ IMAP 服务器发送 `STORE`；如果失败（不支持该标记、邮箱只读�
 通过 API 读取邮件**不会**自动标为已读——客户端应显式调用本接口（内置 Web UI
 会在打开邮件时这样做）。MCP 的读类工具遵循同一规则。
 
+## 移动邮件
+
+`POST /api/messages/{id}/move`
+
+```bash
+curl -X POST http://127.0.0.1:8787/api/messages/42/move \
+  -H 'Content-Type: application/json' \
+  -d '{"mailboxId": 7}'
+```
+
+| 字段 | 说明 |
+| --- | --- |
+| `mailboxId` | 目标邮箱，必须属于邮件所在账号 |
+
+移动先在 IMAP 服务器上完成：Pigeon 把邮件复制到目标邮箱并 expunge 源副本
+（服务器支持 UIDPLUS 时按 UID 精确清理），随后在一个事务里更新本地缓存——
+邮件保留本地 `id`，`mailboxId` 与 `uid` 换成目标邮箱的，两个邮箱的计数同步
+调整。归档与还原都是普通移动：归档以带 `\Archive` 属性的邮箱为目标，回收站
+还原以收件箱为目标。锁定账号仍可移动邮件；锁只禁止删除。
+
+响应为 `{"ok": true, "message": {…}}`，`message` 是移动后的邮件。服务器不支持
+UIDPLUS 时目标 UID 暂时未知，此时 `message` 为 `null`，副本会在目标邮箱下次
+同步时出现。
+
+| 状态码 | 含义 |
+| --- | --- |
+| `400` | ID 非法、`mailboxId` 缺失/非法，或目标邮箱属于其他账号 |
+| `404` | 邮件或邮箱不存在 |
+| `409` | 邮箱的 UIDVALIDITY 在服务器上已变化；同步该邮箱后重试 |
+| `502` | IMAP 移动失败（连接、登录或服务器错误） |
+
 ## 删除邮件
 
 `DELETE /api/messages/{id}`

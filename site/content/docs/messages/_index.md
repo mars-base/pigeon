@@ -170,6 +170,40 @@ Reading mail through the API never marks it as read automatically — clients
 should call this endpoint explicitly (the built-in web UI does so when a
 message is opened). MCP read tools follow the same rule.
 
+## Move a message
+
+`POST /api/messages/{id}/move`
+
+```bash
+curl -X POST http://127.0.0.1:8787/api/messages/42/move \
+  -H 'Content-Type: application/json' \
+  -d '{"mailboxId": 7}'
+```
+
+| Field | Description |
+| --- | --- |
+| `mailboxId` | Destination mailbox; must belong to the message's account |
+
+The move happens on the IMAP server first: Pigeon copies the message into the
+destination and expunges the source copy (UID-safe when the server supports
+UIDPLUS), then updates the local cache in one transaction — the message keeps
+its local `id`, moves to the destination mailbox, and both mailboxes' counters
+are adjusted. Archiving and restoring are ordinary moves: archiving targets the
+mailbox carrying the `\Archive` attribute, and restoring from Trash targets the
+inbox. Locked accounts may still move mail; locks only forbid deletion.
+
+Response: `{"ok": true, "message": {…}}` with the moved message. When the
+server does not advertise UIDPLUS the destination UID is unknown at that
+moment; `message` is `null` and the copy reappears in the destination mailbox
+on its next sync.
+
+| Status | Meaning |
+| --- | --- |
+| `400` | Invalid ID, missing/invalid `mailboxId`, or the destination belongs to another account |
+| `404` | Message or mailbox not found |
+| `409` | The mailbox's UIDVALIDITY changed on the server; sync the mailbox and retry |
+| `502` | IMAP move failed (connection, login, server error) |
+
 ## Delete a message
 
 `DELETE /api/messages/{id}`

@@ -869,6 +869,42 @@ code {
 .reader-actions { display: flex; gap: 4px; flex-shrink: 0; }
 .btn-reader-delete:hover { background: var(--danger-soft); color: var(--danger); }
 
+.move-menu { position: relative; }
+.move-menu > summary { list-style: none; cursor: pointer; }
+.move-menu > summary::-webkit-details-marker { display: none; }
+.move-menu[open] > summary { background: var(--hover); color: var(--text); }
+.move-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  min-width: 172px;
+  max-width: 260px;
+  max-height: 300px;
+  overflow-y: auto;
+  padding: 5px;
+  background: var(--pane);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow-lg);
+}
+.move-target {
+  padding: 7px 10px;
+  border: 0;
+  background: none;
+  border-radius: 7px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.move-target:hover { background: var(--hover); }
+
 .reader-meta {
   display: flex;
   align-items: center;
@@ -892,6 +928,8 @@ code {
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 .reader-reply {
   flex-shrink: 0;
@@ -1539,6 +1577,41 @@ html[data-theme="dark"] .group-row.selected.unread {
   color: var(--muted-2);
 }
 .cc-remove-btn:hover:not(:disabled) { color: var(--danger); background: var(--danger-soft); }
+.ac-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 4px;
+  background: var(--pane);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow-lg);
+}
+.ac-item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 0;
+  background: none;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.ac-item.active, .ac-item:hover { background: var(--hover); }
+.ac-name { overflow: hidden; text-overflow: ellipsis; }
+.ac-addr { flex: 1; min-width: 0; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
 
 details.advanced {
   border: 1px solid var(--border);

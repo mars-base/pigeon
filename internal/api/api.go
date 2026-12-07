@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -81,10 +82,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/inbox/messages", s.auth(s.handleListInboxMessages))
 	mux.HandleFunc("GET /api/starred/messages", s.auth(s.handleListStarredMessages))
 	mux.HandleFunc("GET /api/messages/{id}", s.auth(s.handleGetMessage))
+	mux.HandleFunc("GET /api/messages/{id}/raw", s.auth(s.handleGetRawMessage))
 	mux.HandleFunc("POST /api/messages/{id}/flags", s.auth(s.handleSetFlags))
 	mux.HandleFunc("DELETE /api/messages/{id}", s.auth(s.handleDeleteMessage))
+	mux.HandleFunc("POST /api/messages/{id}/move", s.auth(s.handleMoveMessage))
 	mux.HandleFunc("GET /api/attachments/{id}", s.auth(s.handleGetAttachment))
 	mux.HandleFunc("GET /api/search", s.auth(s.handleSearch))
+	mux.HandleFunc("GET /api/contacts", s.auth(s.handleContacts))
 
 	mux.HandleFunc("GET /api/tokens", s.auth(s.handleListTokens))
 	mux.HandleFunc("POST /api/tokens", s.auth(s.handleCreateToken))
@@ -826,6 +830,67 @@ func (s *Server) handleGetMessage(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, msg)
 }
 
+// handleGetRawMessage streams the original RFC822 source as an .eml
+// download for "forward as attachment". Unlike the detail endpoint it does
+// not cache anything locally.
+func (s *Server) handleGetRawMessage(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r, "id")
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid message id")
+		return
+	}
+	msg, err := s.Store.GetMessage(id)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "message not found")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	raw, err := s.Mailer.FetchRaw(id)
+	if err != nil {
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			writeError(w, http.StatusNotFound, "message not found")
+		case errors.Is(err, mailer.ErrUIDValidityChanged):
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "uid_validity_changed"})
+		default:
+			s.Log.Warn("fetch raw message", "id", id, "error", err)
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "raw_fetch_failed"})
+		}
+		return
+	}
+	filename := rawFilename(msg)
+	w.Header().Set("Content-Type", "message/rfc822")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": filename}))
+	w.Header().Set("Cache-Control", "no-store")
+	http.ServeContent(w, r, filename, time.Time{}, bytes.NewReader(raw))
+}
+
+// rawFilename derives a filesystem-safe .eml name from the subject, keeping
+// letters (including CJK), digits and a few harmless separators.
+func rawFilename(msg *store.Message) string {
+	var b strings.Builder
+	for _, r := range strings.TrimSpace(msg.Subject) {
+		switch {
+		case unicode.IsLetter(r) || unicode.IsDigit(r):
+			b.WriteRune(r)
+		case r == ' ' || r == '.' || r == '_' || r == '-':
+			b.WriteRune(r)
+		}
+	}
+	name := strings.TrimSpace(b.String())
+	name = strings.Trim(name, "._-")
+	if limit := []rune(name); len(limit) > 80 {
+		name = strings.TrimSpace(string(limit[:80]))
+	}
+	if name == "" {
+		name = "message-" + strconv.FormatInt(msg.ID, 10)
+	}
+	return name + ".eml"
+}
+
 // handleGetAttachment streams one stored attachment; the detail endpoint
 // carries only metadata, so large files load on demand.
 func (s *Server) handleGetAttachment(w http.ResponseWriter, r *http.Request) {
@@ -909,6 +974,41 @@ func (s *Server) handleDeleteMessage(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// handleMoveMessage moves a message into another mailbox of its account.
+// Locked accounts may still move messages; only deletion is blocked.
+func (s *Server) handleMoveMessage(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r, "id")
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid message id")
+		return
+	}
+	var req struct {
+		MailboxID int64 `json:"mailboxId"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.MailboxID <= 0 {
+		writeError(w, http.StatusBadRequest, "mailboxId is required")
+		return
+	}
+	msg, err := s.Mailer.MoveMessage(id, req.MailboxID)
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": msg})
+	case errors.Is(err, store.ErrNotFound):
+		writeError(w, http.StatusNotFound, "message or mailbox not found")
+	case errors.Is(err, mailer.ErrMoveCrossAccount):
+		writeError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, mailer.ErrUIDValidityChanged):
+		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, mailer.ErrMoveRemote):
+		writeError(w, http.StatusBadGateway, err.Error())
+	default:
+		writeError(w, http.StatusInternalServerError, err.Error())
+	}
+}
+
 func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	opts, errMsg := searchOptionsFrom(r)
 	if errMsg != "" {
@@ -921,6 +1021,21 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, messages)
+}
+
+func (s *Server) handleContacts(w http.ResponseWriter, r *http.Request) {
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if q == "" {
+		writeError(w, http.StatusBadRequest, "q is required")
+		return
+	}
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	contacts, err := s.Store.Contacts(q, limit)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, contacts)
 }
 
 func searchOptionsFrom(r *http.Request) (store.SearchOptions, string) {

@@ -12,7 +12,7 @@ menus:
       icon: fa-solid fa-robot
 ---
 
-Pigeon ships an MCP server exposing nine mail tools. Run it over stdio for
+Pigeon ships an MCP server exposing ten mail tools. Run it over stdio for
 local clients, or use the `/mcp` HTTP endpoint of `pigeon serve`.
 
 ## stdio
@@ -62,6 +62,7 @@ API — bearer token required for non-loopback clients:
 | `sync_mailbox` | `account`?, `mailbox`? | Fetch new mail over IMAP |
 | `set_message_flags` | `id`, `seen`?, `flagged`? | Change read/starred state on server and locally |
 | `delete_message` | `id`, `permanent`? | Move to Trash on the server (permanent when already in Trash or `permanent=true`) |
+| `move_message` | `id`, `mailbox` | Move a message to another mailbox of the same account (archive, restore, file into a folder) |
 | `send_email` | `account`?, `to`, `cc`?, `bcc`?, `subject`, `text`, `html`?, `inReplyTo`?, `attachments`? | Send over SMTP and archive to Sent |
 
 Parameter notes:
@@ -93,6 +94,12 @@ Parameter notes:
   reject the default with an error, so retry with `permanent=true` once the
   user confirms. Locked accounts cannot delete mail. The tool is annotated as
   destructive, so MCP clients that surface confirmations will ask first.
+- `move_message` resolves `mailbox` on the message's own account — an exact
+  path first, then a unique display name; the error lists the available paths.
+  Archiving means moving to the mailbox with the `\Archive` attribute, and
+  restoring from Trash means moving back to the inbox. Locked accounts may
+  still move mail (locks only forbid deletion). The tool is annotated as
+  OpenWorld, so MCP clients that surface confirmations may ask first.
 
 ## Output shapes
 
@@ -130,6 +137,11 @@ UTC strings (e.g. `2026-12-01T08:30:00Z`) rather than Unix seconds. Examples:
 {"ok": true, "messageId": "b2f4…@qq.com", "appended": true}
 ```
 
+```json
+// move_message
+{"ok": true, "mailbox": "Archive"}
+```
+
 ## Recommended flow
 
 The server's built-in instructions suggest this pattern to agents:
@@ -139,7 +151,8 @@ The server's built-in instructions suggest this pattern to agents:
 3. `list_messages` / `search_messages` to find mail, `read_message` for the
    body.
 4. Use `set_message_flags` only when the user wants read/starred state changed.
-5. Use `delete_message` only when the user clearly asked to delete a message;
+5. Use `move_message` to archive or file a message, or to restore it from Trash.
+6. Use `delete_message` only when the user clearly asked to delete a message;
    keep the default Trash behaviour unless they asked for permanent deletion.
-6. Call `send_email` only with clear user intent, after confirming recipients
+7. Call `send_email` only with clear user intent, after confirming recipients
    and content.

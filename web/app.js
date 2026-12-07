@@ -108,6 +108,11 @@ const I18N = {
     'bulk.deleted': 'Deleted {n} messages',
     'bulk.deletedPermanent': 'Permanently deleted {n} messages',
     'bulk.failed': '{n} messages could not be deleted: {error}',
+    'bulk.archive': 'Archive {n}',
+    'bulk.archiveProgress': 'Archiving {done}/{total}…',
+    'bulk.archiveTitle': 'Archiving messages',
+    'bulk.archived': 'Archived {n} messages',
+    'bulk.archiveFailed': '{n} messages could not be archived: {error}',
     'reader.emptyTitle': 'Select a message',
     'reader.emptyHint': 'Open a message from the list to read it.',
     'reader.keysHint': '↑/↓ browse the list · Del deletes · Esc closes dialogs',
@@ -126,6 +131,13 @@ const I18N = {
     'reader.loadFailed': 'Failed to load: {error}',
     'reader.reply': 'Reply',
     'reader.replyAll': 'Reply all',
+    'reader.forward': 'Forward',
+    'reader.forwardAsAttachment': 'Forward as attachment',
+    'reader.archive': 'Archive',
+    'reader.restore': 'Move back to Inbox',
+    'reader.moveTo': 'Move to',
+    'reader.movedTo': 'Moved to {mailbox}',
+    'reader.noArchive': 'This account has no Archive mailbox',
     'compose.title': 'Reply',
     'compose.titleAll': 'Reply all',
     'compose.to': 'To',
@@ -146,6 +158,10 @@ const I18N = {
     'compose.draftFailed': 'Failed to save draft: {error}',
     'compose.noDrafts': 'This account has no Drafts mailbox',
     'compose.editTitle': 'Edit draft',
+    'compose.forwardTitle': 'Forward',
+    'compose.forwardHeader': '---------- Forwarded message ----------',
+    'compose.forwardedDate': 'Date',
+    'compose.rawFailed': 'Could not fetch the original message: {error}',
     'compose.attachRestoreFailed': 'Could not restore attachment {name}',
     'reader.editDraft': 'Continue editing',
     'compose.noRecipient': 'Enter a recipient email address',
@@ -188,6 +204,7 @@ const I18N = {
     'toast.deleted': 'Moved to Trash',
     'toast.deletedPermanent': 'Message deleted permanently',
     'toast.deleteFailed': 'Delete failed: {error}',
+    'toast.moveFailed': 'Move failed: {error}',
     'toast.accountLocked': 'This account is locked — unlock it to delete mail',
     'toast.selectFirst': 'Select a mailbox first',
     'toast.accountAdded': 'Account added — click sync to fetch mail',
@@ -388,6 +405,11 @@ const I18N = {
     'bulk.deleted': '已删除 {n} 封邮件',
     'bulk.deletedPermanent': '已永久删除 {n} 封邮件',
     'bulk.failed': '{n} 封删除失败：{error}',
+    'bulk.archive': '归档 {n} 封',
+    'bulk.archiveProgress': '正在归档 {done}/{total}…',
+    'bulk.archiveTitle': '正在归档邮件',
+    'bulk.archived': '已归档 {n} 封邮件',
+    'bulk.archiveFailed': '{n} 封归档失败：{error}',
     'reader.emptyTitle': '选择一封邮件',
     'reader.emptyHint': '从左侧列表中打开邮件阅读。',
     'reader.keysHint': '↑/↓ 浏览邮件列表 · Delete 删除 · Esc 关闭弹框',
@@ -406,6 +428,13 @@ const I18N = {
     'reader.loadFailed': '加载失败：{error}',
     'reader.reply': '回复',
     'reader.replyAll': '回复全部',
+    'reader.forward': '转发',
+    'reader.forwardAsAttachment': '作为附件转发',
+    'reader.archive': '归档',
+    'reader.restore': '还原到收件箱',
+    'reader.moveTo': '移动到',
+    'reader.movedTo': '已移动到{mailbox}',
+    'reader.noArchive': '该账号没有归档文件夹',
     'compose.title': '回复邮件',
     'compose.titleAll': '回复全部',
     'compose.to': '收件人',
@@ -426,6 +455,10 @@ const I18N = {
     'compose.draftFailed': '保存草稿失败：{error}',
     'compose.noDrafts': '该账号没有草稿箱',
     'compose.editTitle': '编辑草稿',
+    'compose.forwardTitle': '转发',
+    'compose.forwardHeader': '---------- 转发的邮件 ----------',
+    'compose.forwardedDate': '日期',
+    'compose.rawFailed': '获取原始邮件失败：{error}',
     'compose.attachRestoreFailed': '无法恢复附件 {name}',
     'reader.editDraft': '继续编辑',
     'compose.noRecipient': '请填写收件人邮箱地址',
@@ -468,6 +501,7 @@ const I18N = {
     'toast.deleted': '已移入回收站',
     'toast.deletedPermanent': '邮件已永久删除',
     'toast.deleteFailed': '删除失败：{error}',
+    'toast.moveFailed': '移动失败：{error}',
     'toast.accountLocked': '该账号已锁定，解锁后才能删除邮件',
     'toast.selectFirst': '请先选择一个邮箱',
     'toast.accountAdded': '账号已添加，点击同步按钮获取邮件',
@@ -596,6 +630,9 @@ const ICON_PATHS = {
   send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
   reply: '<polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/>',
   replyAll: '<polyline points="7 17 2 12 7 7"/><polyline points="12 17 7 12 12 7"/><path d="M22 18v-2a4 4 0 0 0-4-4H7"/>',
+  forward: '<polyline points="15 17 20 12 15 7"/><path d="M4 18v-2a4 4 0 0 1 4-4h12"/>',
+  archive: '<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/>',
   file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
   trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
   alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
@@ -1682,6 +1719,7 @@ function renderGroupView() {
         <span id="group-bulk-count" class="bulk-count"></span>
         <div class="bulk-actions">
           <button type="button" id="group-bulk-cancel" class="text-btn">${esc(t('common.cancel'))}</button>
+          <button type="button" id="group-bulk-archive" class="text-btn" disabled></button>
           <button type="button" id="group-bulk-del-perm" class="text-btn danger" disabled></button>
           <button type="button" id="group-bulk-del" class="primary-btn" disabled></button>
         </div>
@@ -1703,6 +1741,7 @@ function renderGroupView() {
       renderGroupView();
     });
     view.querySelector('#group-bulk-cancel').addEventListener('click', exitGroupSelectMode);
+    view.querySelector('#group-bulk-archive').addEventListener('click', requestBulkArchive);
     view.querySelector('#group-bulk-del').addEventListener('click', () => requestBulkDelete(false));
     view.querySelector('#group-bulk-del-perm').addEventListener('click', () => requestBulkDelete(true));
     updateGroupSelectUI();
@@ -1853,6 +1892,11 @@ function readerMarkup(msg, { embedded = false } = {}) {
   const cc = (msg.cc || []).map((a) => a.name || a.address).filter(Boolean).join(', ');
   const replyAll = canReplyAll(msg);
   const draft = messageInDrafts(msg);
+  const boxes = state.mailboxes.get(msg.accountId) || [];
+  const archiveBox = boxes.find((m) => mailboxHasAttr(m, '\\archive'));
+  const canArchive = !!archiveBox && archiveBox.id !== msg.mailboxId;
+  const restoreBox = messageInTrash(msg) ? (boxes.find(isInbox) || null) : null;
+  const moveTargets = boxes.filter((m) => m.id !== msg.mailboxId && !isNoselect(m));
   const hue = (msg.id * 53) % 360;
   const initial = fromName.trim().charAt(0).toUpperCase();
   const delTitle = messageInTrash(msg) ? t('msg.deletePermanent') : t('msg.delete');
@@ -1886,6 +1930,14 @@ function readerMarkup(msg, { embedded = false } = {}) {
         ${embedded ? '' : `<button class="icon-btn only-mobile" id="btn-reader-back" title="${esc(t('reader.backToList'))}" aria-label="${esc(t('reader.backToList'))}">${icon('back', 18)}</button>`}
         <h2 class="reader-subject">${esc(msg.subject || t('msg.noSubject'))}</h2>
         <div class="reader-actions">
+          ${canArchive ? `<button class="icon-btn btn-reader-archive" title="${esc(t('reader.archive'))}" aria-label="${esc(t('reader.archive'))}">${icon('archive', 17)}</button>` : ''}
+          ${restoreBox ? `<button class="icon-btn btn-reader-restore" title="${esc(t('reader.restore'))}" aria-label="${esc(t('reader.restore'))}">${icon('undo', 17)}</button>` : ''}
+          ${moveTargets.length ? `<details class="move-menu">
+            <summary class="icon-btn" title="${esc(t('reader.moveTo'))}" aria-label="${esc(t('reader.moveTo'))}">${icon('folder', 17)}</summary>
+            <div class="move-list">
+              ${moveTargets.map((m) => `<button type="button" class="move-target" data-mailbox-id="${m.id}">${esc(mailboxLabel(m))}</button>`).join('')}
+            </div>
+          </details>` : ''}
           <button class="icon-btn btn-reader-delete" title="${esc(delTitle)}" aria-label="${esc(delTitle)}">${icon('trash', 17)}</button>
           <button class="icon-btn${msg.flagged ? ' active' : ''} btn-reader-star" title="${esc(t('msg.star'))}" aria-label="${esc(t('msg.star'))}">${icon('star', 17, !!msg.flagged)}</button>
         </div>
@@ -1903,7 +1955,9 @@ function readerMarkup(msg, { embedded = false } = {}) {
           ${draft
             ? `<button type="button" class="ghost-btn reader-reply btn-edit-draft" title="${esc(t('reader.editDraft'))}" aria-label="${esc(t('reader.editDraft'))}">${icon('pen', 14)}<span>${esc(t('reader.editDraft'))}</span></button>`
             : `<button type="button" class="ghost-btn reader-reply btn-reply" title="${esc(t('reader.reply'))}" aria-label="${esc(t('reader.reply'))}">${icon('reply', 14)}<span>${esc(t('reader.reply'))}</span></button>
-          ${replyAll ? `<button type="button" class="ghost-btn reader-reply btn-reply-all" title="${esc(t('reader.replyAll'))}" aria-label="${esc(t('reader.replyAll'))}">${icon('replyAll', 14)}<span>${esc(t('reader.replyAll'))}</span></button>` : ''}`}
+          ${replyAll ? `<button type="button" class="ghost-btn reader-reply btn-reply-all" title="${esc(t('reader.replyAll'))}" aria-label="${esc(t('reader.replyAll'))}">${icon('replyAll', 14)}<span>${esc(t('reader.replyAll'))}</span></button>` : ''}
+          <button type="button" class="ghost-btn reader-reply btn-forward" title="${esc(t('reader.forward'))}" aria-label="${esc(t('reader.forward'))}">${icon('forward', 14)}<span>${esc(t('reader.forward'))}</span></button>
+          <button type="button" class="ghost-btn reader-reply btn-forward-attach" title="${esc(t('reader.forwardAsAttachment'))}" aria-label="${esc(t('reader.forwardAsAttachment'))}">${icon('paperclip', 14)}<span>${esc(t('reader.forwardAsAttachment'))}</span></button>`}
         </div>
       </div>
     </div>
@@ -1924,6 +1978,22 @@ function bindReaderEvents(root, msg, rerender) {
   root.querySelector('.btn-reader-star')?.addEventListener('click', () => toggleStar(msg.id));
   root.querySelector('.btn-reply')?.addEventListener('click', () => openReplyCompose(msg));
   root.querySelector('.btn-reply-all')?.addEventListener('click', () => openReplyCompose(msg, { all: true }));
+  root.querySelector('.btn-reader-archive')?.addEventListener('click', () => {
+    const box = archiveMailboxFor(msg.accountId);
+    if (box) moveMessage(msg, box);
+  });
+  root.querySelector('.btn-reader-restore')?.addEventListener('click', () => {
+    const box = inboxMailboxFor(msg.accountId);
+    if (box) moveMessage(msg, box);
+  });
+  root.querySelectorAll('.move-target').forEach((el) => {
+    el.addEventListener('click', () => {
+      const box = (state.mailboxes.get(msg.accountId) || []).find((m) => m.id === Number(el.dataset.mailboxId));
+      if (box) moveMessage(msg, box);
+    });
+  });
+  root.querySelector('.btn-forward')?.addEventListener('click', () => openForwardCompose(msg));
+  root.querySelector('.btn-forward-attach')?.addEventListener('click', () => openForwardAsAttachment(msg));
   root.querySelector('.btn-edit-draft')?.addEventListener('click', () => openDraftCompose(msg));
   root.querySelector('.btn-show-images')?.addEventListener('click', () => {
     state.allowImages = true;
@@ -1937,6 +2007,7 @@ function bindReaderEvents(root, msg, rerender) {
 // ---------- delete ----------
 
 const deletingIds = new Set();
+const movingIds = new Set();
 
 function messageInTrash(msg) {
   if (!msg || !msg.mailboxId) return false;
@@ -1948,6 +2019,18 @@ function messageInDrafts(msg) {
   if (!msg || !msg.mailboxId) return false;
   const mb = (state.mailboxes.get(msg.accountId) || []).find((m) => m.id === msg.mailboxId);
   return !!mb && (mb.attrs || []).some((a) => a.toLowerCase() === '\\drafts');
+}
+
+function mailboxHasAttr(mb, attr) {
+  return !!mb && (mb.attrs || []).some((a) => a.toLowerCase() === attr);
+}
+
+function archiveMailboxFor(accountId) {
+  return (state.mailboxes.get(accountId) || []).find((m) => mailboxHasAttr(m, '\\archive')) || null;
+}
+
+function inboxMailboxFor(accountId) {
+  return (state.mailboxes.get(accountId) || []).find(isInbox) || null;
 }
 
 function confirmModal({ title, body, confirmLabel }, onConfirm) {
@@ -2075,6 +2158,81 @@ function afterDelete(msg) {
   updateMoreButton();
 }
 
+// Remove a moved message from the list and shift the counter deltas between
+// source and destination mailboxes, without rendering.
+function removeMovedLocal(msg, dest) {
+  const idx = state.messages.findIndex((m) => m.id === msg.id);
+  if (idx >= 0) state.messages.splice(idx, 1);
+  state.listFetched = Math.max(0, state.listFetched - 1);
+  const src = (state.mailboxes.get(msg.accountId) || []).find((m) => m.id === msg.mailboxId);
+  if (src) {
+    src.total = Math.max(0, (src.total || 0) - 1);
+    if (!msg.seen) src.unread = Math.max(0, (src.unread || 0) - 1);
+    if (state.sel && state.sel.mailbox && state.sel.mailbox.id === src.id) state.sel.mailbox = src;
+  }
+  if (dest) {
+    dest.total = (dest.total || 0) + 1;
+    if (!msg.seen) dest.unread = (dest.unread || 0) + 1;
+  }
+  const acc = accountFor(msg.accountId);
+  if (acc && !msg.seen) {
+    if (src && isInbox(src)) acc.unread = Math.max(0, (acc.unread || 0) - 1);
+    if (dest && isInbox(dest)) acc.unread = (acc.unread || 0) + 1;
+  }
+  state.selected.delete(msg.id);
+}
+
+async function moveMessage(msg, dest) {
+  if (!dest || movingIds.has(msg.id)) return;
+  movingIds.add(msg.id);
+  try {
+    await api(`/api/messages/${msg.id}/move`, { method: 'POST', body: { mailboxId: dest.id } });
+  } catch (err) {
+    movingIds.delete(msg.id);
+    toast(t('toast.moveFailed', { error: err.message }), 'error');
+    return;
+  }
+  movingIds.delete(msg.id);
+  afterMove(msg, dest);
+  toast(t('reader.movedTo', { mailbox: mailboxLabel(dest) }), 'success');
+}
+
+function afterMove(msg, dest) {
+  const inGroup = !!state.currentGroup;
+  let groupNext = null;
+  if (inGroup && state.openMsgId === msg.id) {
+    const g = currentGroup();
+    if (g) {
+      const gi = g.msgs.findIndex((m) => m.id === msg.id);
+      groupNext = g.msgs[gi + 1] || g.msgs[gi - 1] || null;
+    }
+  }
+  const idx = state.messages.findIndex((m) => m.id === msg.id);
+  removeMovedLocal(msg, dest);
+  const wasOpen = (state.current && state.current.id === msg.id) || (inGroup && state.openMsgId === msg.id);
+  if (inGroup) {
+    if (wasOpen && state.openMsgId === msg.id) {
+      state.openMsgId = null;
+      state.openMsg = null;
+      state.readerSeq++;
+    }
+    renderGroupView();
+    if (groupNext) toggleGroupMsg(groupNext.id);
+  } else if (wasOpen) {
+    const next = idx >= 0 ? (state.messages[idx] || state.messages[idx - 1] || null) : null;
+    if (next) {
+      openMessage(next.id);
+    } else {
+      closeReader();
+      document.body.classList.remove('reading');
+    }
+  }
+  renderSidebar();
+  updateMailboxSub();
+  renderMessages();
+  updateMoreButton();
+}
+
 // ---------- bulk selection ----------
 
 function resetSelect() {
@@ -2110,8 +2268,10 @@ function updateSelectUI() {
   $('bulk-count').textContent = t('bulk.selected', { n });
   $('bulk-delete').disabled = n === 0 || state.bulkRunning;
   $('bulk-delete-permanent').disabled = n === 0 || state.bulkRunning;
+  $('bulk-archive').disabled = n === 0 || state.bulkRunning;
   $('bulk-delete').textContent = n ? t('bulk.delete', { n }) : t('msg.delete');
   $('bulk-delete-permanent').textContent = n ? t('bulk.deletePermanent', { n }) : t('msg.deletePermanent');
+  $('bulk-archive').textContent = n ? t('bulk.archive', { n }) : t('reader.archive');
 }
 
 function toggleSelected(id) {
@@ -2171,10 +2331,13 @@ function updateGroupSelectUI() {
   bar.querySelector('#group-bulk-count').textContent = t('bulk.selected', { n });
   const del = bar.querySelector('#group-bulk-del');
   const delp = bar.querySelector('#group-bulk-del-perm');
+  const arch = bar.querySelector('#group-bulk-archive');
   del.disabled = n === 0 || state.bulkRunning;
   delp.disabled = n === 0 || state.bulkRunning;
+  arch.disabled = n === 0 || state.bulkRunning;
   del.textContent = n ? t('bulk.delete', { n }) : t('msg.delete');
   delp.textContent = n ? t('bulk.deletePermanent', { n }) : t('msg.deletePermanent');
+  arch.textContent = n ? t('bulk.archive', { n }) : t('reader.archive');
 }
 
 function toggleGroupMsgSelected(id) {
@@ -2288,6 +2451,60 @@ async function runBulkDelete(msgs, forcePermanent) {
   if (failed) toast(t('bulk.failed', { n: failed, error: firstErr }), 'error');
 }
 
+function requestBulkArchive() {
+  const msgs = selectedMessages();
+  if (!msgs.length || state.bulkRunning) return;
+  runBulkArchive(msgs);
+}
+
+async function runBulkArchive(msgs) {
+  state.bulkRunning = true;
+  updateSelectUI();
+  if (state.groupSelectMode) updateGroupSelectUI();
+  const progress = progressModal(t('bulk.archiveTitle'), msgs.length, 'bulk.archiveProgress');
+  let done = 0;
+  let failed = 0;
+  let firstErr = '';
+  for (let i = 0; i < msgs.length; i++) {
+    const m = msgs[i];
+    $('bulk-count').textContent = t('bulk.archiveProgress', { done: i, total: msgs.length });
+    const dest = archiveMailboxFor(m.accountId);
+    if (!dest) {
+      failed++;
+      if (!firstErr) firstErr = t('reader.noArchive');
+    } else {
+      try {
+        await api(`/api/messages/${m.id}/move`, { method: 'POST', body: { mailboxId: dest.id } });
+        done++;
+        removeMovedLocal(m, dest);
+      } catch (err) {
+        failed++;
+        if (!firstErr) firstErr = err.message;
+      }
+    }
+    progress.set(done + failed);
+  }
+  progress.close();
+  state.bulkRunning = false;
+  if (state.openMsgId && !state.messages.some((m) => m.id === state.openMsgId)) {
+    state.openMsgId = null;
+    state.openMsg = null;
+    state.readerSeq++;
+  }
+  if (state.current && state.current.id && !state.messages.some((m) => m.id === state.current.id)) {
+    closeReader();
+    document.body.classList.remove('reading');
+  }
+  resetSelect();
+  renderSidebar();
+  updateMailboxSub();
+  renderMessages();
+  if (state.currentGroup) renderGroupView();
+  updateMoreButton();
+  if (done) toast(t('bulk.archived', { n: done }), 'success');
+  if (failed) toast(t('bulk.archiveFailed', { n: failed, error: firstErr }), 'error');
+}
+
 // ---------- reply compose ----------
 
 const MAX_QUOTE_CHARS = 20000;
@@ -2366,6 +2583,116 @@ function uniqueAddresses(list, exclude = new Set()) {
     out.push(addr);
   }
   return out;
+}
+
+// attachAutocomplete suggests recipients from the local mail history for the
+// token after the last address separator (comma, semicolon or whitespace).
+function attachAutocomplete(input) {
+  if (!input || input.dataset.acBound) return;
+  input.dataset.acBound = '1';
+  const parent = input.parentElement;
+  if (!parent) return;
+  if (getComputedStyle(parent).position === 'static') parent.style.position = 'relative';
+  const menu = document.createElement('div');
+  menu.className = 'ac-menu';
+  menu.hidden = true;
+  parent.appendChild(menu);
+  let items = [];
+  let active = -1;
+  let seq = 0;
+  let timer = 0;
+
+  const closeMenu = () => {
+    menu.hidden = true;
+    menu.innerHTML = '';
+    items = [];
+    active = -1;
+  };
+
+  const tokenStart = () => {
+    const raw = input.value;
+    let inQuote = false;
+    let start = 0;
+    for (let i = 0; i < raw.length; i++) {
+      const ch = raw[i];
+      if (ch === '"') inQuote = !inQuote;
+      if (!inQuote && (ch === ',' || ch === '，' || ch === ';' || ch === '；' || /\s/.test(ch))) start = i + 1;
+    }
+    return start;
+  };
+
+  const renderMenu = () => {
+    if (!items.length) {
+      closeMenu();
+      return;
+    }
+    menu.innerHTML = items.map((c, i) => `
+      <button type="button" class="ac-item${i === active ? ' active' : ''}" data-idx="${i}">
+        <span class="ac-name">${esc(c.name || c.address)}</span>
+        ${c.name ? `<span class="ac-addr">${esc(c.address)}</span>` : ''}
+      </button>`).join('');
+    menu.hidden = false;
+  };
+
+  const choose = (contact) => {
+    if (!contact) return;
+    const start = tokenStart();
+    const name = String(contact.name || '');
+    const quoted = /[,;，；"]/.test(name) ? `"${name.replace(/"/g, '')}"` : name;
+    const display = quoted ? `${quoted} <${contact.address}>` : contact.address;
+    input.value = input.value.slice(0, start) + display + ', ';
+    closeMenu();
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+  };
+
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    const q = input.value.slice(tokenStart()).trim();
+    if (!q) {
+      closeMenu();
+      return;
+    }
+    timer = setTimeout(async () => {
+      const mine = ++seq;
+      try {
+        const res = await api(`/api/contacts?q=${encodeURIComponent(q)}&limit=8`);
+        if (mine !== seq) return;
+        items = Array.isArray(res) ? res : [];
+        active = items.length ? 0 : -1;
+        renderMenu();
+      } catch {
+        closeMenu();
+      }
+    }, 150);
+  });
+
+  input.addEventListener('keydown', (ev) => {
+    if (menu.hidden || !items.length) return;
+    if (ev.key === 'ArrowDown') {
+      ev.preventDefault();
+      active = (active + 1) % items.length;
+      renderMenu();
+    } else if (ev.key === 'ArrowUp') {
+      ev.preventDefault();
+      active = (active - 1 + items.length) % items.length;
+      renderMenu();
+    } else if (ev.key === 'Enter' || ev.key === 'Tab') {
+      ev.preventDefault();
+      choose(items[active]);
+    } else if (ev.key === 'Escape') {
+      ev.preventDefault();
+      ev.stopPropagation();
+      closeMenu();
+    }
+  });
+
+  input.addEventListener('blur', () => setTimeout(closeMenu, 120));
+  menu.addEventListener('mousedown', (ev) => ev.preventDefault());
+  menu.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('.ac-item');
+    if (btn) choose(items[Number(btn.dataset.idx)]);
+  });
 }
 
 function computeReplyRecipients(msg, { all = false } = {}) {
@@ -2461,6 +2788,7 @@ function openReplyCompose(msg, { all = false } = {}) {
   const ta = $('reply-text');
   ta.value = body;
   root.hidden = false;
+  for (const id of ['reply-to', 'reply-cc']) attachAutocomplete($(id));
   ta.focus();
   ta.setSelectionRange(0, 0);
   ta.scrollTop = 0;
@@ -2480,6 +2808,7 @@ function openReplyCompose(msg, { all = false } = {}) {
       <input class="reply-cc-input" type="text" placeholder="${esc(t('compose.ccExtraPlaceholder'))}" autocomplete="off" spellcheck="false">
       <button type="button" class="icon-btn cc-remove-btn" title="${esc(t('compose.removeCc'))}" aria-label="${esc(t('compose.removeCc'))}">${icon('x', 14)}</button>`;
     ccListBox.appendChild(row);
+    attachAutocomplete(row.querySelector('input'));
     row.querySelector('input')?.focus();
   });
   ccListBox.addEventListener('click', (ev) => {
@@ -2769,14 +3098,83 @@ function formatAccountOption(acc) {
   return acc.name && acc.name !== acc.email ? `${acc.name} <${acc.email}>` : acc.email;
 }
 
-function openNewCompose({ draft = null } = {}) {
+function fwdSubject(subject) {
+  const s = (subject || '').trim();
+  if (/^fwd?:/i.test(s)) return s;
+  return `Fwd: ${s}`.trim();
+}
+
+function buildForwardBody(msg) {
+  const from = (msg.from && msg.from[0]) || {};
+  const fromLabel = from.name && from.address ? `${from.name} <${from.address}>` : (from.address || from.name || '');
+  const to = (msg.to || []).map((a) => a.name || a.address).filter(Boolean).join(', ');
+  const lines = [
+    t('compose.forwardHeader'),
+    `${t('newMail.from')}: ${fromLabel}`,
+    `${t('compose.forwardedDate')}: ${fmtFull(msg.date)}`,
+    `${t('compose.subject')}: ${msg.subject || ''}`,
+    `${t('compose.to')}: ${to}`,
+  ];
+  return `${lines.join('\n')}\n\n${msg.bodyText || ''}`;
+}
+
+function openForwardCompose(msg) {
+  openNewCompose({ forward: msg });
+}
+
+// filenameFromDisposition mirrors the server's RFC 5987 filename format so
+// the .eml keeps the sanitized subject name Go picked.
+function filenameFromDisposition(header) {
+  if (!header) return '';
+  const star = /filename\*\s*=\s*utf-8''([^;]+)/i.exec(header);
+  if (star) {
+    try {
+      return decodeURIComponent(star[1].trim().replace(/^"|"$/g, ''));
+    } catch {
+      return '';
+    }
+  }
+  const plain = /filename\s*=\s*"([^"]+)"/i.exec(header) || /filename\s*=\s*([^;]+)/i.exec(header);
+  return plain ? plain[1].trim() : '';
+}
+
+async function openForwardAsAttachment(msg) {
+  let res;
+  try {
+    res = await fetch(`/api/messages/${msg.id}/raw`, { credentials: 'same-origin' });
+  } catch (err) {
+    toast(t('compose.rawFailed', { error: err.message || String(err) }), 'error');
+    return;
+  }
+  if (!res.ok) {
+    let detail = String(res.status);
+    try {
+      const body = await res.json();
+      if (body && body.error) detail = body.error;
+    } catch {}
+    toast(t('compose.rawFailed', { error: detail }), 'error');
+    return;
+  }
+  const blob = await res.blob();
+  if (blob.size > MAX_ATTACH_BYTES) {
+    toast(t('compose.attachTooLarge'), 'error');
+    return;
+  }
+  const name = filenameFromDisposition(res.headers.get('Content-Disposition'))
+    || `${(msg.subject || `message-${msg.id}`).replace(/[/\\:*?"<>|\s]+/g, '-').replace(/^-+|-+$/g, '') || `message-${msg.id}`}.eml`;
+  const file = new File([blob], name, { type: 'message/rfc822' });
+  openNewCompose({ forward: msg, files: [file], inlineForward: false });
+}
+
+function openNewCompose({ draft = null, forward = null, files = [], inlineForward = true } = {}) {
   if (!state.accounts.length) {
     toast(t('newMail.noAccount'), 'error');
     showSetup({ first: false });
     return;
   }
-  const activeId = draft && state.accounts.some((a) => a.id === draft.accountId)
-    ? draft.accountId
+  const preferredId = draft ? draft.accountId : forward ? forward.accountId : null;
+  const activeId = preferredId && state.accounts.some((a) => a.id === preferredId)
+    ? preferredId
     : state.sel && state.accounts.some((a) => a.id === state.sel.accountId)
       ? state.sel.accountId
       : state.accounts[0].id;
@@ -2790,7 +3188,7 @@ function openNewCompose({ draft = null } = {}) {
     <div class="modal-overlay">
       <div class="modal wide" role="dialog" aria-modal="true" aria-labelledby="compose-title">
         <div class="modal-head">
-          <h2 id="compose-title">${esc(draft ? t('compose.editTitle') : t('newMail.title'))}</h2>
+          <h2 id="compose-title">${esc(draft ? t('compose.editTitle') : forward ? t('compose.forwardTitle') : t('newMail.title'))}</h2>
           <button type="button" class="icon-btn" id="compose-close" title="${esc(t('common.cancel'))}" aria-label="${esc(t('common.cancel'))}">${icon('x', 16)}</button>
         </div>
         <form id="compose-form" novalidate>
@@ -2841,6 +3239,7 @@ function openNewCompose({ draft = null } = {}) {
       </div>
     </div>`;
   root.hidden = false;
+  for (const id of ['compose-to', 'compose-cc', 'compose-bcc']) attachAutocomplete($(id));
   if (draft) {
     $('compose-to').value = (draft.to || []).map((a) => a.address || a.name).filter(Boolean).join(', ');
     const draftCc = (draft.cc || []).map((a) => a.address || a.name).filter(Boolean).join(', ');
@@ -2848,6 +3247,10 @@ function openNewCompose({ draft = null } = {}) {
     $('compose-subject').value = draft.subject || '';
     $('compose-text').value = draft.bodyText || '';
     $('compose-text').focus();
+  } else if (forward) {
+    $('compose-subject').value = fwdSubject(forward.subject);
+    if (inlineForward) $('compose-text').value = buildForwardBody(forward);
+    $('compose-to').focus();
   } else {
     $('compose-to').focus();
   }
@@ -2871,6 +3274,7 @@ function openNewCompose({ draft = null } = {}) {
       <input class="${inputClass}" type="text" placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false">
       <button type="button" class="icon-btn cc-remove-btn" title="${esc(removeLabel)}" aria-label="${esc(removeLabel)}">${icon('x', 14)}</button>`;
     listBox.appendChild(row);
+    attachAutocomplete(row.querySelector('input'));
     row.querySelector('input')?.focus();
   }
 
@@ -3008,9 +3412,10 @@ function openNewCompose({ draft = null } = {}) {
   });
   $('compose-form').addEventListener('submit', (ev) => submitNewCompose(attachments, ev, setBusy, draft));
 
-  if (draft && Array.isArray(draft.attachments) && draft.attachments.length) {
+  const restoreFrom = draft || (inlineForward ? forward : null);
+  if (restoreFrom && Array.isArray(restoreFrom.attachments) && restoreFrom.attachments.length) {
     (async () => {
-      for (const att of draft.attachments) {
+      for (const att of restoreFrom.attachments) {
         if (!$('compose-form')) return;
         try {
           const res = await fetch(`/api/attachments/${att.id}`, { credentials: 'same-origin' });
@@ -3026,6 +3431,7 @@ function openNewCompose({ draft = null } = {}) {
       }
     })();
   }
+  if (files.length) addFiles(files);
 }
 
 async function collectNewComposePayload(attachments) {
@@ -4107,6 +4513,7 @@ function bindStatic() {
   $('bulk-all').addEventListener('change', toggleSelectAll);
   $('bulk-delete').addEventListener('click', () => requestBulkDelete(false));
   $('bulk-delete-permanent').addEventListener('click', () => requestBulkDelete(true));
+  $('bulk-archive').addEventListener('click', requestBulkArchive);
   $('btn-more').addEventListener('click', () => loadMore());
   $('btn-menu').addEventListener('click', () => document.body.classList.toggle('sidebar-open'));
   $('sidebar-scrim').addEventListener('click', () => document.body.classList.remove('sidebar-open'));

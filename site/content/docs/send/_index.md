@@ -106,6 +106,64 @@ Check the error string; it includes the SMTP host and the cause.
 - Sent mail is not written to the local message cache directly; sync the Sent
   mailbox to list it through the API.
 
+## Suggesting recipients
+
+`GET /api/contacts?q=<query>&limit=8`
+
+```bash
+curl 'http://127.0.0.1:8787/api/contacts?q=ann&limit=8'
+```
+
+Returns up to `limit` (default 8, maximum 50) `{"name", "address"}` suggestions
+aggregated from the From/To/Cc headers of the 3000 most recent cached messages.
+Ranking: prefix matches (address or name) first, then frequency, then most
+recent use. `q` (at least one character) is required and filtering is
+case-insensitive. Results come from the local cache only — no IMAP connection
+is made.
+
+The Web UI calls this endpoint for the To/Cc/Bcc fields and shows a typeahead:
+↑/↓ highlight an entry, Enter/Tab picks it, Esc dismisses the list, and
+clicking picks an entry. Picking inserts `Name <address>` for the token after
+the last separator (comma, semicolon or whitespace) and appends `, `.
+
+## Forwarding
+
+The Web UI reader offers two forwarding actions:
+
+- **Forward** opens the composer with `Fwd: <subject>` pre-filled, a forwarded
+  header block (From/Date/To/Subject) followed by the original plain text, and
+  the original attachments re-fetched from `GET /api/attachments/{id}`.
+- **Forward as attachment** downloads the original RFC822 source as an `.eml`
+  file and opens the composer with it attached, so the recipient gets the
+  message byte-for-byte, including its HTML part and headers.
+
+Both actions only pre-fill the composer; the mail is sent through the normal
+`POST /api/accounts/{id}/send` endpoint, and neither sets `inReplyTo` (a
+forward starts a new thread).
+
+### Raw message source
+
+`GET /api/messages/{id}/raw` streams the message as stored on the IMAP server.
+
+```bash
+curl -OJ http://127.0.0.1:8787/api/messages/42/raw
+```
+
+The response has `Content-Type: message/rfc822` and
+`Content-Disposition: attachment; filename="<subject>.eml"`. The file name
+keeps letters (including CJK), digits, spaces, `.`, `_` and `-`, and drops
+everything else; an empty result falls back to `message-<id>`.
+
+| Status | Meaning |
+| --- | --- |
+| `200` | Raw source returned |
+| `400` | Invalid message id |
+| `404` | Message not found |
+| `409` | The mailbox's UIDVALIDITY changed (`code: "uid_validity_changed"`); sync the mailbox first |
+| `502` | Could not fetch the source from the IMAP server (`code: "raw_fetch_failed"`) |
+
+The source is fetched live from the IMAP server and is not cached locally.
+
 ## Drafts
 
 `POST /api/accounts/{id}/draft` stores the current composer state instead of

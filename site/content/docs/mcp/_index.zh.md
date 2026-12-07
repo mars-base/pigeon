@@ -12,7 +12,7 @@ menus:
       icon: fa-solid fa-robot
 ---
 
-Pigeon 内置 MCP Server，提供 9 个邮件工具。本地客户端可用 stdio 运行，也可以
+Pigeon 内置 MCP Server，提供 10 个邮件工具。本地客户端可用 stdio 运行，也可以
 直接使用 `pigeon serve` 暴露的 `/mcp` HTTP 端点。
 
 ## stdio
@@ -62,6 +62,7 @@ Bearer Token：
 | `sync_mailbox` | `account`?、`mailbox`? | 通过 IMAP 拉取新邮件 |
 | `set_message_flags` | `id`、`seen`?、`flagged`? | 修改服务器与本地的已读/星标状态 |
 | `delete_message` | `id`、`permanent`? | 服务器与本地的删除；默认移入回收站，已在回收站或 `permanent=true` 时永久删除 |
+| `move_message` | `id`、`mailbox` | 把邮件移动到同账号的另一个邮箱（归档、还原、归入文件夹） |
 | `send_email` | `account`?、`to`、`cc`?、`bcc`?、`subject`、`text`、`html`?、`inReplyTo`?、`attachments`? | SMTP 发送并归档到已发送 |
 
 参数说明：
@@ -88,6 +89,11 @@ Bearer Token：
   邮箱时默认删除会报错，用户确认后可改用 `permanent=true` 重试。锁定账号
   不能删除邮件。该工具标注为破坏性（destructive），
   支持确认提示的 MCP 客户端会先向用户确认。
+- `move_message` 在邮件所属账号内解析 `mailbox`——先按路径精确匹配，再按
+  唯一显示名匹配；匹配失败的错误信息会列出可用路径。归档即移动到带
+  `\Archive` 属性的邮箱，回收站还原即移回收件箱。锁定账号仍可移动邮件
+  （锁只禁止删除）。该工具标注为 OpenWorld，
+  支持确认提示的 MCP 客户端可能先向用户确认。
 
 ## 输出结构
 
@@ -125,6 +131,11 @@ MCP 输出是 REST 对象的 JSON 友好变体。日期为 ISO-8601 UTC 字符�
 {"ok": true, "messageId": "b2f4…@qq.com", "appended": true}
 ```
 
+```json
+// move_message
+{"ok": true, "mailbox": "Archive"}
+```
+
 ## 推荐流程
 
 服务端的内置指令会引导 Agent 按以下方式使用：
@@ -133,6 +144,7 @@ MCP 输出是 REST 对象的 JSON 友好变体。日期为 ISO-8601 UTC 字符�
 2. 若邮箱为空或过旧，调用 `sync_mailbox`。
 3. 用 `list_messages` / `search_messages` 找邮件，`read_message` 读正文。
 4. 只有用户希望改变已读/星标状态时才调用 `set_message_flags`。
-5. 仅在用户明确要求删除邮件时调用 `delete_message`；除非用户要求永久删除，
+5. 用 `move_message` 归档或归入文件夹，或把邮件从回收站还原。
+6. 仅在用户明确要求删除邮件时调用 `delete_message`；除非用户要求永久删除，
    保持默认的移入回收站行为。
-6. 仅在用户明确要求发送、并确认收件人与内容后调用 `send_email`。
+7. 仅在用户明确要求发送、并确认收件人与内容后调用 `send_email`。

@@ -27,7 +27,9 @@ Guidance:
 - send_email delivers immediately over SMTP. Only call it when the user clearly asked to send a message,
   and confirm recipients and content before sending.
 - delete_message changes the IMAP server, not just the local cache. Only call it when the user clearly
-  asked to delete the message; prefer the default (move to Trash) unless they asked for permanent deletion.`
+  asked to delete the message; prefer the default (move to Trash) unless they asked for permanent deletion.
+- move_message changes the IMAP server too: it moves a message between mailboxes of the same account
+  (e.g. into Archive, or back to INBOX to restore it from Trash).`
 
 type emptyInput struct{}
 
@@ -219,6 +221,27 @@ func registerTools(server *mcp.Server, st *store.Store, m *mailer.Service) {
 		return nil, deleteOutput{OK: true}, nil
 	})
 
+	mcp.AddTool(server, tool("move_message",
+		"Move one message to another mailbox of the same account, on the IMAP server and locally."+
+			" Use it to archive mail, file it into a folder, or restore a message from Trash back to INBOX.",
+		moveAnnotations), func(ctx context.Context, _ *mcp.CallToolRequest, in moveMessageInput) (*mcp.CallToolResult, moveOutput, error) {
+		msg, err := st.GetMessage(in.ID)
+		if err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				return nil, moveOutput{}, fmt.Errorf("message %d not found", in.ID)
+			}
+			return nil, moveOutput{}, err
+		}
+		dest, err := resolveAccountMailbox(st, msg.AccountID, in.Mailbox)
+		if err != nil {
+			return nil, moveOutput{}, err
+		}
+		if _, err := m.MoveMessage(in.ID, dest.ID); err != nil {
+			return nil, moveOutput{}, err
+		}
+		return nil, moveOutput{OK: true, Mailbox: dest.Path}, nil
+	})
+
 	mcp.AddTool(server, tool("send_email",
 		"Sends an email immediately over SMTP and saves a copy to the Sent mailbox. Requires explicit user intent.",
 		sendAnnotations), func(ctx context.Context, _ *mcp.CallToolRequest, in sendInput) (*mcp.CallToolResult, sendOutput, error) {
@@ -261,6 +284,13 @@ var deleteAnnotations = &mcp.ToolAnnotations{
 	DestructiveHint: boolPtr(true),
 	IdempotentHint:  false,
 	OpenWorldHint:   boolPtr(true),
+}
+
+var moveAnnotations = &mcp.ToolAnnotations{
+	Title:          "Move message",
+	ReadOnlyHint:   false,
+	IdempotentHint: false,
+	OpenWorldHint:  boolPtr(true),
 }
 
 func tool(name, description string, annotations *mcp.ToolAnnotations) *mcp.Tool {
@@ -313,6 +343,11 @@ type setFlagsInput struct {
 type deleteMessageInput struct {
 	ID        int64 `json:"id" jsonschema:"message ID"`
 	Permanent bool  `json:"permanent,omitempty" jsonschema:"delete permanently instead of moving the message to the Trash mailbox"`
+}
+
+type moveMessageInput struct {
+	ID      int64  `json:"id" jsonschema:"message ID"`
+	Mailbox string `json:"mailbox" jsonschema:"destination mailbox path or display name inside the same account (e.g. Archive, INBOX, Trash)"`
 }
 
 type sendInput struct {
@@ -401,6 +436,11 @@ type deleteOutput struct {
 	OK bool `json:"ok"`
 }
 
+type moveOutput struct {
+	OK      bool   `json:"ok"`
+	Mailbox string `json:"mailbox"`
+}
+
 // ---- helpers ----
 
 func resolveAccount(st *store.Store, ref string) (*store.Account, error) {
@@ -482,6 +522,38 @@ func hasAttr(attrs []string, want string) bool {
 		}
 	}
 	return false
+}
+
+// resolveAccountMailbox locates a destination inside one account: an exact
+// path match wins, otherwise a unique display-name match.
+func resolveAccountMailbox(st *store.Store, accountID int64, ref string) (*store.Mailbox, error) {
+	want := strings.TrimSpace(ref)
+	if want == "" {
+		return nil, errors.New("mailbox is required")
+	}
+	mailboxes, err := st.ListMailboxes(accountID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range mailboxes {
+		if strings.EqualFold(mailboxes[i].Path, want) {
+			return &mailboxes[i], nil
+		}
+	}
+	var matches []*store.Mailbox
+	for i := range mailboxes {
+		if strings.EqualFold(mailboxes[i].Name, want) {
+			matches = append(matches, &mailboxes[i])
+		}
+	}
+	if len(matches) == 1 {
+		return matches[0], nil
+	}
+	names := make([]string, 0, len(mailboxes))
+	for _, mb := range mailboxes {
+		names = append(names, mb.Path)
+	}
+	return nil, fmt.Errorf("mailbox %q not found; available: %s", want, strings.Join(names, ", "))
 }
 
 func toMessageInfos(messages []store.Message) []messageInfo {
