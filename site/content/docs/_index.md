@@ -30,6 +30,7 @@ The REST API guides are split by business area.
 - [Accounts & Autodetection](accounts/) — Create accounts and detect provider settings
 - [Mailboxes & Sync](mailboxes/) — Mailbox listing, counts and IMAP synchronization
 - [Messages & Flags](messages/) — Read mail, fetch bodies and change flags
+- [Deleting Mail](delete/) — Move messages to Trash or delete them permanently
 - [Search](search/) — Search the local cache across accounts
 - [Sending Mail](send/) — Send over SMTP and archive to the Sent mailbox
 - [MCP Server](mcp/) — Connect AI clients over stdio or HTTP

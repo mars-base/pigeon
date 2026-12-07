@@ -28,6 +28,7 @@ REST API、MCP Server 和命令行摘要对外提供能力。
 - [账号与自动探测](accounts/) — 创建账号与探测服务商配置
 - [邮箱与同步](mailboxes/) — 邮箱列表、计数与 IMAP 同步
 - [邮件与标记](messages/) — 读取邮件、懒加载正文与修改标记
+- [删除邮件](delete/) — 把邮件移入回收站或永久删除
 - [搜索](search/) — 跨账号搜索本地缓存
 - [发信](send/) — SMTP 发信并存档到已发送
 - [MCP Server](mcp/) — 通过 stdio 或 HTTP 接入 AI 客户端
