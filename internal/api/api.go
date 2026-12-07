@@ -357,6 +357,7 @@ type settingsPayload struct {
 	UnifiedInbox         bool   `json:"unifiedInbox"`
 	ThreadView           bool   `json:"threadView"`
 	ServerSyncIntervalMs int64  `json:"serverSyncIntervalMs"`
+	NotifyNewMail        bool   `json:"notifyNewMail"`
 }
 
 func settingsPayloadFrom(m map[string]string) settingsPayload {
@@ -374,6 +375,7 @@ func settingsPayloadFrom(m map[string]string) settingsPayload {
 	if n, err := strconv.ParseInt(m["serverSyncIntervalMs"], 10, 64); err == nil && serverSyncIntervals[n] {
 		out.ServerSyncIntervalMs = n
 	}
+	out.NotifyNewMail = m["notifyNewMail"] == "true"
 	return out
 }
 
@@ -395,6 +397,7 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		UnifiedInbox         *bool   `json:"unifiedInbox"`
 		ThreadView           *bool   `json:"threadView"`
 		ServerSyncIntervalMs *int64  `json:"serverSyncIntervalMs"`
+		NotifyNewMail        *bool   `json:"notifyNewMail"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -432,6 +435,9 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		patch["serverSyncIntervalMs"] = strconv.FormatInt(*req.ServerSyncIntervalMs, 10)
+	}
+	if req.NotifyNewMail != nil {
+		patch["notifyNewMail"] = strconv.FormatBool(*req.NotifyNewMail)
 	}
 	if len(patch) > 0 {
 		if err := s.Store.UpdateSettings(patch); err != nil {

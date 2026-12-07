@@ -266,6 +266,7 @@ var DefaultSettings = map[string]string{
 	"unifiedInbox":         "false",
 	"threadView":           "false",
 	"serverSyncIntervalMs": "0",
+	"notifyNewMail":        "false",
 }
 
 // Files kept in the data directory. Backup tooling relies on these names.

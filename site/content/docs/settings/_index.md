@@ -26,7 +26,8 @@ the defaults on first start.
   "imagesBanner": false,
   "groupBySender": false,
   "threadView": false,
-  "serverSyncIntervalMs": 0
+  "serverSyncIntervalMs": 0,
+  "notifyNewMail": false
 }
 ```
 
@@ -38,6 +39,7 @@ the defaults on first start.
 | `groupBySender` | boolean | Collapse the message list into one row per sender. Clicking a row shows that sender's messages in the reader pane, and clicking one expands it in place. Default `false`. |
 | `threadView` | boolean | Group replies into one row per conversation in plain mailbox lists. Search results, starred mail and the unified inbox stay flat. Default `false`. |
 | `serverSyncIntervalMs` | integer | How often `pigeon serve` syncs every account's inbox in the background, with or without a browser open. `0` turns it off. Default `0`. |
+| `notifyNewMail` | boolean | Show a browser notification when an auto-sync brings new mail. Requires notification permission; the page must stay open. Default `false`. |
 
 Allowed `refreshIntervalMs` values: `0` (off), `30000`, `60000`, `120000`,
 `300000`, `900000`. Allowed `serverSyncIntervalMs` values: `0` (off),
@@ -110,3 +112,20 @@ syncs always win. The setting is re-read every tick — enabling or changing it
 takes effect without a restart, and a disabled server polls once a minute so
 enabling it is picked up promptly. Errors (a broken credential, an unreachable
 provider) are logged to the server log and never stop the loop.
+
+## New-mail notifications
+
+`notifyNewMail` makes the Web UI show a browser notification whenever one of
+its auto-syncs downloads new mail — useful when Pigeon sits in a background
+tab. Ticking the box under **Settings → General → New-mail notifications**
+asks for the browser's notification permission right away; if the permission
+is denied (or unsupported) the box rolls back and no setting changes. Like
+every setting, it is still saved only on **Done**.
+
+Notifications come from the page itself: Pigeon uses no service worker and no
+push service, so **the page must stay open** (minimized or in a background tab
+is fine — with notifications on, the auto-sync keeps running while the tab is
+hidden). Each notification shows the account and the number of new messages,
+and clicking it focuses the Pigeon tab. Independently of this setting, the tab
+title shows an unread badge — `(12) Pigeon` — that sums every account's inbox
+unread count and updates after each sync.

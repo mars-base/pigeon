@@ -301,6 +301,11 @@ const I18N = {
     'settings.serverSync15m': 'Every 15 minutes',
     'settings.serverSync30m': 'Every 30 minutes',
     'settings.serverSync1h': 'Every hour',
+    'settings.notify': 'New-mail notifications',
+    'settings.notifyHint': 'Show a browser notification when a sync brings new mail. The page must stay open (a background tab is fine). Requires notification permission.',
+    'settings.notifyDenied': 'Notification permission is unavailable or denied. Allow notifications for this site in the browser settings first.',
+    'notify.title': 'New mail',
+    'notify.body': '{account}: {n} new messages',
     'settings.imagesBanner': 'Load remote images automatically',
     'settings.imagesHint': 'When on, remote images load automatically when a message opens. When off, they are blocked and a banner with a Show images button appears above the message.',
     'settings.groupBySender': 'Group messages by sender',
@@ -617,6 +622,11 @@ const I18N = {
     'settings.serverSync15m': '每 15 分钟',
     'settings.serverSync30m': '每 30 分钟',
     'settings.serverSync1h': '每小时',
+    'settings.notify': '新邮件通知',
+    'settings.notifyHint': '同步收到新邮件时弹出浏览器通知。页面需保持打开（后台标签页即可），并允许本站通知。',
+    'settings.notifyDenied': '通知权限不可用或被拒绝，请先在浏览器设置中允许本站通知。',
+    'notify.title': '新邮件',
+    'notify.body': '{account}：{n} 封新邮件',
     'settings.imagesBanner': '自动加载远程图片',
     'settings.imagesHint': '开启后打开邮件会自动加载远程图片；关闭时拦截远程图片，并在正文顶部显示带「显示图片」按钮的提示条。',
     'settings.groupBySender': '按发件人聚合邮件',
@@ -889,6 +899,7 @@ const state = {
   openMsg: null,        // fully loaded message backing the expanded row
   groupBySender: false,
   serverSyncMs: 0,      // server-side background sync interval, 0 = off
+  notifyNewMail: false, // browser notifications for newly synced mail
   threadView: false,
   threads: [],          // conversation rows of the current mailbox in thread view
   threadsFetched: 0,    // thread rows requested from the server (paging offset)
@@ -1081,6 +1092,11 @@ function inboxTotals() {
   return { total, unread };
 }
 
+function updateDocumentTitle() {
+  const { unread } = inboxTotals();
+  document.title = unread > 0 ? `(${unread}) Pigeon` : 'Pigeon';
+}
+
 function accountFor(accountId) {
   return state.accounts.find((a) => a.id === accountId) || null;
 }
@@ -1105,6 +1121,7 @@ function accountLabel(acc) {
 }
 
 function renderSidebar() {
+  updateDocumentTitle();
   const nav = $('accounts');
   if (!state.accounts.length) {
     nav.innerHTML = '';
@@ -4244,10 +4261,48 @@ let autoRefreshTimer = null;
 let syncInfoTimer = null;
 let autoRefreshBound = false;
 
+function notificationsReady() {
+  return 'Notification' in window && Notification.permission === 'granted';
+}
+
+// Must be called from a user gesture (a change event qualifies).
+async function ensureNotificationPermission() {
+  if (!('Notification' in window)) return false;
+  if (Notification.permission === 'granted') return true;
+  if (Notification.permission === 'denied') return false;
+  try {
+    return await Notification.requestPermission() === 'granted';
+  } catch {
+    return false;
+  }
+}
+
+function showNewMailNotification(acc, n) {
+  if (!state.notifyNewMail || !notificationsReady()) return;
+  try {
+    const note = new Notification(t('notify.title'), {
+      body: t('notify.body', { account: accountLabel(acc), n }),
+      tag: 'pigeon-' + acc.id,
+    });
+    note.onclick = () => {
+      window.focus();
+      note.close();
+    };
+  } catch {
+    // the OS can still refuse the notification; never break the sync loop
+  }
+}
+
 async function autoRefresh() {
   if (!state.refreshMs) return;
-  if (state.syncingAccounts.size > 0 || document.hidden || !state.accounts.length) return;
-  if (!$('setup-overlay').hidden || !$('settings-overlay').hidden || !$('auth-overlay').hidden || !$('modal-root').hidden) return;
+  if (state.syncingAccounts.size > 0 || !state.accounts.length) return;
+  if (document.hidden) {
+    // A hidden tab only keeps syncing when it can surface new mail as a
+    // notification; otherwise wait for the next visible tick.
+    if (!state.notifyNewMail || !notificationsReady()) return;
+  } else if (!$('setup-overlay').hidden || !$('settings-overlay').hidden || !$('auth-overlay').hidden || !$('modal-root').hidden) {
+    return;
+  }
   for (const acc of state.accounts) {
     if (state.syncingAccounts.size > 0) return;
     await autoSyncAccount(acc);
@@ -4272,6 +4327,7 @@ async function autoSyncAccount(acc) {
     if (res && res.newMessages > 0) {
       const key = state.accounts.length > 1 ? 'toast.newMailAccount' : 'toast.newMail';
       toast(t(key, { n: res.newMessages, account: accountLabel(acc) }), 'success');
+      showNewMailNotification(acc, res.newMessages);
     }
   } catch {
     // transient network or IMAP errors: retry on the next tick
@@ -4777,6 +4833,7 @@ function snapshotSettings() {
     lang: state.lang,
     refreshMs: state.refreshMs,
     serverSyncMs: state.serverSyncMs,
+    notifyNewMail: state.notifyNewMail,
     autoLoadImages: state.autoLoadImages,
     groupBySender: state.groupBySender,
     threadView: state.threadView,
@@ -4794,6 +4851,7 @@ async function persistSettingsDraft() {
   if (state.lang !== draft.lang) patch.lang = state.lang;
   if (state.refreshMs !== draft.refreshMs) patch.refreshIntervalMs = state.refreshMs;
   if (state.serverSyncMs !== draft.serverSyncMs) patch.serverSyncIntervalMs = state.serverSyncMs;
+  if (state.notifyNewMail !== draft.notifyNewMail) patch.notifyNewMail = state.notifyNewMail;
   if (state.autoLoadImages !== draft.autoLoadImages) patch.imagesBanner = state.autoLoadImages;
   if (state.groupBySender !== draft.groupBySender) patch.groupBySender = state.groupBySender;
   if (state.threadView !== draft.threadView) patch.threadView = state.threadView;
@@ -4852,6 +4910,7 @@ function revertSettingsDraft() {
   }
   state.autoLoadImages = draft.autoLoadImages;
   state.serverSyncMs = draft.serverSyncMs;
+  state.notifyNewMail = draft.notifyNewMail;
   state.groupBySender = draft.groupBySender;
   state.unifiedInbox = draft.unifiedInbox;
   const threadChanged = state.threadView !== draft.threadView;
@@ -4890,6 +4949,7 @@ function openSettings() {
   $('settings-lang').value = state.lang;
   $('settings-refresh').value = String(state.refreshMs);
   $('settings-server-sync').value = String(state.serverSyncMs);
+  $('settings-notify').checked = state.notifyNewMail;
   $('settings-images-banner').checked = state.autoLoadImages;
   $('settings-group-sender').checked = state.groupBySender;
   $('settings-thread-view').checked = state.threadView;
@@ -4953,6 +5013,8 @@ async function loadSettings() {
   state.serverSyncMs = SERVER_SYNC_OPTIONS.includes(settings.serverSyncIntervalMs)
     ? settings.serverSyncIntervalMs : 0;
   $('settings-server-sync').value = String(state.serverSyncMs);
+  state.notifyNewMail = settings.notifyNewMail === true;
+  $('settings-notify').checked = state.notifyNewMail;
   state.groupBySender = settings.groupBySender === true;
   $('settings-group-sender').checked = state.groupBySender;
   state.threadView = settings.threadView === true;
@@ -5008,6 +5070,21 @@ function bindStatic() {
   $('settings-refresh').addEventListener('change', (ev) => setRefreshInterval(Number(ev.target.value)));
   $('settings-server-sync').addEventListener('change', (ev) => {
     state.serverSyncMs = Number(ev.target.value);
+  });
+  $('settings-notify').addEventListener('change', async (ev) => {
+    const input = ev.target;
+    if (!input.checked) {
+      state.notifyNewMail = false;
+      return;
+    }
+    const ok = await ensureNotificationPermission();
+    if (!ok) {
+      input.checked = false;
+      state.notifyNewMail = false;
+      toast(t('settings.notifyDenied'), 'error');
+      return;
+    }
+    state.notifyNewMail = true;
   });
   $('settings-images-banner').addEventListener('change', (ev) => {
     state.autoLoadImages = ev.target.checked;
