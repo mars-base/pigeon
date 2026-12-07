@@ -78,6 +78,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/accounts/{id}/draft", s.auth(s.handleSaveDraft))
 
 	mux.HandleFunc("GET /api/mailboxes/{id}/messages", s.auth(s.handleListMessages))
+	mux.HandleFunc("GET /api/mailboxes/{id}/threads", s.auth(s.handleListThreads))
 	mux.HandleFunc("POST /api/mailboxes/{id}/fetch-older", s.auth(s.handleFetchOlder))
 	mux.HandleFunc("GET /api/inbox/messages", s.auth(s.handleListInboxMessages))
 	mux.HandleFunc("GET /api/starred/messages", s.auth(s.handleListStarredMessages))
@@ -350,6 +351,7 @@ type settingsPayload struct {
 	ImagesBanner      bool   `json:"imagesBanner"`
 	GroupBySender     bool   `json:"groupBySender"`
 	UnifiedInbox      bool   `json:"unifiedInbox"`
+	ThreadView        bool   `json:"threadView"`
 }
 
 func settingsPayloadFrom(m map[string]string) settingsPayload {
@@ -363,6 +365,7 @@ func settingsPayloadFrom(m map[string]string) settingsPayload {
 	out.ImagesBanner = m["imagesBanner"] == "true"
 	out.GroupBySender = m["groupBySender"] == "true"
 	out.UnifiedInbox = m["unifiedInbox"] == "true"
+	out.ThreadView = m["threadView"] == "true"
 	return out
 }
 
@@ -382,6 +385,7 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		ImagesBanner      *bool   `json:"imagesBanner"`
 		GroupBySender     *bool   `json:"groupBySender"`
 		UnifiedInbox      *bool   `json:"unifiedInbox"`
+		ThreadView        *bool   `json:"threadView"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -409,6 +413,9 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.UnifiedInbox != nil {
 		patch["unifiedInbox"] = strconv.FormatBool(*req.UnifiedInbox)
+	}
+	if req.ThreadView != nil {
+		patch["threadView"] = strconv.FormatBool(*req.ThreadView)
 	}
 	if len(patch) > 0 {
 		if err := s.Store.UpdateSettings(patch); err != nil {
@@ -781,6 +788,20 @@ func (s *Server) handleListMessages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, messages)
+}
+
+func (s *Server) handleListThreads(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r, "id")
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid mailbox id")
+		return
+	}
+	threads, err := s.Store.QueryThreads(id, listOptionsFrom(r))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, threads)
 }
 
 func (s *Server) handleListInboxMessages(w http.ResponseWriter, r *http.Request) {

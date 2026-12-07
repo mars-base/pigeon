@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -1094,5 +1095,251 @@ func TestAccountSignature(t *testing.T) {
 	}
 	if err := s.UpdateAccountSignature(99999, "x"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("missing account err = %v", err)
+	}
+}
+
+func TestQueryThreadsGroupingAndPaging(t *testing.T) {
+	s := newTestStore(t)
+	acct := createAccount(t, s, "threads@example.com")
+	box := createMailbox(t, s, acct, "INBOX")
+
+	newMsg := func(uid uint32, subject string, date int64) *Message {
+		m := testMessage(acct, box, uid, subject)
+		m.MessageID = fmt.Sprintf("msg-%d@example.com", uid)
+		m.Date = date
+		return m
+	}
+	upsert := func(m *Message) int64 {
+		t.Helper()
+		id, err := s.UpsertMessageID(m)
+		if err != nil {
+			t.Fatalf("UpsertMessageID(uid %d): %v", m.UID, err)
+		}
+		return id
+	}
+
+	// Legacy row synced before thread keys existed: its own uid-based thread.
+	legacy := newMsg(5, "Legacy", 400)
+	legacy.MessageID = ""
+	legacy.Seen = true
+	legacyID := upsert(legacy)
+
+	other := newMsg(4, "Other", 300)
+	other.Seen = true
+	other.ThreadKey = other.MessageID
+	upsert(other)
+
+	root := newMsg(1, "Hello", 100)
+	root.Seen = true
+	root.ThreadKey = root.MessageID
+	upsert(root)
+
+	reply := newMsg(2, "Re: Hello", 200)
+	reply.Seen = true
+	reply.InReplyTo = root.MessageID
+	reply.References = []string{root.MessageID}
+	reply.ThreadKey = root.MessageID
+	upsert(reply)
+
+	reply2 := newMsg(3, "Re: Hello again", 250)
+	reply2.InReplyTo = reply.MessageID
+	reply2.References = []string{root.MessageID, reply.MessageID}
+	reply2.ThreadKey = root.MessageID
+	upsert(reply2)
+
+	threads, err := s.QueryThreads(box, ListOptions{})
+	if err != nil {
+		t.Fatalf("QueryThreads: %v", err)
+	}
+	if len(threads) != 3 {
+		t.Fatalf("len(threads) = %d, want 3: %+v", len(threads), threads)
+	}
+	if want := fmt.Sprintf("uid:%d", legacyID); threads[0].ThreadKey != want || threads[0].Count != 1 || threads[0].LatestDate != 400 {
+		t.Fatalf("thread[0] = %+v, want key %q count 1 latest 400", threads[0], want)
+	}
+	if threads[1].ThreadKey != other.MessageID || threads[1].Count != 1 || threads[1].LatestDate != 300 {
+		t.Fatalf("thread[1] = %+v, want %q count 1 latest 300", threads[1], other.MessageID)
+	}
+	tr := threads[2]
+	if tr.ThreadKey != root.MessageID || tr.Count != 3 || tr.Unread != 1 || tr.LatestDate != 250 {
+		t.Fatalf("root thread = %+v, want %q count 3 unread 1 latest 250", tr, root.MessageID)
+	}
+	if tr.Subject != "Re: Hello again" {
+		t.Fatalf("thread subject = %q, want newest message subject", tr.Subject)
+	}
+	if len(tr.Messages) != 3 {
+		t.Fatalf("len(messages) = %d, want 3", len(tr.Messages))
+	}
+	if tr.Messages[0].UID != 1 || tr.Messages[1].UID != 2 || tr.Messages[2].UID != 3 {
+		t.Fatalf("messages not oldest-first: uids %d %d %d", tr.Messages[0].UID, tr.Messages[1].UID, tr.Messages[2].UID)
+	}
+	if got := tr.Messages[2]; got.InReplyTo != reply.MessageID || !reflect.DeepEqual(got.References, []string{root.MessageID, reply.MessageID}) {
+		t.Fatalf("thread headers = %q %v", got.InReplyTo, got.References)
+	}
+
+	page, err := s.QueryThreads(box, ListOptions{Limit: 2})
+	if err != nil {
+		t.Fatalf("QueryThreads page 1: %v", err)
+	}
+	if len(page) != 2 || page[0].LatestDate != 400 || page[1].LatestDate != 300 {
+		t.Fatalf("page 1 = %+v", page)
+	}
+	page, err = s.QueryThreads(box, ListOptions{Limit: 2, Offset: 2})
+	if err != nil {
+		t.Fatalf("QueryThreads page 2: %v", err)
+	}
+	if len(page) != 1 || page[0].ThreadKey != root.MessageID {
+		t.Fatalf("page 2 = %+v", page)
+	}
+
+	unseen, err := s.QueryThreads(box, ListOptions{UnseenOnly: true})
+	if err != nil {
+		t.Fatalf("QueryThreads unseen: %v", err)
+	}
+	if len(unseen) != 1 || unseen[0].ThreadKey != root.MessageID || unseen[0].Count != 1 || unseen[0].Unread != 1 {
+		t.Fatalf("unseen threads = %+v", unseen)
+	}
+}
+
+func TestThreadKeyLookupAndBackfill(t *testing.T) {
+	s := newTestStore(t)
+	acct := createAccount(t, s, "backfill@example.com")
+	box := createMailbox(t, s, acct, "INBOX")
+
+	root := testMessage(acct, box, 1, "Root")
+	root.MessageID = "root@example.com"
+	root.ThreadKey = root.MessageID
+	if _, err := s.UpsertMessageID(root); err != nil {
+		t.Fatalf("UpsertMessageID(root): %v", err)
+	}
+
+	late := testMessage(acct, box, 2, "Re: Root")
+	late.MessageID = "late@example.com"
+	late.Date = 200
+	lateID, err := s.UpsertMessageID(late)
+	if err != nil {
+		t.Fatalf("UpsertMessageID(late): %v", err)
+	}
+
+	if key, found, err := s.GetThreadKeyForMessageID(acct, "root@example.com"); err != nil || !found || key != "root@example.com" {
+		t.Fatalf("lookup root = %q %v %v", key, found, err)
+	}
+	for _, id := range []string{"late@example.com", "missing@example.com", ""} {
+		if _, found, err := s.GetThreadKeyForMessageID(acct, id); err != nil || found {
+			t.Fatalf("lookup %q = found %v err %v, want not found", id, found, err)
+		}
+	}
+
+	if err := s.UpdateMessageThreadHeaders(lateID, "root@example.com", []string{"root@example.com"}, "root@example.com"); err != nil {
+		t.Fatalf("UpdateMessageThreadHeaders: %v", err)
+	}
+	if key, found, err := s.GetThreadKeyForMessageID(acct, "late@example.com"); err != nil || !found || key != "root@example.com" {
+		t.Fatalf("lookup after backfill = %q %v %v", key, found, err)
+	}
+	threads, err := s.QueryThreads(box, ListOptions{})
+	if err != nil {
+		t.Fatalf("QueryThreads: %v", err)
+	}
+	if len(threads) != 1 || threads[0].Count != 2 {
+		t.Fatalf("threads after backfill = %+v", threads)
+	}
+	m, err := s.GetMessage(lateID)
+	if err != nil {
+		t.Fatalf("GetMessage: %v", err)
+	}
+	if m.InReplyTo != "root@example.com" || !reflect.DeepEqual(m.References, []string{"root@example.com"}) {
+		t.Fatalf("backfilled headers = %q %v", m.InReplyTo, m.References)
+	}
+
+	// An empty key keeps the existing one.
+	if err := s.UpdateMessageThreadHeaders(lateID, "", nil, ""); err != nil {
+		t.Fatalf("UpdateMessageThreadHeaders empty: %v", err)
+	}
+	if key, found, err := s.GetThreadKeyForMessageID(acct, "late@example.com"); err != nil || !found || key != "root@example.com" {
+		t.Fatalf("key after empty update = %q %v %v", key, found, err)
+	}
+}
+
+func TestUpsertPreservesThreadFields(t *testing.T) {
+	s := newTestStore(t)
+	acct := createAccount(t, s, "upsert@example.com")
+	box := createMailbox(t, s, acct, "INBOX")
+
+	m := testMessage(acct, box, 1, "Hi")
+	m.MessageID = "a@example.com"
+	m.ThreadKey = "a@example.com"
+	m.References = []string{"p@example.com"}
+	if _, err := s.UpsertMessageID(m); err != nil {
+		t.Fatalf("UpsertMessageID: %v", err)
+	}
+
+	// A later metadata-only refresh carries no thread data; existing values win.
+	refresh := testMessage(acct, box, 1, "Hi")
+	refresh.MessageID = "a@example.com"
+	if _, err := s.UpsertMessageID(refresh); err != nil {
+		t.Fatalf("UpsertMessageID(refresh): %v", err)
+	}
+	got := getByUID(t, s, box, 1)
+	if got.ThreadKey != "a@example.com" || !reflect.DeepEqual(got.References, []string{"p@example.com"}) {
+		t.Fatalf("after refresh: key %q refs %v", got.ThreadKey, got.References)
+	}
+
+	// New non-empty references overwrite; the existing thread key is kept.
+	refresh.References = []string{"q@example.com"}
+	refresh.ThreadKey = "other-key"
+	if _, err := s.UpsertMessageID(refresh); err != nil {
+		t.Fatalf("UpsertMessageID(new refs): %v", err)
+	}
+	got = getByUID(t, s, box, 1)
+	if got.ThreadKey != "a@example.com" || !reflect.DeepEqual(got.References, []string{"q@example.com"}) {
+		t.Fatalf("after new refs: key %q refs %v", got.ThreadKey, got.References)
+	}
+}
+
+func TestMigrateAddsThreadColumns(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	// Simulate a database created before thread support existed.
+	for _, stmt := range []string{
+		`DROP INDEX idx_messages_thread`,
+		`DROP INDEX idx_messages_account_msgid`,
+		`ALTER TABLE messages DROP COLUMN in_reply_to`,
+		`ALTER TABLE messages DROP COLUMN references_json`,
+		`ALTER TABLE messages DROP COLUMN thread_key`,
+	} {
+		if _, err := s.db.Exec(stmt); err != nil {
+			t.Fatalf("%s: %v", stmt, err)
+		}
+	}
+	if err := s.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	s2, err := Open(dir)
+	if err != nil {
+		t.Fatalf("re-Open after dropping thread columns: %v", err)
+	}
+	defer s2.Close()
+
+	acctID := createAccount(t, s2, "threads@example.com")
+	mbID := createMailbox(t, s2, acctID, "INBOX")
+	m := testMessage(acctID, mbID, 1, "Migrated thread")
+	m.MessageID = "migrated@example.com"
+	m.InReplyTo = "parent@example.com"
+	m.References = []string{"root@example.com", "parent@example.com"}
+	m.ThreadKey = "root@example.com"
+	id, err := s2.UpsertMessageID(m)
+	if err != nil {
+		t.Fatalf("UpsertMessageID after migrate: %v", err)
+	}
+	got, err := s2.GetMessage(id)
+	if err != nil {
+		t.Fatalf("GetMessage after migrate: %v", err)
+	}
+	if got.InReplyTo != m.InReplyTo || !reflect.DeepEqual(got.References, m.References) || got.ThreadKey != m.ThreadKey {
+		t.Fatalf("migrated headers = %q %v %q", got.InReplyTo, got.References, got.ThreadKey)
 	}
 }

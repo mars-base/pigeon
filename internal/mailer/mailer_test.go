@@ -405,3 +405,108 @@ func TestBuildOutboundMessageNoNameAndErrors(t *testing.T) {
 		t.Fatalf("invalid attachment error = %v, want ErrInvalidSendRequest", err)
 	}
 }
+
+func TestParseMessageIDs(t *testing.T) {
+	cases := []struct {
+		header string
+		want   []string
+	}{
+		{"<a@example.com> <b@example.com>", []string{"a@example.com", "b@example.com"}},
+		{"a@example.com b@example.com", []string{"a@example.com", "b@example.com"}},
+		{"  <a@example.com>\r\n <b@example.com>  ", []string{"a@example.com", "b@example.com"}},
+		{"", nil},
+		{"   ", nil},
+	}
+	for _, c := range cases {
+		if got := parseMessageIDs(c.header); !slices.Equal(got, c.want) {
+			t.Errorf("parseMessageIDs(%q) = %v, want %v", c.header, got, c.want)
+		}
+	}
+}
+
+func TestNormalizeSubject(t *testing.T) {
+	cases := []struct{ subject, want string }{
+		{"Re: Hello World", "hello world"},
+		{"RE: Fwd: Hello", "hello"},
+		{"回复：Re:  Foo   Bar", "foo bar"},
+		{"转发: 测试邮件", "测试邮件"},
+		{"Plain Subject", "plain subject"},
+		{"", ""},
+	}
+	for _, c := range cases {
+		if got := normalizeSubject(c.subject); got != c.want {
+			t.Errorf("normalizeSubject(%q) = %q, want %q", c.subject, got, c.want)
+		}
+	}
+}
+
+func TestRawThreadHeaders(t *testing.T) {
+	raw := []byte(crlf(
+		"From: Alice <alice@example.com>",
+		"In-Reply-To: <parent@example.com>",
+		"References: <root@example.com> <parent@example.com>",
+		"Subject: Re: Test",
+		"",
+		"body",
+	))
+	inReplyTo, refs := rawThreadHeaders(raw)
+	if inReplyTo != "parent@example.com" {
+		t.Fatalf("InReplyTo = %q", inReplyTo)
+	}
+	if want := []string{"root@example.com", "parent@example.com"}; !slices.Equal(refs, want) {
+		t.Fatalf("References = %v, want %v", refs, want)
+	}
+	if inReplyTo, refs := rawThreadHeaders([]byte("not a message")); inReplyTo != "" || refs != nil {
+		t.Fatalf("garbage raw = %q %v", inReplyTo, refs)
+	}
+}
+
+func TestResolveThreadKey(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() { st.Close() })
+	acctID, err := st.CreateAccount(&store.Account{
+		Name: "thread", Email: "thread@example.com", Username: "thread@example.com",
+		IMAPHost: "imap.example.com", IMAPPort: 993, IMAPSecurity: "tls",
+		SMTPHost: "smtp.example.com", SMTPPort: 465, SMTPSecurity: "tls", SentMailbox: "Sent",
+	}, "pw")
+	if err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	boxID, err := st.UpsertMailbox(&store.Mailbox{AccountID: acctID, Name: "INBOX", Path: "INBOX"})
+	if err != nil {
+		t.Fatalf("UpsertMailbox: %v", err)
+	}
+	ancestor := &store.Message{AccountID: acctID, MailboxID: boxID, UID: 1, Subject: "Root",
+		MessageID: "root@example.com", ThreadKey: "root@example.com"}
+	if _, err := st.UpsertMessageID(ancestor); err != nil {
+		t.Fatalf("UpsertMessageID: %v", err)
+	}
+	svc := New(st, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	cases := []struct {
+		name string
+		msg  store.Message
+		want string
+	}{
+		{"cached reference", store.Message{References: []string{"missing@example.com", "root@example.com"}}, "root@example.com"},
+		{"cached in-reply-to", store.Message{References: []string{"missing@example.com"}, InReplyTo: "root@example.com"}, "root@example.com"},
+		{"root reference", store.Message{References: []string{"r0@example.com", "r1@example.com"}, InReplyTo: "i@example.com"}, "r0@example.com"},
+		{"in-reply-to", store.Message{InReplyTo: "i@example.com"}, "i@example.com"},
+		{"own message id", store.Message{MessageID: "self@example.com"}, "self@example.com"},
+		{"subject fallback", store.Message{Subject: "Re: Fwd:  Hello  World"}, "subj:hello world"},
+		{"no identifiers", store.Message{Subject: "  "}, ""},
+	}
+	for _, c := range cases {
+		got, err := svc.resolveThreadKey(acctID, &c.msg)
+		if err != nil {
+			t.Errorf("%s: resolveThreadKey: %v", c.name, err)
+			continue
+		}
+		if got != c.want {
+			t.Errorf("%s: key = %q, want %q", c.name, got, c.want)
+		}
+	}
+}

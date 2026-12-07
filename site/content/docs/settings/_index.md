@@ -24,7 +24,8 @@ the defaults on first start.
   "lang": "en",
   "refreshIntervalMs": 60000,
   "imagesBanner": false,
-  "groupBySender": false
+  "groupBySender": false,
+  "threadView": false
 }
 ```
 
@@ -34,6 +35,7 @@ the defaults on first start.
 | `refreshIntervalMs` | integer | How often the web UI auto-syncs mailboxes while the page is open. `0` turns auto-sync off. Default `60000` (one minute). |
 | `imagesBanner` | boolean | Automatically load remote images when a message opens. When off, remote images are blocked and a banner with a “Show images” button appears above the message body. Default `false`. |
 | `groupBySender` | boolean | Collapse the message list into one row per sender. Clicking a row shows that sender's messages in the reader pane, and clicking one expands it in place. Default `false`. |
+| `threadView` | boolean | Group replies into one row per conversation in plain mailbox lists. Search results, starred mail and the unified inbox stay flat. Default `false`. |
 
 Allowed `refreshIntervalMs` values: `0` (off), `30000`, `60000`, `120000`,
 `300000`, `900000`.
@@ -72,3 +74,20 @@ is shared by every browser). Clearing the textarea stores an empty signature.
 The Web UI appends it to new messages and replies; the REST API never adds it
 automatically. See [Sending mail → Signatures and rich text](../send/#signatures-and-rich-text)
 for where it appears.
+
+## Conversation view
+
+`threadView` switches plain mailbox lists to one row per conversation. A row
+shows the latest subject, the participants, the latest snippet, the number of
+messages and an unread dot; clicking it opens the whole conversation stacked in
+the reader pane, oldest message first, and marks its unread messages as read.
+Reply, forward, star and delete act on each message individually, and keyboard
+navigation (↑/↓, `k`/`j`) moves between conversation rows. Multi-select is
+hidden while conversation view is on, and **search results, starred mail and
+the unified inbox always stay flat**.
+
+In the Web UI the switch lives under **Settings → Reading → Conversation view**
+and follows the same Done-to-save rule as every other setting (Esc discards).
+The data comes from `GET /api/mailboxes/{id}/threads`; grouping rules and the
+response shape are documented in
+[Messages → List conversations](../messages/#list-conversations-threads).

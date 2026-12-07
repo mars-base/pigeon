@@ -4,6 +4,7 @@ package mailer
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/tls"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"net/mail"
 	"regexp"
 	"slices"
 	"strconv"
@@ -382,12 +384,20 @@ func (s *Service) fetchNew(c *imapclient.Client, acct *store.Account, mb *store.
 	}
 
 	count := 0
+	// Parents usually arrive before their replies; resolving in UID order lets
+	// a reply inherit the thread key of a parent from the same batch.
+	slices.SortFunc(bufs, func(a, b *imapclient.FetchMessageBuffer) int { return cmp.Compare(a.UID, b.UID) })
 	for _, buf := range bufs {
 		var raw []byte
 		if includeBody {
 			raw = buf.FindBodySection(section)
 		}
 		msg, atts := messageFromFetch(acct, mb.ID, buf, raw)
+		if key, err := s.resolveThreadKey(acct.ID, msg); err != nil {
+			s.Log.Warn("resolve thread key", "uid", msg.UID, "error", err)
+		} else {
+			msg.ThreadKey = key
+		}
 		id, err := s.Store.UpsertMessageID(msg)
 		if err != nil {
 			s.Log.Warn("store message", "uid", msg.UID, "error", err)
@@ -504,6 +514,11 @@ func (s *Service) FetchOlder(mailboxID int64, limit int) (*FetchOlderResult, err
 		}
 		for _, buf := range bufs {
 			msg, _ := messageFromFetch(acct, mb.ID, buf, nil)
+			if key, err := s.resolveThreadKey(acct.ID, msg); err != nil {
+				s.Log.Warn("resolve thread key", "uid", msg.UID, "error", err)
+			} else {
+				msg.ThreadKey = key
+			}
 			if err := s.Store.UpsertMessage(msg); err != nil {
 				s.Log.Warn("store message", "uid", msg.UID, "error", err)
 				continue
@@ -599,6 +614,9 @@ func messageFromFetch(acct *store.Account, mailboxID int64, buf *imapclient.Fetc
 		m.To = convertAddresses(env.To)
 		m.Cc = convertAddresses(env.Cc)
 		m.ReplyTo = convertAddresses(env.ReplyTo)
+		if len(env.InReplyTo) > 0 {
+			m.InReplyTo = env.InReplyTo[0]
+		}
 		if !env.Date.IsZero() {
 			m.Date = env.Date.Unix()
 		}
@@ -622,8 +640,91 @@ func messageFromFetch(acct *store.Account, mailboxID int64, buf *imapclient.Fetc
 		if m.Size == 0 {
 			m.Size = int64(len(raw))
 		}
+		// The raw headers carry References, which envelopes omit.
+		if inReplyTo, refs := rawThreadHeaders(raw); len(refs) > 0 || inReplyTo != "" {
+			m.InReplyTo, m.References = inReplyTo, refs
+		}
 	}
 	return m, atts
+}
+
+var messageIDRe = regexp.MustCompile(`<[^<>\s]+>`)
+
+// parseMessageIDs extracts RFC 5322 message identifiers, with or without
+// angle brackets, and returns them bare.
+func parseMessageIDs(header string) []string {
+	ids := messageIDRe.FindAllString(header, -1)
+	if len(ids) == 0 {
+		ids = strings.Fields(header)
+	}
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if id = strings.Trim(id, "<>"); id != "" {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// rawThreadHeaders reads the threading headers from a raw RFC822 message.
+func rawThreadHeaders(raw []byte) (string, []string) {
+	msg, err := mail.ReadMessage(bytes.NewReader(raw))
+	if err != nil {
+		return "", nil
+	}
+	var inReplyTo string
+	if ids := parseMessageIDs(msg.Header.Get("In-Reply-To")); len(ids) > 0 {
+		inReplyTo = ids[0]
+	}
+	return inReplyTo, parseMessageIDs(msg.Header.Get("References"))
+}
+
+var threadSubjectPrefixRe = regexp.MustCompile(`(?i)^\s*(?:(?:re|fwd?|aw|sv)\s*:\s*|(?:回复|转发)\s*[:：]\s*)+`)
+
+// normalizeSubject strips reply/forward prefixes and folds case and spacing
+// so a subject-only thread key is stable.
+func normalizeSubject(subject string) string {
+	s := threadSubjectPrefixRe.ReplaceAllString(subject, "")
+	return strings.ToLower(strings.Join(strings.Fields(s), " "))
+}
+
+// resolveThreadKey derives the conversation key of a message. Cached
+// ancestors win so a whole thread shares one key; otherwise the root
+// reference (or In-Reply-To, or the message's own id) is used directly, which
+// still converges when the parent is synced later. Only messages without any
+// threading identifiers fall back to a normalized-subject key.
+func (s *Service) resolveThreadKey(acctID int64, m *store.Message) (string, error) {
+	for i := len(m.References) - 1; i >= 0; i-- {
+		key, found, err := s.Store.GetThreadKeyForMessageID(acctID, m.References[i])
+		if err != nil {
+			return "", err
+		}
+		if found {
+			return key, nil
+		}
+	}
+	if m.InReplyTo != "" {
+		key, found, err := s.Store.GetThreadKeyForMessageID(acctID, m.InReplyTo)
+		if err != nil {
+			return "", err
+		}
+		if found {
+			return key, nil
+		}
+	}
+	if len(m.References) > 0 && m.References[0] != "" {
+		return m.References[0], nil
+	}
+	if m.InReplyTo != "" {
+		return m.InReplyTo, nil
+	}
+	if m.MessageID != "" {
+		return m.MessageID, nil
+	}
+	if subj := normalizeSubject(m.Subject); subj != "" {
+		return "subj:" + subj, nil
+	}
+	return "", nil
 }
 
 // fetchRaw downloads the full raw MIME message from the server.
@@ -678,6 +779,19 @@ func (s *Service) EnsureBody(msg *store.Message) error {
 	body := parseRaw(raw)
 	if err := s.Store.UpdateMessageBody(msg.ID, body.Text, body.HTML, body.Snippet, body.HasAttachments, int64(len(raw))); err != nil {
 		return err
+	}
+	// Backfill threading headers parsed from the full source; the envelope
+	// alone does not carry References.
+	inReplyTo, refs := rawThreadHeaders(raw)
+	msg.InReplyTo, msg.References = inReplyTo, refs
+	key := ""
+	if k, err := s.resolveThreadKey(msg.AccountID, msg); err != nil {
+		s.Log.Warn("resolve thread key", "message", msg.ID, "error", err)
+	} else {
+		key = k
+	}
+	if err := s.Store.UpdateMessageThreadHeaders(msg.ID, inReplyTo, refs, key); err != nil {
+		s.Log.Warn("store thread headers", "message", msg.ID, "error", err)
 	}
 	if len(body.Attachments) > 0 {
 		return s.Store.SaveMessageAttachments(msg.ID, body.Attachments)

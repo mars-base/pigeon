@@ -18,6 +18,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -94,6 +95,9 @@ type Message struct {
 	To             []Address    `json:"to"`
 	Cc             []Address    `json:"cc"`
 	ReplyTo        []Address    `json:"replyTo,omitempty"`
+	InReplyTo      string       `json:"inReplyTo,omitempty"`
+	References     []string     `json:"references,omitempty"`
+	ThreadKey      string       `json:"threadKey,omitempty"`
 	Date           int64        `json:"date"`
 	Snippet        string       `json:"snippet"`
 	BodyText       string       `json:"bodyText,omitempty"`
@@ -205,6 +209,9 @@ CREATE TABLE IF NOT EXISTS messages (
 	to_json         TEXT NOT NULL DEFAULT '[]',
 	cc_json         TEXT NOT NULL DEFAULT '[]',
 	reply_to        TEXT NOT NULL DEFAULT '[]',
+	in_reply_to     TEXT NOT NULL DEFAULT '',
+	references_json TEXT NOT NULL DEFAULT '[]',
+	thread_key      TEXT NOT NULL DEFAULT '',
 	date            INTEGER NOT NULL DEFAULT 0,
 	snippet         TEXT NOT NULL DEFAULT '',
 	body_text       TEXT NOT NULL DEFAULT '',
@@ -257,6 +264,7 @@ var DefaultSettings = map[string]string{
 	"imagesBanner":      "false",
 	"groupBySender":     "false",
 	"unifiedInbox":      "false",
+	"threadView":        "false",
 }
 
 // Files kept in the data directory. Backup tooling relies on these names.
@@ -369,7 +377,24 @@ func migrate(db *sql.DB) error {
 			return err
 		}
 	}
-	return nil
+	for _, col := range []struct{ name, ddl string }{
+		{"in_reply_to", `ALTER TABLE messages ADD COLUMN in_reply_to TEXT NOT NULL DEFAULT ''`},
+		{"references_json", `ALTER TABLE messages ADD COLUMN references_json TEXT NOT NULL DEFAULT '[]'`},
+		{"thread_key", `ALTER TABLE messages ADD COLUMN thread_key TEXT NOT NULL DEFAULT ''`},
+	} {
+		exists, err := hasColumn(db, "messages", col.name)
+		if err != nil {
+			return err
+		}
+		if !exists {
+			if _, err := db.Exec(col.ddl); err != nil {
+				return err
+			}
+		}
+	}
+	_, err = db.Exec(`CREATE INDEX IF NOT EXISTS idx_messages_thread ON messages(mailbox_id, thread_key, date DESC);
+		CREATE INDEX IF NOT EXISTS idx_messages_account_msgid ON messages(account_id, message_id)`)
+	return err
 }
 
 func loadOrCreateKey(path string) ([]byte, error) {
@@ -799,12 +824,16 @@ func (s *Store) UpsertMessageID(m *Message) (int64, error) {
 	var id int64
 	err := s.db.QueryRow(`
 		INSERT INTO messages (account_id, mailbox_id, uid, message_id, subject, from_json, to_json, cc_json, reply_to,
+			in_reply_to, references_json, thread_key,
 			date, snippet, body_text, body_html, flags, seen, flagged, answered, has_attachments, size,
 			body_loaded, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(mailbox_id, uid) DO UPDATE SET
 			message_id=excluded.message_id, subject=excluded.subject, from_json=excluded.from_json,
 			to_json=excluded.to_json, cc_json=excluded.cc_json, reply_to=excluded.reply_to, date=excluded.date, flags=excluded.flags,
+			in_reply_to=excluded.in_reply_to,
+			references_json=CASE WHEN excluded.references_json != '[]' THEN excluded.references_json ELSE messages.references_json END,
+			thread_key=CASE WHEN messages.thread_key != '' THEN messages.thread_key ELSE excluded.thread_key END,
 			seen=excluded.seen, flagged=excluded.flagged, answered=excluded.answered, size=excluded.size,
 			snippet=CASE WHEN excluded.body_loaded THEN excluded.snippet ELSE messages.snippet END,
 			body_text=CASE WHEN excluded.body_loaded THEN excluded.body_text ELSE messages.body_text END,
@@ -813,7 +842,8 @@ func (s *Store) UpsertMessageID(m *Message) (int64, error) {
 			body_loaded=CASE WHEN excluded.body_loaded THEN 1 ELSE messages.body_loaded END
 		RETURNING id`,
 		m.AccountID, m.MailboxID, m.UID, m.MessageID, m.Subject, marshalList(m.From), marshalList(m.To),
-		marshalList(m.Cc), marshalList(m.ReplyTo), date, m.Snippet, m.BodyText, m.BodyHTML, flags, boolInt(m.Seen), boolInt(m.Flagged),
+		marshalList(m.Cc), marshalList(m.ReplyTo), m.InReplyTo, marshalList(m.References), m.ThreadKey,
+		date, m.Snippet, m.BodyText, m.BodyHTML, flags, boolInt(m.Seen), boolInt(m.Flagged),
 		boolInt(m.Answered), boolInt(m.HasAttachments), m.Size, boolInt(m.BodyLoaded), time.Now().Unix()).Scan(&id)
 	return id, err
 }
@@ -827,14 +857,16 @@ func boolInt(b bool) int {
 
 const messageColumns = `m.id, m.account_id, m.mailbox_id, m.uid, m.message_id, m.subject,
 	m.from_json, m.to_json, m.cc_json, m.reply_to, m.date, m.snippet, m.flags, m.seen, m.flagged, m.answered,
-	m.has_attachments, m.size, m.body_loaded`
+	m.has_attachments, m.size, m.body_loaded,
+	m.in_reply_to, m.references_json, m.thread_key`
 
 func scanMessage(sc interface{ Scan(...any) error }, withBody bool) (*Message, error) {
 	var m Message
-	var from, to, cc, replyTo, flags string
+	var from, to, cc, replyTo, flags, references string
 	dest := []any{&m.ID, &m.AccountID, &m.MailboxID, &m.UID, &m.MessageID, &m.Subject,
 		&from, &to, &cc, &replyTo, &m.Date, &m.Snippet, &flags, &m.Seen, &m.Flagged, &m.Answered,
-		&m.HasAttachments, &m.Size, &m.BodyLoaded}
+		&m.HasAttachments, &m.Size, &m.BodyLoaded,
+		&m.InReplyTo, &references, &m.ThreadKey}
 	var bodyText, bodyHTML, mailboxPath sql.NullString
 	if withBody {
 		dest = append(dest, &bodyText, &bodyHTML, &mailboxPath)
@@ -846,11 +878,13 @@ func scanMessage(sc interface{ Scan(...any) error }, withBody bool) (*Message, e
 	_ = json.Unmarshal([]byte(to), &m.To)
 	_ = json.Unmarshal([]byte(cc), &m.Cc)
 	_ = json.Unmarshal([]byte(replyTo), &m.ReplyTo)
+	_ = json.Unmarshal([]byte(references), &m.References)
 	_ = json.Unmarshal([]byte(flags), &m.Flags)
 	m.From = nonNil(m.From)
 	m.To = nonNil(m.To)
 	m.Cc = nonNil(m.Cc)
 	m.ReplyTo = nonNil(m.ReplyTo)
+	m.References = nonNil(m.References)
 	m.Flags = nonNil(m.Flags)
 	if withBody {
 		m.BodyText = bodyText.String
@@ -1050,6 +1084,122 @@ func (s *Store) ListStarredMessages(opts ListOptions) ([]Message, error) {
 		out = append(out, *m)
 	}
 	return out, rows.Err()
+}
+
+// Thread groups the cached messages of one conversation inside a mailbox,
+// oldest first.
+type Thread struct {
+	ThreadKey  string    `json:"threadKey"`
+	Subject    string    `json:"subject"` // subject of the newest message
+	LatestDate int64     `json:"latestDate"`
+	Count      int       `json:"count"`
+	Unread     int       `json:"unread"`
+	Messages   []Message `json:"messages"`
+}
+
+// messageThreadKeyExpr falls back to the row id for messages synced before
+// thread keys existed, keeping each of them in its own thread.
+const messageThreadKeyExpr = `CASE WHEN m.thread_key = '' THEN 'uid:' || m.id ELSE m.thread_key END`
+
+// GetThreadKeyForMessageID resolves the thread key of an already-cached
+// message by its RFC 5322 Message-ID. found is false when no cached message
+// with a known thread key carries that id.
+func (s *Store) GetThreadKeyForMessageID(accountID int64, msgID string) (key string, found bool, err error) {
+	if msgID == "" {
+		return "", false, nil
+	}
+	err = s.db.QueryRow(`SELECT thread_key FROM messages
+		WHERE account_id=? AND message_id=? AND thread_key != '' ORDER BY id LIMIT 1`, accountID, msgID).Scan(&key)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return key, true, nil
+}
+
+// UpdateMessageThreadHeaders stores the threading headers of a message and
+// its resolved thread key. An empty key keeps the existing one.
+func (s *Store) UpdateMessageThreadHeaders(id int64, inReplyTo string, references []string, threadKey string) error {
+	_, err := s.db.Exec(`UPDATE messages SET in_reply_to=?, references_json=?,
+		thread_key=CASE WHEN ? != '' THEN ? ELSE thread_key END WHERE id=?`,
+		inReplyTo, marshalList(references), threadKey, threadKey, id)
+	return err
+}
+
+// QueryThreads lists the threads of a mailbox, newest thread first, with the
+// messages of each thread returned oldest first.
+func (s *Store) QueryThreads(mailboxID int64, opts ListOptions) ([]Thread, error) {
+	limit := opts.Limit
+	if limit <= 0 {
+		limit = 50
+	}
+	limit = min(limit, 200)
+	where := []string{"m.mailbox_id = ?"}
+	args := []any{mailboxID}
+	where, args = messageFilters(opts, where, args)
+	base := `FROM messages m WHERE ` + strings.Join(where, " AND ")
+
+	rows, err := s.db.Query(`SELECT `+messageThreadKeyExpr+` AS k, COUNT(*), MAX(m.date), SUM(CASE WHEN m.seen = 0 THEN 1 ELSE 0 END) `+
+		base+` GROUP BY k ORDER BY MAX(m.date) DESC, MAX(m.id) DESC LIMIT ? OFFSET ?`,
+		append(args, limit, opts.Offset)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var keys []string
+	byKey := make(map[string]*Thread)
+	for rows.Next() {
+		var key string
+		var count, unread int
+		var latest int64
+		if err := rows.Scan(&key, &count, &latest, &unread); err != nil {
+			return nil, err
+		}
+		keys = append(keys, key)
+		byKey[key] = &Thread{ThreadKey: key, LatestDate: latest, Count: count, Unread: unread, Messages: []Message{}}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]Thread, 0, len(keys))
+	if len(keys) == 0 {
+		return out, nil
+	}
+
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(keys)), ",")
+	msgArgs := append([]any{}, args...)
+	for _, k := range keys {
+		msgArgs = append(msgArgs, k)
+	}
+	msgRows, err := s.db.Query(`SELECT `+messageColumns+` `+base+` AND `+messageThreadKeyExpr+` IN (`+placeholders+`)
+		ORDER BY m.date ASC, m.id ASC`, msgArgs...)
+	if err != nil {
+		return nil, err
+	}
+	defer msgRows.Close()
+	for msgRows.Next() {
+		m, err := scanMessage(msgRows, false)
+		if err != nil {
+			return nil, err
+		}
+		key := m.ThreadKey
+		if key == "" {
+			key = "uid:" + strconv.FormatInt(m.ID, 10)
+		}
+		if t, ok := byKey[key]; ok {
+			t.Messages = append(t.Messages, *m)
+			t.Subject = m.Subject
+		}
+	}
+	if err := msgRows.Err(); err != nil {
+		return nil, err
+	}
+	for _, key := range keys {
+		out = append(out, *byKey[key])
+	}
+	return out, nil
 }
 
 // SearchMessages searches cached messages across every mailbox of an account,

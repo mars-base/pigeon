@@ -34,6 +34,9 @@ menus:
   "answered": false,
   "hasAttachments": true,
   "size": 48211,
+  "inReplyTo": "<def@example.com>",
+  "references": ["<abc@example.com>", "<def@example.com>"],
+  "threadKey": "<abc@example.com>",
   "bodyLoaded": true,
   "attachments": [
     {"id": 7, "filename": "invoice.pdf", "contentType": "application/pdf", "size": 48211}
@@ -41,7 +44,8 @@ menus:
 }
 ```
 
-List endpoints return summaries (no bodies). Opening a message adds:
+List endpoints return summaries (no bodies). `inReplyTo`, `references` and
+`threadKey` are omitted when empty. Opening a message adds:
 
 | Field | Description |
 | --- | --- |
@@ -73,6 +77,57 @@ curl 'http://127.0.0.1:8787/api/mailboxes/1/messages?unseen=1'
 
 Messages are ordered newest first (`date DESC, id DESC`). The list reads only
 the local cache — it does not contact IMAP and does not mark anything as read.
+
+## List conversations (threads)
+
+`GET /api/mailboxes/{id}/threads`
+
+Accepts the same `limit`, `offset`, `q`, `unseen` and `since` parameters as the
+message listing, but pages over whole conversations instead of single messages.
+
+```bash
+curl 'http://127.0.0.1:8787/api/mailboxes/1/threads?limit=20'
+```
+
+```json
+[
+  {
+    "threadKey": "<abc@example.com>",
+    "subject": "Re: Invoice for November",
+    "latestDate": 1764500000,
+    "count": 3,
+    "unread": 1,
+    "messages": [
+      {"id": 42, "subject": "Invoice for November", "inReplyTo": "", "threadKey": "<abc@example.com>"},
+      {"id": 57, "subject": "Re: Invoice for November", "inReplyTo": "<abc@example.com>"},
+      {"id": 61, "subject": "Re: Invoice for November", "inReplyTo": "<def@example.com>"}
+    ]
+  }
+]
+```
+
+Threads are ordered newest first by their latest message; `messages` inside a
+thread are oldest first (`date ASC, id ASC`). `subject` is the subject of the
+newest message, and `count`/`unread` cover the whole conversation within this
+mailbox. Each entry in `messages` is an ordinary message summary (the fields
+`inReplyTo`, `references` and `threadKey` are omitted when empty). Like the
+message listing, this endpoint reads only the local cache.
+
+Grouping is resolved during sync from each message's In-Reply-To and References
+headers: Pigeon inherits the thread key of the first reference it already knows
+locally, then of In-Reply-To, then uses the message's own Message-ID — and for
+mail with no Message-ID at all, a normalized-subject fallback (stripped
+`Re:`/`Fwd:` prefixes, collapsed whitespace, lowercased, `subj:` prefix).
+Messages synced before thread tracking existed each fall back to their own
+`uid:` key and remain single-message threads; opening an already-cached
+message does not refetch it, so its headers are not backfilled. A reply that
+arrives before its parent can also split off temporarily until the parent
+shows up in a later sync.
+
+The Web UI's conversation view is covered in
+[Settings → Conversation view](../settings/#conversation-view); search
+results, starred mail and the unified inbox are always listed flat via
+`/messages`.
 
 ## List starred messages
 

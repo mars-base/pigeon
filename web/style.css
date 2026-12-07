@@ -65,6 +65,8 @@ html[data-theme="dark"] {
 
 * { box-sizing: border-box; }
 
+[hidden] { display: none !important; }
+
 html, body {
   height: 100%;
   margin: 0;
@@ -1228,6 +1230,15 @@ html[data-theme="dark"] .group-row.selected.unread {
 }
 .gmsg-body .mail-text { max-height: 60vh; overflow: auto; }
 .gmsg-body .reader-foot { padding: 8px 18px 10px; }
+
+/* Conversation (thread) view: stacked full readers inside the list area. */
+.thread-msgs {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.thread-msgs > .thread-msg { margin: 0; }
+.thread-msgs > .reader-loading { padding: 40px 20px; }
 
 /* ============================================================
    Modal

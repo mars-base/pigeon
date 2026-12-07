@@ -297,6 +297,8 @@ const I18N = {
     'settings.imagesHint': 'When on, remote images load automatically when a message opens. When off, they are blocked and a banner with a Show images button appears above the message.',
     'settings.groupBySender': 'Group messages by sender',
     'settings.groupBySenderHint': 'Collapse the message list into one row per sender. Click a row to see that sender’s messages and expand them in place.',
+    'settings.threadView': 'Conversation view',
+    'settings.threadViewHint': 'Group replies into one row per conversation in plain mailbox lists. Search, starred and the unified inbox stay flat.',
     'settings.unifiedInbox': 'Unified inbox',
     'settings.unifiedInboxHint': 'Show an “All inboxes” entry that merges every account’s inbox, newest first.',
     'settings.tabGeneral': 'General',
@@ -604,6 +606,8 @@ const I18N = {
     'settings.imagesHint': '开启后打开邮件会自动加载远程图片；关闭时拦截远程图片，并在正文顶部显示带「显示图片」按钮的提示条。',
     'settings.groupBySender': '按发件人聚合邮件',
     'settings.groupBySenderHint': '将邮件列表折叠为每个发件人一行。点击一行查看该发件人的邮件，并可在原处展开阅读。',
+    'settings.threadView': '会话视图',
+    'settings.threadViewHint': '在普通邮箱列表里把同一会话的回复合并成一行。搜索、星标和统一收件箱保持平铺。',
     'settings.unifiedInbox': '统一收件箱',
     'settings.unifiedInboxHint': '在侧边栏显示「所有收件箱」，把各账号的收件箱按时间倒序合并显示。',
     'settings.tabGeneral': '常规',
@@ -869,6 +873,12 @@ const state = {
   openMsgId: null,      // message expanded inside the group view
   openMsg: null,        // fully loaded message backing the expanded row
   groupBySender: false,
+  threadView: false,
+  threads: [],          // conversation rows of the current mailbox in thread view
+  threadsFetched: 0,    // thread rows requested from the server (paging offset)
+  currentThread: null,  // thread object currently shown in the reader pane
+  threadMsgs: [],       // fully loaded messages of the open thread, oldest first
+  threadLoading: false,
   search: { active: false, q: '', from: '', subject: '', since: '', until: '', body: false },
   readerSeq: 0,
   allowImages: false,
@@ -893,6 +903,7 @@ function applyTheme(theme) {
   $('btn-theme').innerHTML = icon(theme === 'dark' ? 'sun' : 'moon');
   if (state.current && state.current.subject !== undefined) renderReader(state.current);
   else if (state.currentGroup) renderGroupView();
+  else if (state.currentThread) renderThreadView();
 }
 
 function initTheme() {
@@ -932,6 +943,7 @@ function applyLang() {
   if (state.sel && !state.loading) renderMessages();
   if (state.current && state.current.subject !== undefined) renderReader(state.current);
   else if (state.currentGroup) renderGroupView();
+  else if (state.currentThread) renderThreadView();
 }
 
 // ---------- boot ----------
@@ -1025,6 +1037,13 @@ function listTitle() {
 
 function isSearching() {
   return state.search.active;
+}
+
+// Thread view only reshapes plain single-mailbox lists; the cross-account
+// views (unified, starred) and search results stay flat.
+function isThreadView() {
+  return state.threadView && !isSearching() && !isUnifiedSel() && !isStarredSel()
+    && !!state.sel && !!state.sel.mailbox;
 }
 
 function inboxEntries() {
@@ -1237,6 +1256,8 @@ function primeList() {
   resetSelect();
   renderSidebar();
   state.messages = [];
+  state.threads = [];
+  state.threadsFetched = 0;
   state.listFetched = 0;
   state.listSeq++;
   $('message-list').innerHTML = skeletonRows(6);
@@ -1374,6 +1395,7 @@ async function exitSearch(silent = false) {
 
 async function loadMessages(append = false) {
   if (!state.sel) return null;
+  if (isThreadView()) return loadThreads(append);
   const seq = ++state.listSeq;
   state.loading = true;
   const unified = isUnifiedSel();
@@ -1412,6 +1434,81 @@ async function loadMessages(append = false) {
   } finally {
     if (seq === state.listSeq) state.loading = false;
   }
+}
+
+// Thread paging mirrors loadMessages but pages by conversation. The flattened
+// message list keeps every helper that looks up a message by id working.
+async function loadThreads(append = false) {
+  const seq = ++state.listSeq;
+  state.loading = true;
+  const mb = state.sel.mailbox;
+  const offset = append ? state.threadsFetched : 0;
+  try {
+    const data = await api(`/api/mailboxes/${mb.id}/threads?limit=${LIST_LIMIT}&offset=${offset}`);
+    if (seq !== state.listSeq) return null;
+    if (append) {
+      const byKey = new Map(state.threads.map((th) => [th.threadKey, th]));
+      for (const th of data) byKey.set(th.threadKey, th);
+      state.threads = sortThreads([...byKey.values()]);
+    } else {
+      state.threads = sortThreads(data);
+    }
+    state.threadsFetched = offset + data.length;
+    flattenThreads();
+    state.lastPageFull = data.length >= LIST_LIMIT;
+    renderMessages();
+    updateMoreButton();
+    updateMailboxSub();
+    syncOpenThread();
+    return data;
+  } catch (err) {
+    if (seq !== state.listSeq) return null;
+    if (!append) $('message-list').innerHTML = emptyList(t('list.failed'), err.message);
+    else toast(t('list.moreFailed', { error: err.message }), 'error');
+    return null;
+  } finally {
+    if (seq === state.listSeq) state.loading = false;
+  }
+}
+
+function threadMaxId(th) {
+  let n = 0;
+  for (const m of th.messages) if (m.id > n) n = m.id;
+  return n;
+}
+
+function sortThreads(list) {
+  list.sort((a, b) => (b.latestDate - a.latestDate) || (threadMaxId(b) - threadMaxId(a)));
+  return list;
+}
+
+function flattenThreads() {
+  const seen = new Set();
+  const out = [];
+  for (const th of state.threads) {
+    for (const m of th.messages) {
+      if (seen.has(m.id)) continue;
+      seen.add(m.id);
+      out.push(m);
+    }
+  }
+  out.sort((a, b) => (b.date - a.date) || (b.id - a.id));
+  state.messages = out;
+}
+
+// Keep the open conversation in step with a reloaded list; close the reader
+// when the conversation no longer has any message in this mailbox.
+function syncOpenThread() {
+  if (!state.currentThread) return;
+  const th = state.threads.find((t) => t.threadKey === state.currentThread.threadKey);
+  if (!th) {
+    closeReader();
+    document.body.classList.remove('reading');
+    renderMessages();
+    return;
+  }
+  state.currentThread = th;
+  renderThreadView();
 }
 
 function updateMoreButton() {
@@ -1609,6 +1706,13 @@ function msgRow(m) {
 
 function renderMessages() {
   const box = $('message-list');
+  $('btn-select').hidden = isThreadView();
+  if (isThreadView()) {
+    box.innerHTML = state.threads.length
+      ? state.threads.map(threadRow).join('')
+      : emptyList(t('list.emptyTitle'), t('list.emptyHint'));
+    return;
+  }
   if (!state.messages.length) {
     box.innerHTML = isSearching()
       ? emptyList(t('search.emptyTitle'), t('search.emptyHint'))
@@ -1692,6 +1796,8 @@ function openGroup(key) {
   state.readerSeq++;
   state.current = null;
   state.currentGroup = key;
+  state.currentThread = null;
+  state.threadMsgs = [];
   state.openMsgId = null;
   state.openMsg = null;
   state.allowImages = false;
@@ -1851,17 +1957,166 @@ function mountExpandedRow(msg) {
   row.after(body);
 }
 
+// ---------- conversation (thread) view ----------
+
+function threadSummary(th) {
+  return th.unread
+    ? t('group.countUnread', { n: th.count, unread: th.unread })
+    : t('group.count', { n: th.count });
+}
+
+function threadParticipants(th) {
+  const names = new Map();
+  for (const m of th.messages) {
+    const from = (m.from && m.from[0]) || {};
+    const label = from.name || from.address;
+    if (label) names.set(label.toLowerCase(), label);
+  }
+  const list = [...names.values()];
+  if (!list.length) return '';
+  return list.length > 4 ? `${list.slice(0, 4).join(', ')} +${list.length - 4}` : list.join(', ');
+}
+
+function threadRow(th) {
+  const latest = th.messages[th.messages.length - 1] || {};
+  const from = (latest.from && latest.from[0]) || {};
+  const initial = (from.name || from.address || '?').trim().charAt(0).toUpperCase();
+  const open = !!state.currentThread && state.currentThread.threadKey === th.threadKey;
+  const names = threadParticipants(th);
+  return `<div class="msg thread-row${th.unread ? ' unread' : ''}${open ? ' selected' : ''}" data-tkey="${esc(th.threadKey)}" role="listitem" tabindex="0">
+    <span class="avatar sm" style="--hue:${strHue(th.threadKey)}">${esc(initial)}</span>
+    <div class="msg-main">
+      <div class="msg-top"><span class="msg-sender">${esc(th.subject || t('msg.noSubject'))}</span><time>${fmtDate(th.latestDate)}</time></div>
+      ${names ? `<div class="msg-subject thread-participants">${esc(names)}</div>` : ''}
+      <div class="msg-snippet">${esc(latest.snippet || '')}</div>
+    </div>
+    <div class="msg-side"><span class="group-chip" title="${esc(t('group.count', { n: th.count }))}">${th.count}</span><span class="msg-dot"></span></div>
+  </div>`;
+}
+
+async function openThread(key) {
+  const th = state.threads.find((t) => t.threadKey === key);
+  if (!th) return;
+  const seq = ++state.readerSeq;
+  state.current = null;
+  state.currentGroup = null;
+  state.openMsgId = null;
+  state.openMsg = null;
+  state.currentThread = th;
+  state.threadMsgs = [];
+  state.threadLoading = true;
+  state.allowImages = false;
+  document.body.classList.add('reading');
+  $('reader-empty').hidden = true;
+  $('reader-view').hidden = false;
+  renderMessages();
+  document.querySelector(`.thread-row[data-tkey="${CSS.escape(key)}"]`)?.scrollIntoView({ block: 'nearest' });
+  renderThreadView();
+  const results = await Promise.all(th.messages.map((m) =>
+    api(`/api/messages/${m.id}`).catch(() => null)));
+  if (seq !== state.readerSeq || !state.currentThread || state.currentThread.threadKey !== key) return;
+  state.threadLoading = false;
+  state.threadMsgs = results.filter(Boolean);
+  renderThreadView({ scrollLatest: true });
+  for (const msg of state.threadMsgs) if (!msg.seen) markSeen(msg);
+}
+
+function renderThreadView({ scrollLatest = false } = {}) {
+  const th = state.currentThread;
+  if (!th) {
+    document.body.classList.remove('reading');
+    closeReader();
+    renderMessages();
+    return;
+  }
+  const view = $('reader-view');
+  $('reader-empty').hidden = true;
+  view.hidden = false;
+  const cards = state.threadMsgs.length
+    ? state.threadMsgs.map((msg) => `
+        <div class="gmsg-body thread-msg${msg.seen ? '' : ' unread'}" data-tmid="${msg.id}">${readerMarkup(msg, { embedded: true })}</div>`).join('')
+    : `<div class="reader-loading">${state.threadLoading ? `<span class="spinner"></span>${esc(t('reader.loading'))}` : esc(t('list.failed'))}</div>`;
+  view.innerHTML = `
+    <div class="group-view thread-view">
+      <div class="group-head">
+        <button class="icon-btn only-mobile" id="btn-thread-back" title="${esc(t('group.back'))}" aria-label="${esc(t('group.back'))}">${icon('back', 18)}</button>
+        <div class="group-head-main">
+          <div class="group-name"><strong class="thread-subject">${esc(th.subject || t('msg.noSubject'))}</strong></div>
+          <div class="group-summary thread-summary">${esc(threadSummary(th))}</div>
+        </div>
+      </div>
+      <div class="gmsg-list thread-msgs">${cards}</div>
+    </div>`;
+  view.querySelector('#btn-thread-back')?.addEventListener('click', () => {
+    document.body.classList.remove('reading');
+    closeReader();
+    renderMessages();
+  });
+  view.querySelectorAll('.thread-msg').forEach((card) => {
+    const msg = state.threadMsgs.find((m) => m.id === Number(card.dataset.tmid));
+    if (msg) bindReaderEvents(card, msg, () => renderThreadView());
+  });
+  if (scrollLatest) view.querySelector('.thread-msg:last-child')?.scrollIntoView({ block: 'start' });
+}
+
+// Drop a deleted or moved message from its conversation, folding the thread
+// row away when it was the last one.
+function removeFromThread(msg) {
+  const th = state.threads.find((t) => t.messages.some((m) => m.id === msg.id));
+  if (!th) return;
+  th.messages = th.messages.filter((m) => m.id !== msg.id);
+  th.count = th.messages.length;
+  if (!msg.seen) th.unread = Math.max(0, (th.unread || 0) - 1);
+  state.threadMsgs = state.threadMsgs.filter((m) => m.id !== msg.id);
+  const latest = th.messages[th.messages.length - 1];
+  if (!latest) {
+    state.threads = state.threads.filter((t) => t !== th);
+    if (state.currentThread === th) {
+      state.currentThread = null;
+      state.threadMsgs = [];
+      state.readerSeq++;
+      closeReader();
+      document.body.classList.remove('reading');
+    }
+    return;
+  }
+  th.latestDate = latest.date;
+  th.subject = latest.subject;
+  if (state.currentThread === th) renderThreadView();
+}
+
+// Reload the current list after the setting is toggled (preview included).
+function reloadForThreadView() {
+  state.currentThread = null;
+  state.threadMsgs = [];
+  if (!state.sel) return;
+  if (isSearching() || isUnifiedSel() || isStarredSel()) {
+    closeReader();
+    document.body.classList.remove('reading');
+    renderMessages();
+    return;
+  }
+  primeList();
+  loadMessages();
+}
+
 async function toggleStar(id) {
   const rowMsg = state.messages.find((m) => m.id === id);
   const target = rowMsg
     || (state.current && state.current.id === id ? state.current : null)
-    || (state.openMsg && state.openMsg.id === id ? state.openMsg : null);
+    || (state.openMsg && state.openMsg.id === id ? state.openMsg : null)
+    || state.threadMsgs.find((m) => m.id === id)
+    || null;
   if (!target) return;
   try {
     const updated = await api(`/api/messages/${id}/flags`, { method: 'POST', body: { flagged: !target.flagged } });
     if (rowMsg) rowMsg.flagged = updated.flagged;
     if (state.openMsg && state.openMsg.id === id) state.openMsg.flagged = updated.flagged;
     if (state.current && state.current.id === id) state.current.flagged = updated.flagged;
+    for (const m of state.threadMsgs) if (m.id === id) m.flagged = updated.flagged;
+    for (const th of state.threads) {
+      for (const m of th.messages) if (m.id === id) m.flagged = updated.flagged;
+    }
     if (isStarredSel() && !updated.flagged) {
       state.messages = state.messages.filter((m) => m.id !== id);
       updateMoreButton();
@@ -1870,6 +2125,7 @@ async function toggleStar(id) {
     renderMessages();
     if (state.current && state.current.id === id) renderReader(state.current);
     else if (state.currentGroup) renderGroupView();
+    else if (state.currentThread) renderThreadView();
   } catch (err) {
     toast(t('toast.starFailed', { error: err.message }), 'error');
   }
@@ -1880,6 +2136,8 @@ async function toggleStar(id) {
 function closeReader() {
   state.current = null;
   state.currentGroup = null;
+  state.currentThread = null;
+  state.threadMsgs = [];
   state.openMsgId = null;
   state.openMsg = null;
   $('reader-empty').hidden = false;
@@ -2154,6 +2412,15 @@ function afterDelete(msg) {
   const acc = accountFor(msg.accountId);
   if (acc && !msg.seen) acc.unread = Math.max(0, (acc.unread || 0) - 1);
 
+  if (isThreadView()) {
+    removeFromThread(msg);
+    renderSidebar();
+    updateMailboxSub();
+    renderMessages();
+    updateMoreButton();
+    return;
+  }
+
   const wasOpen = (state.current && state.current.id === msg.id) || (inGroup && state.openMsgId === msg.id);
   if (inGroup) {
     if (wasOpen && state.openMsgId === msg.id) {
@@ -2229,6 +2496,14 @@ function afterMove(msg, dest) {
   }
   const idx = state.messages.findIndex((m) => m.id === msg.id);
   removeMovedLocal(msg, dest);
+  if (isThreadView()) {
+    removeFromThread(msg);
+    renderSidebar();
+    updateMailboxSub();
+    renderMessages();
+    updateMoreButton();
+    return;
+  }
   const wasOpen = (state.current && state.current.id === msg.id) || (inGroup && state.openMsgId === msg.id);
   if (inGroup) {
     if (wasOpen && state.openMsgId === msg.id) {
@@ -2263,7 +2538,7 @@ function resetSelect() {
 }
 
 function enterSelectMode() {
-  if (state.selectMode || !state.messages.length) return;
+  if (state.selectMode || !state.messages.length || isThreadView()) return;
   if (state.groupSelectMode) exitGroupSelectMode();
   state.selectMode = true;
   state.selected.clear();
@@ -3719,6 +3994,8 @@ function swapReader(msg) {
 async function openMessage(id) {
   const seq = ++state.readerSeq;
   state.currentGroup = null;
+  state.currentThread = null;
+  state.threadMsgs = [];
   state.openMsgId = null;
   state.openMsg = null;
   const view = $('reader-view');
@@ -3754,6 +4031,23 @@ async function openMessage(id) {
 
 async function moveSelection(delta) {
   if (!state.sel || !state.messages.length) return;
+  if (state.threadView && !isSearching() && !isUnifiedSel() && !isStarredSel()) {
+    const list = state.threads;
+    if (!list.length) return;
+    let idx = state.currentThread ? list.findIndex((t) => t.threadKey === state.currentThread.threadKey) : -1;
+    if (idx < 0) idx = delta > 0 ? -1 : list.length;
+    if (idx + delta >= list.length) {
+      if ($('btn-more').hidden || state.loading) return;
+      await loadMore();
+      const after = state.threads;
+      const last = after[after.length - 1];
+      if (last && (!state.currentThread || last.threadKey !== state.currentThread.threadKey)) openThread(last.threadKey);
+      return;
+    }
+    const next = list[idx + delta];
+    if (next) openThread(next.threadKey);
+    return;
+  }
   if (state.groupBySender && !isSearching()) {
     // In grouped mode the arrows step through sender rows; with no group
     // open ArrowDown lands on the first row and ArrowUp on the last.
@@ -3792,11 +4086,23 @@ function markSeen(msg) {
       msg.seen = true;
       const rowMsg = state.messages.find((m) => m.id === msg.id);
       if (rowMsg) rowMsg.seen = true;
+      for (const m of state.threadMsgs) if (m.id === msg.id) m.seen = true;
+      for (const th of state.threads) {
+        const tm = th.messages.find((m) => m.id === msg.id);
+        if (!tm) continue;
+        tm.seen = true;
+        th.unread = Math.max(0, (th.unread || 0) - 1);
+      }
       document.querySelector(`.msg[data-id="${msg.id}"]`)?.classList.remove('unread');
       adjustUnread(msg, -1);
       if (state.groupBySender) {
         renderMessages();
         if (state.currentGroup) renderGroupView();
+      }
+      if (isThreadView()) {
+        renderMessages();
+        const summary = $('reader-view').querySelector('.thread-summary');
+        if (summary && state.currentThread) summary.textContent = threadSummary(state.currentThread);
       }
     })
     .catch(() => { /* leave unread */ });
@@ -4456,6 +4762,7 @@ function snapshotSettings() {
     refreshMs: state.refreshMs,
     autoLoadImages: state.autoLoadImages,
     groupBySender: state.groupBySender,
+    threadView: state.threadView,
     unifiedInbox: state.unifiedInbox,
     accountNames: new Map(state.accounts.map((a) => [a.id, a.name || ''])),
     accountSignatures: new Map(state.accounts.map((a) => [a.id, a.signature || ''])),
@@ -4471,6 +4778,7 @@ async function persistSettingsDraft() {
   if (state.refreshMs !== draft.refreshMs) patch.refreshIntervalMs = state.refreshMs;
   if (state.autoLoadImages !== draft.autoLoadImages) patch.imagesBanner = state.autoLoadImages;
   if (state.groupBySender !== draft.groupBySender) patch.groupBySender = state.groupBySender;
+  if (state.threadView !== draft.threadView) patch.threadView = state.threadView;
   if (state.unifiedInbox !== draft.unifiedInbox) patch.unifiedInbox = state.unifiedInbox;
   if (Object.keys(patch).length) {
     try {
@@ -4527,6 +4835,8 @@ function revertSettingsDraft() {
   state.autoLoadImages = draft.autoLoadImages;
   state.groupBySender = draft.groupBySender;
   state.unifiedInbox = draft.unifiedInbox;
+  const threadChanged = state.threadView !== draft.threadView;
+  state.threadView = draft.threadView;
   for (const acc of state.accounts) {
     const name = draft.accountNames.get(acc.id);
     if (name !== undefined) acc.name = name;
@@ -4538,7 +4848,9 @@ function revertSettingsDraft() {
   renderSidebar();
   if (state.current) renderReader(state.current, { fade: false });
   else if (state.currentGroup) renderGroupView();
+  else if (state.currentThread) renderThreadView();
   if (state.sel && !state.loading) renderMessages();
+  if (threadChanged) reloadForThreadView();
 }
 
 async function doneSettings() {
@@ -4560,6 +4872,7 @@ function openSettings() {
   $('settings-refresh').value = String(state.refreshMs);
   $('settings-images-banner').checked = state.autoLoadImages;
   $('settings-group-sender').checked = state.groupBySender;
+  $('settings-thread-view').checked = state.threadView;
   $('settings-unified-inbox').checked = state.unifiedInbox;
   renderSettingsAccounts();
   renderSettingsLock();
@@ -4619,6 +4932,8 @@ async function loadSettings() {
   $('settings-images-banner').checked = state.autoLoadImages;
   state.groupBySender = settings.groupBySender === true;
   $('settings-group-sender').checked = state.groupBySender;
+  state.threadView = settings.threadView === true;
+  $('settings-thread-view').checked = state.threadView;
   state.unifiedInbox = settings.unifiedInbox === true;
   $('settings-unified-inbox').checked = state.unifiedInbox;
   renderSidebar();
@@ -4672,11 +4987,16 @@ function bindStatic() {
     state.autoLoadImages = ev.target.checked;
     if (state.current) renderReader(state.current, { fade: false });
     else if (state.currentGroup) renderGroupView();
+    else if (state.currentThread) renderThreadView();
   });
   $('settings-group-sender').addEventListener('change', (ev) => {
     state.groupBySender = ev.target.checked;
     if (state.currentGroup) closeReader();
     renderMessages();
+  });
+  $('settings-thread-view').addEventListener('change', (ev) => {
+    state.threadView = ev.target.checked;
+    reloadForThreadView();
   });
   $('settings-unified-inbox').addEventListener('change', async (ev) => {
     state.unifiedInbox = ev.target.checked;
@@ -4867,6 +5187,11 @@ function bindStatic() {
       requestDelete(Number(del.dataset.del));
       return;
     }
+    const thread = ev.target.closest('[data-tkey]');
+    if (thread) {
+      openThread(thread.dataset.tkey);
+      return;
+    }
     const group = ev.target.closest('[data-gkey]');
     if (group) {
       openGroup(group.dataset.gkey);
@@ -4897,6 +5222,12 @@ function bindStatic() {
     if (group) {
       ev.preventDefault();
       openGroup(group.dataset.gkey);
+      return;
+    }
+    const thread = ev.target.closest('[data-tkey]');
+    if (thread) {
+      ev.preventDefault();
+      openThread(thread.dataset.tkey);
       return;
     }
     const row = ev.target.closest('.msg');

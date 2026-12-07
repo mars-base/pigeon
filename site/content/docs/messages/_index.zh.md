@@ -34,6 +34,9 @@ menus:
   "answered": false,
   "hasAttachments": true,
   "size": 48211,
+  "inReplyTo": "<def@example.com>",
+  "references": ["<abc@example.com>", "<def@example.com>"],
+  "threadKey": "<abc@example.com>",
   "bodyLoaded": true,
   "attachments": [
     {"id": 7, "filename": "invoice.pdf", "contentType": "application/pdf", "size": 48211}
@@ -41,7 +44,8 @@ menus:
 }
 ```
 
-列表接口只返回摘要（不含正文）。打开邮件后额外包含：
+列表接口只返回摘要（不含正文）。`inReplyTo`、`references`、`threadKey`
+为空时会省略。打开邮件后额外包含：
 
 | 字段 | 说明 |
 | --- | --- |
@@ -72,6 +76,51 @@ curl 'http://127.0.0.1:8787/api/mailboxes/1/messages?unseen=1'
 
 按时间倒序（`date DESC, id DESC`）。列表只读本地缓存——不连接 IMAP，也不会
 把邮件标为已读。
+
+## 列出会话（线程）
+
+`GET /api/mailboxes/{id}/threads`
+
+支持与邮件列表相同的 `limit`、`offset`、`q`、`unseen`、`since` 查询参数，
+但按整个会话而不是单封邮件分页。
+
+```bash
+curl 'http://127.0.0.1:8787/api/mailboxes/1/threads?limit=20'
+```
+
+```json
+[
+  {
+    "threadKey": "<abc@example.com>",
+    "subject": "Re: 11 月发票",
+    "latestDate": 1764500000,
+    "count": 3,
+    "unread": 1,
+    "messages": [
+      {"id": 42, "subject": "11 月发票", "inReplyTo": "", "threadKey": "<abc@example.com>"},
+      {"id": 57, "subject": "Re: 11 月发票", "inReplyTo": "<abc@example.com>"},
+      {"id": 61, "subject": "Re: 11 月发票", "inReplyTo": "<def@example.com>"}
+    ]
+  }
+]
+```
+
+会话按其中最新一封的时间倒序排列；会话内的 `messages` 按时间正序
+（`date ASC, id ASC`，旧→新）。`subject` 取最新一封的主题，`count`/`unread`
+统计本邮箱内整个会话的封数与未读数。`messages` 中的每一项都是普通邮件摘要
+（`inReplyTo`、`references`、`threadKey` 为空时省略）。与邮件列表一样，该
+接口只读本地缓存。
+
+会话关系在同步时根据每封邮件的 In-Reply-To 与 References 头解析：Pigeon 先
+继承本地已知的第一条被引用邮件的会话键，其次取 In-Reply-To，再退到邮件自身
+的 Message-ID；完全没有 Message-ID 的邮件使用归一化主题兜底（去掉
+`Re:`/`Fwd:`/`回复:`/`转发:` 前缀、折叠空白、转小写，加 `subj:` 前缀）。
+会话字段上线前同步的邮件各自以 `uid:` 键单独成会话；打开已缓存正文的邮件
+不会重新拉取，因此不会回填这类历史邮件的头信息。回复先于父邮件到达时也可
+能临时分叉，直至父邮件在后续同步中出现。
+
+Web 界面的会话视图见[设置 → 会话视图](../settings/#会话视图)；搜索结果、
+星标邮件与统一收件箱始终通过 `/messages` 平铺展示。
 
 ## 列出星标邮件
 
