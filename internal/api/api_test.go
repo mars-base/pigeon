@@ -714,16 +714,16 @@ func TestSettingsAPI(t *testing.T) {
 		t.Fatalf("GET status = %d, want 200", rec.Code)
 	}
 	got := decode[map[string]any](t, rec)
-	if got["lang"] != "en" || got["refreshIntervalMs"] != float64(60000) || got["imagesBanner"] != false || got["groupBySender"] != false || got["unifiedInbox"] != false {
+	if got["lang"] != "en" || got["refreshIntervalMs"] != float64(60000) || got["imagesBanner"] != false || got["groupBySender"] != false || got["unifiedInbox"] != false || got["serverSyncIntervalMs"] != float64(0) {
 		t.Fatalf("default settings = %v", got)
 	}
 
-	rec = request(t, h, http.MethodPut, "/api/settings", map[string]any{"lang": "zh", "refreshIntervalMs": 300000, "imagesBanner": true, "groupBySender": true, "unifiedInbox": true}, loopbackAddr, "")
+	rec = request(t, h, http.MethodPut, "/api/settings", map[string]any{"lang": "zh", "refreshIntervalMs": 300000, "imagesBanner": true, "groupBySender": true, "unifiedInbox": true, "serverSyncIntervalMs": 900000}, loopbackAddr, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("PUT status = %d, want 200: %s", rec.Code, rec.Body)
 	}
 	got = decode[map[string]any](t, rec)
-	if got["lang"] != "zh" || got["refreshIntervalMs"] != float64(300000) || got["imagesBanner"] != true || got["groupBySender"] != true || got["unifiedInbox"] != true {
+	if got["lang"] != "zh" || got["refreshIntervalMs"] != float64(300000) || got["imagesBanner"] != true || got["groupBySender"] != true || got["unifiedInbox"] != true || got["serverSyncIntervalMs"] != float64(900000) {
 		t.Fatalf("updated settings = %v", got)
 	}
 
@@ -735,6 +735,10 @@ func TestSettingsAPI(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("PUT invalid interval status = %d, want 400", rec.Code)
 	}
+	rec = request(t, h, http.MethodPut, "/api/settings", map[string]any{"serverSyncIntervalMs": 12345}, loopbackAddr, "")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("PUT invalid server sync interval status = %d, want 400", rec.Code)
+	}
 	rec = request(t, h, http.MethodPut, "/api/settings", map[string]any{"lang": "fr"}, loopbackAddr, "")
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("PUT invalid lang status = %d, want 400", rec.Code)
@@ -743,7 +747,7 @@ func TestSettingsAPI(t *testing.T) {
 	// Partial updates leave the other fields untouched.
 	rec = request(t, h, http.MethodGet, "/api/settings", nil, loopbackAddr, "")
 	got = decode[map[string]any](t, rec)
-	if got["lang"] != "zh" || got["refreshIntervalMs"] != float64(0) || got["imagesBanner"] != true || got["groupBySender"] != true || got["unifiedInbox"] != true {
+	if got["lang"] != "zh" || got["refreshIntervalMs"] != float64(0) || got["imagesBanner"] != true || got["groupBySender"] != true || got["unifiedInbox"] != true || got["serverSyncIntervalMs"] != float64(900000) {
 		t.Fatalf("settings after partial updates = %v", got)
 	}
 }

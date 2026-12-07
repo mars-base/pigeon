@@ -25,7 +25,8 @@ the defaults on first start.
   "refreshIntervalMs": 60000,
   "imagesBanner": false,
   "groupBySender": false,
-  "threadView": false
+  "threadView": false,
+  "serverSyncIntervalMs": 0
 }
 ```
 
@@ -36,9 +37,11 @@ the defaults on first start.
 | `imagesBanner` | boolean | Automatically load remote images when a message opens. When off, remote images are blocked and a banner with a “Show images” button appears above the message body. Default `false`. |
 | `groupBySender` | boolean | Collapse the message list into one row per sender. Clicking a row shows that sender's messages in the reader pane, and clicking one expands it in place. Default `false`. |
 | `threadView` | boolean | Group replies into one row per conversation in plain mailbox lists. Search results, starred mail and the unified inbox stay flat. Default `false`. |
+| `serverSyncIntervalMs` | integer | How often `pigeon serve` syncs every account's inbox in the background, with or without a browser open. `0` turns it off. Default `0`. |
 
 Allowed `refreshIntervalMs` values: `0` (off), `30000`, `60000`, `120000`,
-`300000`, `900000`.
+`300000`, `900000`. Allowed `serverSyncIntervalMs` values: `0` (off),
+`300000` (5 min), `900000` (15 min), `1800000` (30 min), `3600000` (1 hour).
 
 ## Get settings
 
@@ -91,3 +94,19 @@ and follows the same Done-to-save rule as every other setting (Esc discards).
 The data comes from `GET /api/mailboxes/{id}/threads`; grouping rules and the
 response shape are documented in
 [Messages → List conversations](../messages/#list-conversations-threads).
+
+## Server background sync
+
+`serverSyncIntervalMs` lets the `pigeon serve` process sync every account's
+inbox on its own, so mail keeps arriving (and the local cache stays warm for
+the REST API and MCP) even while no browser is open. The Web UI exposes it
+under **Settings → General → Background sync (server)** with options off,
+5, 15, 30 and 60 minutes; like every setting it is saved on **Done**.
+
+Background runs are cooperative: each account's sync takes the same global
+lock as user-triggered syncs and **skips its turn** (logged, retried on the
+next tick) whenever a browser operation is in progress, so an open page's
+syncs always win. The setting is re-read every tick — enabling or changing it
+takes effect without a restart, and a disabled server polls once a minute so
+enabling it is picked up promptly. Errors (a broken credential, an unreachable
+provider) are logged to the server log and never stop the loop.

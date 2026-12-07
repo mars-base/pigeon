@@ -345,13 +345,18 @@ func (s *Server) handleDeleteSession(w http.ResponseWriter, r *http.Request) {
 // Allowed auto-sync intervals: off, 30 s, 1, 2, 5 and 15 minutes.
 var refreshIntervals = map[int64]bool{0: true, 30000: true, 60000: true, 120000: true, 300000: true, 900000: true}
 
+// Allowed server-side sync intervals (used while no browser is watching): off,
+// 5, 15, 30 and 60 minutes.
+var serverSyncIntervals = map[int64]bool{0: true, 300000: true, 900000: true, 1800000: true, 3600000: true}
+
 type settingsPayload struct {
-	Lang              string `json:"lang"`
-	RefreshIntervalMs int64  `json:"refreshIntervalMs"`
-	ImagesBanner      bool   `json:"imagesBanner"`
-	GroupBySender     bool   `json:"groupBySender"`
-	UnifiedInbox      bool   `json:"unifiedInbox"`
-	ThreadView        bool   `json:"threadView"`
+	Lang                 string `json:"lang"`
+	RefreshIntervalMs    int64  `json:"refreshIntervalMs"`
+	ImagesBanner         bool   `json:"imagesBanner"`
+	GroupBySender        bool   `json:"groupBySender"`
+	UnifiedInbox         bool   `json:"unifiedInbox"`
+	ThreadView           bool   `json:"threadView"`
+	ServerSyncIntervalMs int64  `json:"serverSyncIntervalMs"`
 }
 
 func settingsPayloadFrom(m map[string]string) settingsPayload {
@@ -366,6 +371,9 @@ func settingsPayloadFrom(m map[string]string) settingsPayload {
 	out.GroupBySender = m["groupBySender"] == "true"
 	out.UnifiedInbox = m["unifiedInbox"] == "true"
 	out.ThreadView = m["threadView"] == "true"
+	if n, err := strconv.ParseInt(m["serverSyncIntervalMs"], 10, 64); err == nil && serverSyncIntervals[n] {
+		out.ServerSyncIntervalMs = n
+	}
 	return out
 }
 
@@ -380,12 +388,13 @@ func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Lang              *string `json:"lang"`
-		RefreshIntervalMs *int64  `json:"refreshIntervalMs"`
-		ImagesBanner      *bool   `json:"imagesBanner"`
-		GroupBySender     *bool   `json:"groupBySender"`
-		UnifiedInbox      *bool   `json:"unifiedInbox"`
-		ThreadView        *bool   `json:"threadView"`
+		Lang                 *string `json:"lang"`
+		RefreshIntervalMs    *int64  `json:"refreshIntervalMs"`
+		ImagesBanner         *bool   `json:"imagesBanner"`
+		GroupBySender        *bool   `json:"groupBySender"`
+		UnifiedInbox         *bool   `json:"unifiedInbox"`
+		ThreadView           *bool   `json:"threadView"`
+		ServerSyncIntervalMs *int64  `json:"serverSyncIntervalMs"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -416,6 +425,13 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.ThreadView != nil {
 		patch["threadView"] = strconv.FormatBool(*req.ThreadView)
+	}
+	if req.ServerSyncIntervalMs != nil {
+		if !serverSyncIntervals[*req.ServerSyncIntervalMs] {
+			writeError(w, http.StatusBadRequest, "unsupported serverSyncIntervalMs: use 0 (off), 300000, 900000, 1800000 or 3600000")
+			return
+		}
+		patch["serverSyncIntervalMs"] = strconv.FormatInt(*req.ServerSyncIntervalMs, 10)
 	}
 	if len(patch) > 0 {
 		if err := s.Store.UpdateSettings(patch); err != nil {

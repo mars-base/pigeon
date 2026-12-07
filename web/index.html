@@ -216,6 +216,18 @@
             </label>
             <p class="hint" data-i18n="settings.syncHint">How often mailboxes sync while the page is open. Saved on the server.</p>
           </div>
+          <div class="form">
+            <label><span data-i18n="settings.serverSync">Background sync (server)</span>
+              <select id="settings-server-sync">
+                <option value="0" data-i18n="settings.serverSyncOff">Off</option>
+                <option value="300000" data-i18n="settings.serverSync5m">Every 5 minutes</option>
+                <option value="900000" data-i18n="settings.serverSync15m">Every 15 minutes</option>
+                <option value="1800000" data-i18n="settings.serverSync30m">Every 30 minutes</option>
+                <option value="3600000" data-i18n="settings.serverSync1h">Every hour</option>
+              </select>
+            </label>
+            <p class="hint" data-i18n="settings.serverSyncHint">Syncs every account's inbox on the server even when no browser is open. User actions always take priority; a turn is skipped while the mailer is busy.</p>
+          </div>
         </section>
         <section class="settings-pane" data-pane="reading" hidden>
           <div class="form">

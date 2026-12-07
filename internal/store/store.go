@@ -259,12 +259,13 @@ CREATE TABLE IF NOT EXISTS settings (
 // DefaultSettings seed a fresh database and backfill keys missing from older
 // ones. Values already stored by the user are never overwritten.
 var DefaultSettings = map[string]string{
-	"lang":              "en",
-	"refreshIntervalMs": "60000",
-	"imagesBanner":      "false",
-	"groupBySender":     "false",
-	"unifiedInbox":      "false",
-	"threadView":        "false",
+	"lang":                 "en",
+	"refreshIntervalMs":    "60000",
+	"imagesBanner":         "false",
+	"groupBySender":        "false",
+	"unifiedInbox":         "false",
+	"threadView":           "false",
+	"serverSyncIntervalMs": "0",
 }
 
 // Files kept in the data directory. Backup tooling relies on these names.

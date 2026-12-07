@@ -183,6 +183,8 @@ func serveCmd(args []string) {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	go runServerSync(ctx, st, m, log)
+
 	go func() {
 		log.Info("pigeon is listening", "url", urlFor(*addr), "data", *data,
 			"logs", filepath.Join(*data, "logs"), "version", version.Version)

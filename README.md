@@ -215,6 +215,9 @@ pigeon restore -f FILE           # 从 tar.gz 备份恢复数据库与 secret.ke
 PIGEON_ADDR=127.0.0.1:8788 PIGEON_DATA=/tmp/pigeon-dev pigeon serve
 ```
 
+`pigeon serve` 支持服务端后台同步：在设置里把「后台同步（服务端）」调到 5–60 分钟
+后，即使没有打开浏览器，服务端也会定时同步各账号收件箱（用户操作优先，忙时跳过）。
+
 ## 架构
 
 ```

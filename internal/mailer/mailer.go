@@ -74,6 +74,10 @@ var ErrMoveCrossAccount = errors.New("destination mailbox belongs to another acc
 // cache is left untouched.
 var ErrMoveRemote = errors.New("imap move failed")
 
+// ErrSyncBusy reports that TrySyncAccount found another mailer operation in
+// progress, so the background sync skipped this turn.
+var ErrSyncBusy = errors.New("mailer is busy with another sync")
+
 type Service struct {
 	Store *store.Store
 	Log   *slog.Logger
@@ -192,6 +196,20 @@ func (s *Service) connect(acct *store.Account) (*imapclient.Client, error) {
 func (s *Service) SyncAccount(accountID int64, mailboxPath string) (*SyncResult, error) {
 	s.syncMu.Lock()
 	defer s.syncMu.Unlock()
+	return s.syncAccountLocked(accountID, mailboxPath)
+}
+
+// TrySyncAccount is SyncAccount for callers that must not queue behind user
+// operations: when the mailer is busy it returns ErrSyncBusy immediately.
+func (s *Service) TrySyncAccount(accountID int64, mailboxPath string) (*SyncResult, error) {
+	if !s.syncMu.TryLock() {
+		return nil, ErrSyncBusy
+	}
+	defer s.syncMu.Unlock()
+	return s.syncAccountLocked(accountID, mailboxPath)
+}
+
+func (s *Service) syncAccountLocked(accountID int64, mailboxPath string) (*SyncResult, error) {
 	acct, err := s.Store.GetAccount(accountID)
 	if err != nil {
 		return nil, err

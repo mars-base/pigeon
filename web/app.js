@@ -13,6 +13,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ESCAPES[c]);
 const LIST_LIMIT = 100;
 const DEFAULT_REFRESH_MS = 60000;
 const REFRESH_OPTIONS = [0, 30000, 60000, 120000, 300000, 900000];
+const SERVER_SYNC_OPTIONS = [0, 300000, 900000, 1800000, 3600000];
 const SYNC_INFO_MS = 30000;
 
 // ---------- i18n ----------
@@ -293,6 +294,13 @@ const I18N = {
     'settings.sync5m': 'Every 5 minutes',
     'settings.sync15m': 'Every 15 minutes',
     'settings.syncOff': 'Off',
+    'settings.serverSync': 'Background sync (server)',
+    'settings.serverSyncHint': 'Syncs every account’s inbox on the server even when no browser is open. User actions always take priority; a turn is skipped while the mailer is busy.',
+    'settings.serverSyncOff': 'Off',
+    'settings.serverSync5m': 'Every 5 minutes',
+    'settings.serverSync15m': 'Every 15 minutes',
+    'settings.serverSync30m': 'Every 30 minutes',
+    'settings.serverSync1h': 'Every hour',
     'settings.imagesBanner': 'Load remote images automatically',
     'settings.imagesHint': 'When on, remote images load automatically when a message opens. When off, they are blocked and a banner with a Show images button appears above the message.',
     'settings.groupBySender': 'Group messages by sender',
@@ -602,6 +610,13 @@ const I18N = {
     'settings.sync5m': '每 5 分钟',
     'settings.sync15m': '每 15 分钟',
     'settings.syncOff': '关闭',
+    'settings.serverSync': '后台同步（服务端）',
+    'settings.serverSyncHint': '即使没有打开浏览器，服务端也会定时同步各账号收件箱。用户操作始终优先，服务端忙碌时跳过本轮。',
+    'settings.serverSyncOff': '关闭',
+    'settings.serverSync5m': '每 5 分钟',
+    'settings.serverSync15m': '每 15 分钟',
+    'settings.serverSync30m': '每 30 分钟',
+    'settings.serverSync1h': '每小时',
     'settings.imagesBanner': '自动加载远程图片',
     'settings.imagesHint': '开启后打开邮件会自动加载远程图片；关闭时拦截远程图片，并在正文顶部显示带「显示图片」按钮的提示条。',
     'settings.groupBySender': '按发件人聚合邮件',
@@ -873,6 +888,7 @@ const state = {
   openMsgId: null,      // message expanded inside the group view
   openMsg: null,        // fully loaded message backing the expanded row
   groupBySender: false,
+  serverSyncMs: 0,      // server-side background sync interval, 0 = off
   threadView: false,
   threads: [],          // conversation rows of the current mailbox in thread view
   threadsFetched: 0,    // thread rows requested from the server (paging offset)
@@ -4760,6 +4776,7 @@ function snapshotSettings() {
   return {
     lang: state.lang,
     refreshMs: state.refreshMs,
+    serverSyncMs: state.serverSyncMs,
     autoLoadImages: state.autoLoadImages,
     groupBySender: state.groupBySender,
     threadView: state.threadView,
@@ -4776,6 +4793,7 @@ async function persistSettingsDraft() {
   const patch = {};
   if (state.lang !== draft.lang) patch.lang = state.lang;
   if (state.refreshMs !== draft.refreshMs) patch.refreshIntervalMs = state.refreshMs;
+  if (state.serverSyncMs !== draft.serverSyncMs) patch.serverSyncIntervalMs = state.serverSyncMs;
   if (state.autoLoadImages !== draft.autoLoadImages) patch.imagesBanner = state.autoLoadImages;
   if (state.groupBySender !== draft.groupBySender) patch.groupBySender = state.groupBySender;
   if (state.threadView !== draft.threadView) patch.threadView = state.threadView;
@@ -4833,6 +4851,7 @@ function revertSettingsDraft() {
     startAutoRefresh();
   }
   state.autoLoadImages = draft.autoLoadImages;
+  state.serverSyncMs = draft.serverSyncMs;
   state.groupBySender = draft.groupBySender;
   state.unifiedInbox = draft.unifiedInbox;
   const threadChanged = state.threadView !== draft.threadView;
@@ -4870,6 +4889,7 @@ function openSettings() {
   settingsDraft = snapshotSettings();
   $('settings-lang').value = state.lang;
   $('settings-refresh').value = String(state.refreshMs);
+  $('settings-server-sync').value = String(state.serverSyncMs);
   $('settings-images-banner').checked = state.autoLoadImages;
   $('settings-group-sender').checked = state.groupBySender;
   $('settings-thread-view').checked = state.threadView;
@@ -4930,6 +4950,9 @@ async function loadSettings() {
   }
   state.autoLoadImages = settings.imagesBanner === true;
   $('settings-images-banner').checked = state.autoLoadImages;
+  state.serverSyncMs = SERVER_SYNC_OPTIONS.includes(settings.serverSyncIntervalMs)
+    ? settings.serverSyncIntervalMs : 0;
+  $('settings-server-sync').value = String(state.serverSyncMs);
   state.groupBySender = settings.groupBySender === true;
   $('settings-group-sender').checked = state.groupBySender;
   state.threadView = settings.threadView === true;
@@ -4983,6 +5006,9 @@ function bindStatic() {
     changeLang(ev.target.value);
   });
   $('settings-refresh').addEventListener('change', (ev) => setRefreshInterval(Number(ev.target.value)));
+  $('settings-server-sync').addEventListener('change', (ev) => {
+    state.serverSyncMs = Number(ev.target.value);
+  });
   $('settings-images-banner').addEventListener('change', (ev) => {
     state.autoLoadImages = ev.target.checked;
     if (state.current) renderReader(state.current, { fade: false });
