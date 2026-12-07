@@ -279,10 +279,10 @@ const I18N = {
     'settings.tabAccounts': 'Accounts',
     'settings.tabLock': 'Lock',
     'settings.tabSecurity': 'Security',
-    'settings.accountsHint': 'Display names appear in the sidebar and as the sender name of outgoing mail. Changes save when you press Enter or leave the field.',
-    'settings.nameSaved': 'Display name updated',
+    'settings.accountsHint': 'Display names appear in the sidebar and as the sender name of outgoing mail. Changes are saved when you click Done.',
     'settings.nameSaveFailed': 'Could not save the display name',
-    'settings.lockHint': 'Locked accounts cannot delete messages, and the account itself cannot be removed. Changes save immediately.',
+    'settings.saveFailed': 'Could not save settings: {error}',
+    'settings.lockHint': 'Locked accounts cannot delete messages, and the account itself cannot be removed. Changes are saved when you click Done.',
     'settings.lockLoopbackOnly': 'Locking is only available when the web UI is opened from the machine running Pigeon (127.0.0.1).',
     'settings.lockEnabled': 'Locked {email}',
     'settings.lockDisabled': 'Unlocked {email}',
@@ -559,10 +559,10 @@ const I18N = {
     'settings.tabAccounts': '账号',
     'settings.tabLock': '锁定',
     'settings.tabSecurity': '安全',
-    'settings.accountsHint': '显示名称用于侧栏与发信时的发件人名称。按回车或离开输入框即保存。',
-    'settings.nameSaved': '显示名称已更新',
+    'settings.accountsHint': '显示名称用于侧栏与发信时的发件人名称。点击「完成」时保存。',
     'settings.nameSaveFailed': '保存显示名称失败',
-    'settings.lockHint': '锁定的账号不能删除邮件，账号本身也不能被移除。切换后立即保存。',
+    'settings.saveFailed': '保存设置失败：{error}',
+    'settings.lockHint': '锁定的账号不能删除邮件，账号本身也不能被移除。点击「完成」时保存。',
     'settings.lockLoopbackOnly': '仅当从运行 Pigeon 的本机（127.0.0.1）打开 Web UI 时才能修改锁定状态。',
     'settings.lockEnabled': '已锁定 {email}',
     'settings.lockDisabled': '已解除锁定 {email}',
@@ -3789,32 +3789,19 @@ function renderSettingsAccounts() {
     </label>`).join('');
 }
 
-async function saveAccountName(input) {
+// Names, locks and the other tabs commit together when Done is pressed;
+// changing a field while the panel is open only previews the result.
+function saveAccountName(input) {
   const acc = state.accounts.find((a) => a.id === Number(input.dataset.acctName));
   if (!acc) return;
   const name = trimInput(input.value);
-  if (!name || name === acc.name) {
+  if (!name) {
     input.value = acc.name || '';
     return;
   }
-  try {
-    const saved = await api(`/api/accounts/${acc.id}`, { method: 'PATCH', body: { name } });
-    acc.name = saved.name;
-    input.value = saved.name;
-    renderSidebar();
-    toast(t('settings.nameSaved'));
-  } catch (err) {
-    input.value = acc.name || '';
-    toast(t('settings.nameSaveFailed'), 'error');
-  }
-}
-
-// Inputs save on change (blur); revert them so Esc discards pending edits.
-function revertPendingAccountNames() {
-  for (const input of document.querySelectorAll('#settings-accounts [data-acct-name]')) {
-    const acc = state.accounts.find((a) => a.id === Number(input.dataset.acctName));
-    if (acc) input.value = acc.name || '';
-  }
+  acc.name = name;
+  input.value = name;
+  renderSidebar();
 }
 
 function renderSettingsLock() {
@@ -3830,20 +3817,11 @@ function renderSettingsLock() {
     </label>`).join('');
 }
 
-async function toggleAccountLock(input) {
+function toggleAccountLock(input) {
   const acc = state.accounts.find((a) => a.id === Number(input.dataset.acctLock));
   if (!acc) return;
-  const locked = input.checked;
-  try {
-    const saved = await api(`/api/accounts/${acc.id}`, { method: 'PATCH', body: { locked } });
-    acc.locked = saved.locked;
-    input.checked = saved.locked;
-    renderSidebar();
-    toast(t(saved.locked ? 'settings.lockEnabled' : 'settings.lockDisabled', { email: acc.email }));
-  } catch (err) {
-    input.checked = !locked;
-    toast(t('settings.lockFailed', { error: err.message }), 'error');
-  }
+  acc.locked = input.checked;
+  renderSidebar();
 }
 
 function renderSettingsPwToggle() {
@@ -3890,16 +3868,103 @@ async function savePendingPassword() {
   return true;
 }
 
+// Settings changed while the panel is open are previewed locally; they are
+// committed in one go when Done is pressed, and dropped on Esc.
+let settingsDraft = null;
+
+function snapshotSettings() {
+  return {
+    lang: state.lang,
+    refreshMs: state.refreshMs,
+    autoLoadImages: state.autoLoadImages,
+    groupBySender: state.groupBySender,
+    unifiedInbox: state.unifiedInbox,
+    accountNames: new Map(state.accounts.map((a) => [a.id, a.name || ''])),
+    accountLocks: new Map(state.accounts.map((a) => [a.id, !!a.locked])),
+  };
+}
+
+async function persistSettingsDraft() {
+  const draft = settingsDraft;
+  if (!draft) return;
+  const patch = {};
+  if (state.lang !== draft.lang) patch.lang = state.lang;
+  if (state.refreshMs !== draft.refreshMs) patch.refreshIntervalMs = state.refreshMs;
+  if (state.autoLoadImages !== draft.autoLoadImages) patch.imagesBanner = state.autoLoadImages;
+  if (state.groupBySender !== draft.groupBySender) patch.groupBySender = state.groupBySender;
+  if (state.unifiedInbox !== draft.unifiedInbox) patch.unifiedInbox = state.unifiedInbox;
+  if (Object.keys(patch).length) {
+    try {
+      await api('/api/settings', { method: 'PUT', body: patch });
+    } catch (err) {
+      toast(t('settings.saveFailed', { error: err.message }), 'error');
+    }
+  }
+  for (const acc of state.accounts) {
+    if ((acc.name || '') === (draft.accountNames.get(acc.id) || '')) continue;
+    try {
+      const saved = await api(`/api/accounts/${acc.id}`, { method: 'PATCH', body: { name: acc.name } });
+      acc.name = saved.name;
+    } catch (err) {
+      acc.name = draft.accountNames.get(acc.id) || '';
+      toast(t('settings.nameSaveFailed'), 'error');
+      renderSidebar();
+    }
+  }
+  for (const acc of state.accounts) {
+    const was = !!draft.accountLocks.get(acc.id);
+    if (!!acc.locked === was) continue;
+    try {
+      const saved = await api(`/api/accounts/${acc.id}`, { method: 'PATCH', body: { locked: acc.locked } });
+      acc.locked = saved.locked;
+      toast(t(saved.locked ? 'settings.lockEnabled' : 'settings.lockDisabled', { email: acc.email }), 'success');
+    } catch (err) {
+      acc.locked = was;
+      toast(t('settings.lockFailed', { error: err.message }), 'error');
+      renderSidebar();
+    }
+  }
+}
+
+function revertSettingsDraft() {
+  const draft = settingsDraft;
+  if (!draft) return;
+  if (state.lang !== draft.lang) changeLang(draft.lang);
+  if (state.refreshMs !== draft.refreshMs) {
+    state.refreshMs = draft.refreshMs;
+    localStorage.setItem('pigeon.refresh', String(state.refreshMs));
+    startAutoRefresh();
+  }
+  state.autoLoadImages = draft.autoLoadImages;
+  state.groupBySender = draft.groupBySender;
+  state.unifiedInbox = draft.unifiedInbox;
+  for (const acc of state.accounts) {
+    const name = draft.accountNames.get(acc.id);
+    if (name !== undefined) acc.name = name;
+    const locked = draft.accountLocks.get(acc.id);
+    if (locked !== undefined) acc.locked = locked;
+  }
+  renderSidebar();
+  if (state.current) renderReader(state.current, { fade: false });
+  else if (state.currentGroup) renderGroupView();
+  if (state.sel && !state.loading) renderMessages();
+}
+
 async function doneSettings() {
   const btn = $('settings-close');
   if (btn.disabled) return;
   btn.disabled = true;
-  const ok = await savePendingPassword();
-  btn.disabled = false;
-  if (ok) closeSettings();
+  try {
+    if (!(await savePendingPassword())) return;
+    await persistSettingsDraft();
+    closeSettings();
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 function openSettings() {
+  settingsDraft = snapshotSettings();
   $('settings-lang').value = state.lang;
   $('settings-refresh').value = String(state.refreshMs);
   $('settings-images-banner').checked = state.autoLoadImages;
@@ -3912,6 +3977,7 @@ function openSettings() {
 }
 
 function closeSettings() {
+  settingsDraft = null;
   $('settings-overlay').hidden = true;
 }
 
@@ -3924,18 +3990,11 @@ function changeLang(lang) {
   applyLang();
 }
 
-function saveSettings(patch) {
-  api('/api/settings', { method: 'PUT', body: patch }).catch(() => {
-    // keep the browser-local cache; the next change will retry
-  });
-}
-
 function setRefreshInterval(ms) {
   if (!REFRESH_OPTIONS.includes(ms)) return;
   state.refreshMs = ms;
   localStorage.setItem('pigeon.refresh', String(ms));
   startAutoRefresh();
-  saveSettings({ refreshIntervalMs: ms });
 }
 
 async function loadSettings() {
@@ -4015,24 +4074,20 @@ function bindStatic() {
   });
   $('settings-lang').addEventListener('change', (ev) => {
     changeLang(ev.target.value);
-    saveSettings({ lang: state.lang });
   });
   $('settings-refresh').addEventListener('change', (ev) => setRefreshInterval(Number(ev.target.value)));
   $('settings-images-banner').addEventListener('change', (ev) => {
     state.autoLoadImages = ev.target.checked;
-    saveSettings({ imagesBanner: state.autoLoadImages });
     if (state.current) renderReader(state.current, { fade: false });
     else if (state.currentGroup) renderGroupView();
   });
   $('settings-group-sender').addEventListener('change', (ev) => {
     state.groupBySender = ev.target.checked;
-    saveSettings({ groupBySender: state.groupBySender });
     if (state.currentGroup) closeReader();
     renderMessages();
   });
   $('settings-unified-inbox').addEventListener('change', async (ev) => {
     state.unifiedInbox = ev.target.checked;
-    saveSettings({ unifiedInbox: state.unifiedInbox });
     renderSidebar();
     if (!state.unifiedInbox && isUnifiedSel()) {
       const target = findInbox();
@@ -4129,7 +4184,7 @@ function bindStatic() {
       return;
     }
     if (!$('settings-overlay').hidden) {
-      revertPendingAccountNames();
+      revertSettingsDraft();
       closeSettings();
       return;
     }
