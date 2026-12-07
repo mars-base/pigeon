@@ -65,6 +65,7 @@ type Account struct {
 	CreatedAt    int64  `json:"createdAt"`
 	Unread       int    `json:"unread"`
 	Locked       bool   `json:"locked"`
+	Signature    string `json:"signature"`
 }
 
 type Mailbox struct {
@@ -174,7 +175,8 @@ CREATE TABLE IF NOT EXISTS accounts (
 	smtp_security TEXT NOT NULL DEFAULT 'tls',
 	sent_mailbox  TEXT NOT NULL DEFAULT 'Sent',
 	created_at    INTEGER NOT NULL,
-	locked        INTEGER NOT NULL DEFAULT 0
+	locked        INTEGER NOT NULL DEFAULT 0,
+	signature     TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS mailboxes (
@@ -358,6 +360,15 @@ func migrate(db *sql.DB) error {
 			return err
 		}
 	}
+	hasSignature, err := hasColumn(db, "accounts", "signature")
+	if err != nil {
+		return err
+	}
+	if !hasSignature {
+		if _, err := db.Exec(`ALTER TABLE accounts ADD COLUMN signature TEXT NOT NULL DEFAULT ''`); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -481,6 +492,21 @@ func (s *Store) UpdateAccountName(id int64, name string) error {
 	return nil
 }
 
+func (s *Store) UpdateAccountSignature(id int64, signature string) error {
+	res, err := s.db.Exec(`UPDATE accounts SET signature=? WHERE id=?`, signature, id)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (s *Store) SetAccountLocked(id int64, locked bool) error {
 	res, err := s.db.Exec(`UPDATE accounts SET locked=? WHERE id=?`, locked, id)
 	if err != nil {
@@ -528,13 +554,13 @@ func (s *Store) DeleteAccount(id int64) error {
 }
 
 const accountColumns = `a.id, a.name, a.email, a.username, a.imap_host, a.imap_port, a.imap_security,
-	a.smtp_host, a.smtp_port, a.smtp_security, a.sent_mailbox, a.created_at, a.locked,
+	a.smtp_host, a.smtp_port, a.smtp_security, a.sent_mailbox, a.created_at, a.locked, a.signature,
 	COALESCE((SELECT SUM(unread) FROM mailboxes WHERE account_id = a.id), 0)`
 
 func scanAccount(sc interface{ Scan(...any) error }) (*Account, error) {
 	var a Account
 	err := sc.Scan(&a.ID, &a.Name, &a.Email, &a.Username, &a.IMAPHost, &a.IMAPPort, &a.IMAPSecurity,
-		&a.SMTPHost, &a.SMTPPort, &a.SMTPSecurity, &a.SentMailbox, &a.CreatedAt, &a.Locked, &a.Unread)
+		&a.SMTPHost, &a.SMTPPort, &a.SMTPSecurity, &a.SentMailbox, &a.CreatedAt, &a.Locked, &a.Signature, &a.Unread)
 	if err != nil {
 		return nil, err
 	}

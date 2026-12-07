@@ -360,6 +360,17 @@ func TestAccountCRUD(t *testing.T) {
 		t.Fatalf("patch clobbered other fields: %+v", patched)
 	}
 
+	// PATCH updates just the signature, preserving everything else.
+	sig := "Sent from Pigeon\n\n-- \nAda"
+	rec = request(t, h, http.MethodPatch, "/api/accounts/"+itoa(created.ID), map[string]any{"signature": sig}, loopbackAddr, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("patch signature status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	sigAcct := decode[store.Account](t, rec)
+	if sigAcct.Signature != sig || sigAcct.Name != "Alice Cooper" || sigAcct.Email != "alice@example.com" {
+		t.Fatalf("signature patch = %+v", sigAcct)
+	}
+
 	rec = request(t, h, http.MethodPatch, "/api/accounts/"+itoa(created.ID), map[string]any{"name": "  "}, loopbackAddr, "")
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("empty patch name status = %d, want 400", rec.Code)

@@ -126,6 +126,27 @@ The Web UI calls this endpoint for the To/Cc/Bcc fields and shows a typeahead:
 clicking picks an entry. Picking inserts `Name <address>` for the token after
 the last separator (comma, semicolon or whitespace) and appends `, `.
 
+## Signatures and rich text
+
+Each account can store a plain-text signature under **Settings → Accounts**
+(saved when you click **Done**). The Web UI appends it automatically:
+
+- **New messages**: signature at the bottom, cursor placed above it.
+- **Replies**: signature followed by the quoted original in a blockquote.
+- **Switching the From account** rewrites the signature to the new account's.
+
+The compose body is a rich-text editor with bold, italic, underline, bulleted
+and numbered lists, links, and clear-formatting tools. Pasting inserts plain
+text only, and HTML restored from a draft is reduced to a small whitelist
+(paragraphs, line breaks, basic emphasis, lists, blockquotes, headings, and
+`http(s)`/`mailto` links) before it reaches the editor. Sending attaches the
+HTML part as an alternative and fills `text` from its plain-text rendering;
+drafts keep the HTML as well, so reopening one restores the formatting.
+
+The API itself is unchanged — pass `html` (and optionally `text`) explicitly.
+Signatures belong to the account (`signature` field) and only the Web UI
+injects them; API callers compose their own bodies.
+
 ## Forwarding
 
 The Web UI reader offers two forwarding actions:

@@ -549,15 +549,16 @@ func (s *Server) handlePatchAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Name     *string `json:"name"`
-		Password *string `json:"password"`
-		Locked   *bool   `json:"locked"`
+		Name      *string `json:"name"`
+		Password  *string `json:"password"`
+		Locked    *bool   `json:"locked"`
+		Signature *string `json:"signature"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	if req.Name == nil && req.Password == nil && req.Locked == nil {
-		writeError(w, http.StatusBadRequest, "name, password or locked is required")
+	if req.Name == nil && req.Password == nil && req.Locked == nil && req.Signature == nil {
+		writeError(w, http.StatusBadRequest, "name, password, locked or signature is required")
 		return
 	}
 	// The lock flag guards local deletion; only the loopback host may change it.
@@ -588,6 +589,12 @@ func (s *Server) handlePatchAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Locked != nil {
 		if err := s.Store.SetAccountLocked(id, *req.Locked); err != nil {
+			s.writeAccountUpdateError(w, err)
+			return
+		}
+	}
+	if req.Signature != nil {
+		if err := s.Store.UpdateAccountSignature(id, *req.Signature); err != nil {
 			s.writeAccountUpdateError(w, err)
 			return
 		}

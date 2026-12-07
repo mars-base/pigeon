@@ -167,6 +167,14 @@ const I18N = {
     'compose.noRecipient': 'Enter a recipient email address',
     'compose.quoteMarker': 'On {date}, {from} wrote:',
     'compose.quoteTruncated': '… (truncated)',
+    'compose.bold': 'Bold',
+    'compose.italic': 'Italic',
+    'compose.underline': 'Underline',
+    'compose.bulletList': 'Bulleted list',
+    'compose.numberedList': 'Numbered list',
+    'compose.link': 'Insert link',
+    'compose.clearFormat': 'Clear formatting',
+    'compose.linkPrompt': 'Link URL',
     'compose.attach': 'Attach',
     'compose.removeAttach': 'Remove attachment',
     'compose.attachSummary': '{n} attached · {size} / 25 MB',
@@ -296,8 +304,10 @@ const I18N = {
     'settings.tabAccounts': 'Accounts',
     'settings.tabLock': 'Lock',
     'settings.tabSecurity': 'Security',
-    'settings.accountsHint': 'Display names appear in the sidebar and as the sender name of outgoing mail. Changes are saved when you click Done.',
+    'settings.accountsHint': 'Display names appear in the sidebar and as the sender name of outgoing mail. Signatures are appended to new messages and replies. Changes are saved when you click Done.',
+    'settings.signaturePlaceholder': 'Signature (optional, appears in new messages and replies)',
     'settings.nameSaveFailed': 'Could not save the display name',
+    'settings.signatureSaveFailed': 'Could not save the signature: {error}',
     'settings.saveFailed': 'Could not save settings: {error}',
     'settings.lockHint': 'Locked accounts cannot delete messages, and the account itself cannot be removed. Changes are saved when you click Done.',
     'settings.lockLoopbackOnly': 'Locking is only available when the web UI is opened from the machine running Pigeon (127.0.0.1).',
@@ -464,6 +474,14 @@ const I18N = {
     'compose.noRecipient': '请填写收件人邮箱地址',
     'compose.quoteMarker': '在 {date}，{from} 写道：',
     'compose.quoteTruncated': '……（已截断）',
+    'compose.bold': '粗体',
+    'compose.italic': '斜体',
+    'compose.underline': '下划线',
+    'compose.bulletList': '无序列表',
+    'compose.numberedList': '有序列表',
+    'compose.link': '插入链接',
+    'compose.clearFormat': '清除格式',
+    'compose.linkPrompt': '链接地址',
     'compose.attach': '添加附件',
     'compose.removeAttach': '移除附件',
     'compose.attachSummary': '已添加 {n} 个附件 · {size} / 25 MB',
@@ -593,8 +611,10 @@ const I18N = {
     'settings.tabAccounts': '账号',
     'settings.tabLock': '锁定',
     'settings.tabSecurity': '安全',
-    'settings.accountsHint': '显示名称用于侧栏与发信时的发件人名称。点击「完成」时保存。',
+    'settings.accountsHint': '显示名称用于侧栏与发信时的发件人名称，签名会自动添加到新邮件和回复末尾。点击「完成」时保存。',
+    'settings.signaturePlaceholder': '签名（选填，会自动添加到新邮件和回复）',
     'settings.nameSaveFailed': '保存显示名称失败',
+    'settings.signatureSaveFailed': '保存签名失败：{error}',
     'settings.saveFailed': '保存设置失败：{error}',
     'settings.lockHint': '锁定的账号不能删除邮件，账号本身也不能被移除。点击「完成」时保存。',
     'settings.lockLoopbackOnly': '仅当从运行 Pigeon 的本机（127.0.0.1）打开 Web UI 时才能修改锁定状态。',
@@ -2726,7 +2746,128 @@ function replySubject(subject) {
   return /^re:\s*/i.test(s) ? s : 'Re: ' + s;
 }
 
-function buildReplyQuote(msg) {
+// ---------- rich-text compose editor ----------
+
+const SANITIZE_TAGS = new Set(['P', 'BR', 'DIV', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'A', 'UL', 'OL', 'LI', 'BLOCKQUOTE', 'H1', 'H2', 'H3']);
+
+function textToHtml(text) {
+  return esc(String(text ?? '')).replace(/\r\n?/g, '\n').replace(/\n/g, '<br>');
+}
+
+// External HTML (drafts, pasted markup) is reduced to a small whitelist so
+// nothing executable or style-breaking reaches the send path.
+function sanitizeHtml(html) {
+  const doc = new DOMParser().parseFromString(String(html ?? ''), 'text/html');
+  const walk = (node) => {
+    for (const child of [...node.childNodes]) {
+      if (child.nodeType === Node.TEXT_NODE) continue;
+      if (child.nodeType !== Node.ELEMENT_NODE) {
+        child.remove();
+        continue;
+      }
+      walk(child);
+      if (!SANITIZE_TAGS.has(child.tagName)) {
+        child.replaceWith(...child.childNodes);
+        continue;
+      }
+      for (const attr of [...child.attributes]) {
+        const name = attr.name.toLowerCase();
+        const keep =
+          (child.tagName === 'A' && name === 'href' && /^(https?:|mailto:)/i.test(attr.value)) ||
+          (child.tagName === 'DIV' && name === 'class' && attr.value === 'compose-sig') ||
+          (child.tagName === 'DIV' && name === 'contenteditable' && attr.value === 'false') ||
+          (child.tagName === 'BLOCKQUOTE' && name === 'class' && attr.value === 'compose-quote');
+        if (!keep) child.removeAttribute(attr.name);
+      }
+    }
+  };
+  walk(doc.body);
+  return doc.body.innerHTML;
+}
+
+function composeEditorMarkup(id, placeholder) {
+  const btn = (cmd, label, title, cls) =>
+    `<button type="button" class="tb-btn" data-cmd="${cmd}" title="${esc(title)}" aria-label="${esc(title)}"><span class="${cls}">${esc(label)}</span></button>`;
+  return `
+    <div class="compose-field">
+      <div class="compose-toolbar" role="toolbar">
+        ${btn('bold', 'B', t('compose.bold'), 'tb-bold')}
+        ${btn('italic', 'I', t('compose.italic'), 'tb-italic')}
+        ${btn('underline', 'U', t('compose.underline'), 'tb-underline')}
+        ${btn('insertUnorderedList', '•', t('compose.bulletList'), 'tb-list')}
+        ${btn('insertOrderedList', '1.', t('compose.numberedList'), 'tb-list')}
+        ${btn('createLink', t('compose.link'), t('compose.link'), 'tb-text')}
+        ${btn('removeFormat', t('compose.clearFormat'), t('compose.clearFormat'), 'tb-text')}
+      </div>
+      <div class="compose-editor" id="${id}" contenteditable="true" role="textbox" aria-multiline="true" spellcheck="true" data-placeholder="${esc(placeholder)}"></div>
+    </div>`;
+}
+
+function setupComposeEditor(el) {
+  if (el.dataset.rtReady) return;
+  el.dataset.rtReady = '1';
+  try {
+    document.execCommand('styleWithCSS', false, false);
+  } catch {
+    // Older engines ignore the command; they already emit tag-based markup.
+  }
+  el.addEventListener('paste', (ev) => {
+    ev.preventDefault();
+    const text = ev.clipboardData?.getData('text/plain') || '';
+    if (text) document.execCommand('insertText', false, text);
+  });
+  const bar = el.closest('.compose-field')?.querySelector('.compose-toolbar');
+  if (!bar) return;
+  // Keep the editor selection alive while a toolbar button is pressed.
+  bar.addEventListener('mousedown', (ev) => ev.preventDefault());
+  bar.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('[data-cmd]');
+    if (!btn) return;
+    const cmd = btn.dataset.cmd;
+    el.focus();
+    if (cmd === 'createLink') {
+      let url = (window.prompt(t('compose.linkPrompt'), 'https://') || '').trim();
+      if (!url || url === 'https://') return;
+      if (!/^(https?:|mailto:)/i.test(url)) url = 'https://' + url;
+      document.execCommand('createLink', false, url);
+      return;
+    }
+    document.execCommand(cmd, false, null);
+  });
+}
+
+function editorText(el) {
+  return (el.innerText || '').replace(/\u00a0/g, ' ').replace(/\n+$/, '');
+}
+
+function collectEditorBody(el) {
+  const text = editorText(el);
+  if (!text.trim()) return {};
+  return { text, html: el.innerHTML };
+}
+
+function sigMarkupForAccount(accountId) {
+  const acc = state.accounts.find((a) => a.id === accountId);
+  const sig = (acc?.signature || '').trim();
+  return sig ? `<div class="compose-sig" contenteditable="false">${textToHtml(sig)}</div>` : '';
+}
+
+// A signature-only editor has no editable line for the caret, so the browser
+// refuses to place one; this empty block keeps typing above the signature.
+const EMPTY_EDITABLE_LINE = '<div><br></div>';
+
+function focusEditorStart(el) {
+  el.focus();
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  range.collapse(true);
+  const sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+  el.scrollTop = 0;
+}
+
+function buildReplyQuoteHtml(msg) {
   let raw = (msg.bodyText || '').replace(/\r\n?/g, '\n');
   if (!raw.trim()) return '';
   if (raw.length > MAX_QUOTE_CHARS) {
@@ -2735,14 +2876,13 @@ function buildReplyQuote(msg) {
   const from = msg.from?.[0];
   const fromLabel = from ? (from.name ? `${from.name} <${from.address}>` : from.address) : '';
   const marker = t('compose.quoteMarker', { date: fmtFull(msg.date), from: fromLabel });
-  const quoted = raw.split('\n').map((line) => '> ' + line).join('\n');
-  return `\n\n${marker}\n${quoted}`;
+  return `<blockquote class="compose-quote">${textToHtml(marker)}<br>${textToHtml(raw)}</blockquote>`;
 }
 
 function openReplyCompose(msg, { all = false } = {}) {
   const { to, cc } = computeReplyRecipients(msg, { all });
   const subject = replySubject(msg.subject);
-  const body = buildReplyQuote(msg);
+  const quoteHtml = buildReplyQuoteHtml(msg);
   const attachments = [];
   const title = all ? t('compose.titleAll') : t('compose.title');
   const root = $('modal-root');
@@ -2770,9 +2910,10 @@ function openReplyCompose(msg, { all = false } = {}) {
             <label><span>${esc(t('compose.subject'))}</span>
               <input id="reply-subject" type="text" value="${esc(subject)}">
             </label>
-            <label><span>${esc(t('compose.body'))}</span>
-              <textarea id="reply-text" rows="12"></textarea>
-            </label>
+            <div class="field-group">
+              <label for="reply-text">${esc(t('compose.body'))}</label>
+              ${composeEditorMarkup('reply-text', t('newMail.bodyPlaceholder'))}
+            </div>
             <div id="reply-attachments" class="compose-atts" hidden></div>
           </div>
           <div class="modal-foot">
@@ -2785,13 +2926,13 @@ function openReplyCompose(msg, { all = false } = {}) {
         </form>
       </div>
     </div>`;
-  const ta = $('reply-text');
-  ta.value = body;
+  const editor = $('reply-text');
+  const sigMarkup = sigMarkupForAccount(msg.accountId);
+  editor.innerHTML = (sigMarkup && !quoteHtml ? EMPTY_EDITABLE_LINE : '') + sigMarkup + quoteHtml;
   root.hidden = false;
   for (const id of ['reply-to', 'reply-cc']) attachAutocomplete($(id));
-  ta.focus();
-  ta.setSelectionRange(0, 0);
-  ta.scrollTop = 0;
+  setupComposeEditor(editor);
+  focusEditorStart(editor);
 
   const attBox = $('reply-attachments');
   const fileInput = $('reply-files');
@@ -2966,7 +3107,9 @@ async function collectReplyPayload(msg, attachments) {
   const ccList = uniqueAddresses(ccRaw);
   const subject = trimInput($('reply-subject').value);
   $('reply-subject').value = subject;
-  const payload = { to: toList, subject, text: $('reply-text').value };
+  const body = collectEditorBody($('reply-text'));
+  const payload = { to: toList, subject, text: body.text || '' };
+  if (body.html) payload.html = body.html;
   if (ccList.length) payload.cc = ccList;
   if (msg.messageId) payload.inReplyTo = msg.messageId;
   if (attachments.length) {
@@ -3223,9 +3366,10 @@ function openNewCompose({ draft = null, forward = null, files = [], inlineForwar
             <label><span>${esc(t('compose.subject'))}</span>
               <input id="compose-subject" type="text" placeholder="${esc(t('newMail.subjectPlaceholder'))}">
             </label>
-            <label><span>${esc(t('compose.body'))}</span>
-              <textarea id="compose-text" rows="12" placeholder="${esc(t('newMail.bodyPlaceholder'))}"></textarea>
-            </label>
+            <div class="field-group">
+              <label for="compose-text">${esc(t('compose.body'))}</label>
+              ${composeEditorMarkup('compose-text', t('newMail.bodyPlaceholder'))}
+            </div>
             <div id="compose-attachments" class="compose-atts" hidden></div>
           </div>
           <div class="modal-foot">
@@ -3240,18 +3384,22 @@ function openNewCompose({ draft = null, forward = null, files = [], inlineForwar
     </div>`;
   root.hidden = false;
   for (const id of ['compose-to', 'compose-cc', 'compose-bcc']) attachAutocomplete($(id));
+  const editor = $('compose-text');
+  setupComposeEditor(editor);
   if (draft) {
     $('compose-to').value = (draft.to || []).map((a) => a.address || a.name).filter(Boolean).join(', ');
     const draftCc = (draft.cc || []).map((a) => a.address || a.name).filter(Boolean).join(', ');
     if (draftCc) $('compose-cc').value = draftCc;
     $('compose-subject').value = draft.subject || '';
-    $('compose-text').value = draft.bodyText || '';
-    $('compose-text').focus();
+    editor.innerHTML = draft.bodyHtml ? sanitizeHtml(draft.bodyHtml) : textToHtml(draft.bodyText || '');
+    focusEditorStart(editor);
   } else if (forward) {
     $('compose-subject').value = fwdSubject(forward.subject);
-    if (inlineForward) $('compose-text').value = buildForwardBody(forward);
+    if (inlineForward) editor.innerHTML = textToHtml(buildForwardBody(forward));
     $('compose-to').focus();
   } else {
+    const sigMarkup = sigMarkupForAccount(activeId);
+    editor.innerHTML = sigMarkup ? EMPTY_EDITABLE_LINE + sigMarkup : '';
     $('compose-to').focus();
   }
 
@@ -3381,6 +3529,20 @@ function openNewCompose({ draft = null, forward = null, files = [], inlineForwar
   const saveDraftBtn = $('compose-save-draft');
   const fromSelect = $('compose-from');
 
+  fromSelect.addEventListener('change', () => {
+    const el = $('compose-text');
+    if (!el) return;
+    const sigHtml = sigMarkupForAccount(Number(fromSelect.value));
+    const sigEl = el.querySelector('.compose-sig');
+    if (sigEl) {
+      if (sigHtml) sigEl.outerHTML = sigHtml;
+      else sigEl.remove();
+    } else if (sigHtml) {
+      const spacer = editorText(el).trim() ? '' : EMPTY_EDITABLE_LINE;
+      el.insertAdjacentHTML('beforeend', spacer + sigHtml);
+    }
+  });
+
   function setBusy(busy, action = 'send') {
     sendBtn.disabled = busy;
     cancelBtn.disabled = busy;
@@ -3452,7 +3614,9 @@ async function collectNewComposePayload(attachments) {
 
   const subject = trimInput($('compose-subject').value);
   $('compose-subject').value = subject;
-  const payload = { to: toList, subject, text: $('compose-text').value };
+  const body = collectEditorBody($('compose-text'));
+  const payload = { to: toList, subject, text: body.text || '' };
+  if (body.html) payload.html = body.html;
   if (ccList.length) payload.cc = ccList;
   if (bccList.length) payload.bcc = bccList;
   if (attachments.length) {
@@ -4192,6 +4356,7 @@ function renderSettingsAccounts() {
     <label>
       <span class="acct-email">${esc(acc.email)}</span>
       <input value="${esc(acc.name)}" data-acct-name="${acc.id}" spellcheck="false" autocomplete="off">
+      <textarea rows="3" data-acct-signature="${acc.id}" placeholder="${esc(t('settings.signaturePlaceholder'))}" spellcheck="false">${esc(acc.signature || '')}</textarea>
     </label>`).join('');
 }
 
@@ -4208,6 +4373,13 @@ function saveAccountName(input) {
   acc.name = name;
   input.value = name;
   renderSidebar();
+}
+
+// Signature edits are only previewed in state; PATCH happens on Done.
+function saveAccountSignature(input) {
+  const acc = state.accounts.find((a) => a.id === Number(input.dataset.acctSignature));
+  if (!acc) return;
+  acc.signature = input.value;
 }
 
 function renderSettingsLock() {
@@ -4286,6 +4458,7 @@ function snapshotSettings() {
     groupBySender: state.groupBySender,
     unifiedInbox: state.unifiedInbox,
     accountNames: new Map(state.accounts.map((a) => [a.id, a.name || ''])),
+    accountSignatures: new Map(state.accounts.map((a) => [a.id, a.signature || ''])),
     accountLocks: new Map(state.accounts.map((a) => [a.id, !!a.locked])),
   };
 }
@@ -4318,6 +4491,16 @@ async function persistSettingsDraft() {
     }
   }
   for (const acc of state.accounts) {
+    if ((acc.signature || '') === (draft.accountSignatures.get(acc.id) || '')) continue;
+    try {
+      const saved = await api(`/api/accounts/${acc.id}`, { method: 'PATCH', body: { signature: acc.signature || '' } });
+      acc.signature = saved.signature || '';
+    } catch (err) {
+      acc.signature = draft.accountSignatures.get(acc.id) || '';
+      toast(t('settings.signatureSaveFailed', { error: err.message }), 'error');
+    }
+  }
+  for (const acc of state.accounts) {
     const was = !!draft.accountLocks.get(acc.id);
     if (!!acc.locked === was) continue;
     try {
@@ -4347,6 +4530,8 @@ function revertSettingsDraft() {
   for (const acc of state.accounts) {
     const name = draft.accountNames.get(acc.id);
     if (name !== undefined) acc.name = name;
+    const sig = draft.accountSignatures.get(acc.id);
+    if (sig !== undefined) acc.signature = sig;
     const locked = draft.accountLocks.get(acc.id);
     if (locked !== undefined) acc.locked = locked;
   }
@@ -4460,6 +4645,7 @@ function bindStatic() {
   }
   $('settings-accounts').addEventListener('change', (ev) => {
     if (ev.target.matches('[data-acct-name]')) saveAccountName(ev.target);
+    if (ev.target.matches('[data-acct-signature]')) saveAccountSignature(ev.target);
   });
   $('settings-lock').addEventListener('change', (ev) => {
     if (ev.target.matches('[data-acct-lock]')) toggleAccountLock(ev.target);

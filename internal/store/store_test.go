@@ -1078,3 +1078,21 @@ func TestContacts(t *testing.T) {
 		t.Fatalf("no matches returned %+v", got)
 	}
 }
+
+func TestAccountSignature(t *testing.T) {
+	s := newTestStore(t)
+	id := createAccount(t, s, "sig@example.com")
+	if err := s.UpdateAccountSignature(id, "Best,\nSig"); err != nil {
+		t.Fatalf("UpdateAccountSignature: %v", err)
+	}
+	a, err := s.GetAccount(id)
+	if err != nil {
+		t.Fatalf("GetAccount: %v", err)
+	}
+	if a.Signature != "Best,\nSig" {
+		t.Fatalf("signature = %q", a.Signature)
+	}
+	if err := s.UpdateAccountSignature(99999, "x"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing account err = %v", err)
+	}
+}

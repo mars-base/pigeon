@@ -58,3 +58,17 @@ curl -X PUT http://127.0.0.1:8787/api/settings \
 ```
 
 An invalid language or an unsupported interval returns `400 Bad Request`.
+
+## Account signatures
+
+Each account's signature is edited in the Web UI under **Settings → Accounts**:
+every account card has a signature textarea below the display name. Like other
+settings, edits are only previewed while the panel is open — **Done** saves
+them (closing with `Esc` discards them) — and saving issues
+`PATCH /api/accounts/{id}` with `{"signature": "…"}`.
+
+The signature belongs to the account (it is not part of the settings object and
+is shared by every browser). Clearing the textarea stores an empty signature.
+The Web UI appends it to new messages and replies; the REST API never adds it
+automatically. See [Sending mail → Signatures and rich text](../send/#signatures-and-rich-text)
+for where it appears.

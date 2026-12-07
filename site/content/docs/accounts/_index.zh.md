@@ -29,6 +29,7 @@ menus:
   "smtpPort": 465,
   "smtpSecurity": "tls",
   "sentMailbox": "Sent",
+  "signature": "",
   "createdAt": 1764550000,
   "unread": 3,
   "locked": false
@@ -44,6 +45,7 @@ menus:
 | `imapHost`、`imapPort`、`imapSecurity` | 收件服务器；security 取 `tls`、`starttls`、`none` |
 | `smtpHost`、`smtpPort`、`smtpSecurity` | 发件服务器；security 取值相同 |
 | `sentMailbox` | 发信后存档的邮箱（默认 `Sent`） |
+| `signature` | 纯文本签名；Web UI 会把它加到新邮件和回复中。默认为空。 |
 | `createdAt` | Unix 秒 |
 | `unread` | 已缓存邮箱的未读总数 |
 | `locked` | 锁定标记，默认 `false`。锁定的账号无法删除（`DELETE` 返回 `409`），删除邮件返回 `423`，需先解锁；用 `pigeon account lock` / `unlock` 切换，或在 Web UI「设置 → 锁定」页切换（仅限本机回环访问）。 |
@@ -104,10 +106,10 @@ curl -X PUT http://127.0.0.1:8787/api/accounts/1 \
 
 返回保存后的账号。传入非空 `password` 会重新加密并替换密码。
 
-## 修改显示名、密码或锁定状态
+## 修改显示名、密码、签名或锁定状态
 
-`PATCH /api/accounts/{id}` 更新显示名 `name`、存储的密码 `password` 和/或
-锁定标记 `locked`，其余配置保持不变：
+`PATCH /api/accounts/{id}` 更新显示名 `name`、存储的密码 `password`、
+签名 `signature` 和/或锁定标记 `locked`，其余配置保持不变：
 
 ```bash
 curl -X PATCH http://127.0.0.1:8787/api/accounts/1 \
@@ -120,14 +122,19 @@ curl -X PATCH http://127.0.0.1:8787/api/accounts/1 \
 
 curl -X PATCH http://127.0.0.1:8787/api/accounts/1 \
   -H 'Content-Type: application/json' \
+  -d '{"signature": "此致\n敬礼"}'
+
+curl -X PATCH http://127.0.0.1:8787/api/accounts/1 \
+  -H 'Content-Type: application/json' \
   -d '{"locked": true}'
 ```
 
-`name`、`password`、`locked` 至少传入一个；显示名与密码都会去除首尾空白且不能
-为空，未知账号返回 `404`。修改 `locked` 仅接受来自回环地址（`127.0.0.1` / `::1`）
-的请求，其他来源返回 `403`——远程 API token 无法解锁账号。Web 界面可在「设置 →
-账号」页修改显示名，在「设置 → 安全」页更新授权码，在「设置 → 锁定」页切换锁定
-（仅本机打开页面时显示）；保存密码后会立即同步一次以验证新凭据。
+`name`、`password`、`signature`、`locked` 至少传入一个；显示名与密码都会去除
+首尾空白且不能为空，签名按原样保存（包括换行），可传 `""` 清空。未知账号返回
+`404`。修改 `locked` 仅接受来自回环地址（`127.0.0.1` / `::1`）的请求，其他来源
+返回 `403`——远程 API token 无法解锁账号。Web 界面可在「设置 → 账号」页修改
+显示名和签名，在「设置 → 安全」页更新授权码，在「设置 → 锁定」页切换锁定（仅
+本机打开页面时显示）；保存密码后会立即同步一次以验证新凭据。
 
 ## 删除账号
 
