@@ -87,9 +87,13 @@ const I18N = {
     'msg.attachment': 'Attachment',
     'msg.hasAttachment': 'Has attachments',
     'msg.star': 'Star',
+    'msg.delete': 'Delete',
+    'msg.deletePermanent': 'Delete permanently',
+    'msg.deleteForeverConfirm': 'This message is already in Trash. Delete it permanently on the server? This cannot be undone.',
+    'msg.noTrashConfirm': 'This account has no Trash folder, so the message can only be deleted permanently. Continue? This cannot be undone.',
     'reader.emptyTitle': 'Select a message',
     'reader.emptyHint': 'Open a message from the list to read it.',
-    'reader.keysHint': '↑/↓ browse the list · Esc closes dialogs',
+    'reader.keysHint': '↑/↓ browse the list · Del deletes · Esc closes dialogs',
     'reader.frameTitle': 'Message body',
     'reader.backToList': 'Back to list',
     'reader.to': 'To: {to}',
@@ -156,6 +160,10 @@ const I18N = {
     'toast.newMailAccount': 'Received {n} new messages — {account}',
     'toast.refreshFailed': 'Failed to refresh mailboxes: {error}',
     'toast.starFailed': 'Action failed: {error}',
+    'toast.deleted': 'Moved to Trash',
+    'toast.deletedPermanent': 'Message deleted permanently',
+    'toast.deleteFailed': 'Delete failed: {error}',
+    'toast.accountLocked': 'This account is locked — unlock it to delete mail',
     'toast.selectFirst': 'Select a mailbox first',
     'toast.accountAdded': 'Account added — click sync to fetch mail',
     'toast.loggedIn': 'Signed in as {email}',
@@ -328,9 +336,13 @@ const I18N = {
     'msg.attachment': '附件',
     'msg.hasAttachment': '含附件',
     'msg.star': '星标',
+    'msg.delete': '删除',
+    'msg.deletePermanent': '永久删除',
+    'msg.deleteForeverConfirm': '这封邮件已在回收站中，将从服务器上永久删除，且无法恢复。确定继续？',
+    'msg.noTrashConfirm': '该账号没有回收站文件夹，只能永久删除这封邮件，且无法恢复。确定继续？',
     'reader.emptyTitle': '选择一封邮件',
     'reader.emptyHint': '从左侧列表中打开邮件阅读。',
-    'reader.keysHint': '↑/↓ 浏览邮件列表 · Esc 关闭弹框',
+    'reader.keysHint': '↑/↓ 浏览邮件列表 · Delete 删除 · Esc 关闭弹框',
     'reader.frameTitle': '邮件正文',
     'reader.backToList': '返回列表',
     'reader.to': '收件人：{to}',
@@ -397,6 +409,10 @@ const I18N = {
     'toast.newMailAccount': '收到 {n} 封新邮件（{account}）',
     'toast.refreshFailed': '刷新邮箱列表失败：{error}',
     'toast.starFailed': '操作失败：{error}',
+    'toast.deleted': '已移入回收站',
+    'toast.deletedPermanent': '邮件已永久删除',
+    'toast.deleteFailed': '删除失败：{error}',
+    'toast.accountLocked': '该账号已锁定，解锁后才能删除邮件',
     'toast.selectFirst': '请先选择一个邮箱',
     'toast.accountAdded': '账号已添加，点击同步按钮获取邮件',
     'toast.loggedIn': '已登录 {email}',
@@ -668,9 +684,10 @@ function fmtAgo(ts) {
 // ---------- API client ----------
 
 class ApiError extends Error {
-  constructor(status, message) {
+  constructor(status, message, code) {
     super(message);
     this.status = status;
+    this.code = code || '';
   }
 }
 
@@ -696,7 +713,7 @@ async function api(path, { method = 'GET', body } = {}) {
   }
   if (!res.ok) {
     if (res.status === 401) showAuth(t('error.authRequired'));
-    throw new ApiError(res.status, (data && data.error) || `HTTP ${res.status}`);
+    throw new ApiError(res.status, (data && data.error) || `HTTP ${res.status}`, data && data.code);
   }
   return data;
 }
@@ -1445,7 +1462,10 @@ function msgRow(m) {
       ${m.hasAttachments ? `<span class="msg-chip">${icon('paperclip', 11)} ${esc(t('msg.attachment'))}</span>` : ''}
     </div>
     <div class="msg-side">
-      <button class="msg-star" data-star="${m.id}" title="${esc(t('msg.star'))}" aria-label="${esc(t('msg.star'))}">${icon('star', 15, !!m.flagged)}</button>
+      <div class="msg-actions">
+        <button class="msg-star" data-star="${m.id}" title="${esc(t('msg.star'))}" aria-label="${esc(t('msg.star'))}">${icon('star', 15, !!m.flagged)}</button>
+        <button class="msg-delete" data-del="${m.id}" title="${esc(t('msg.delete'))}" aria-label="${esc(t('msg.delete'))}">${icon('trash', 15)}</button>
+      </div>
       <span class="msg-dot"></span>
     </div>
   </div>`;
@@ -1540,6 +1560,7 @@ function openGroup(key) {
 function renderGroupView() {
   const g = currentGroup();
   if (!g) {
+    document.body.classList.remove('reading');
     closeReader();
     renderMessages();
     return;
@@ -1569,7 +1590,7 @@ function renderGroupView() {
   });
   view.querySelectorAll('.gmsg').forEach((row) => {
     row.addEventListener('click', (ev) => {
-      if (ev.target.closest('[data-star]')) return;
+      if (ev.target.closest('[data-star]') || ev.target.closest('[data-del]')) return;
       toggleGroupMsg(Number(row.dataset.gmid));
     });
   });
@@ -1577,6 +1598,12 @@ function renderGroupView() {
     btn.addEventListener('click', (ev) => {
       ev.stopPropagation();
       toggleStar(Number(btn.dataset.star));
+    });
+  });
+  view.querySelectorAll('[data-del]').forEach((btn) => {
+    btn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      requestDelete(Number(btn.dataset.del));
     });
   });
   if (state.openMsg && state.openMsg.id === state.openMsgId) mountExpandedRow(state.openMsg);
@@ -1590,7 +1617,10 @@ function gmsgRow(m) {
       <div class="msg-snippet">${esc(m.snippet || '')}</div>
     </div>
     <div class="msg-side">
-      <button class="msg-star" data-star="${m.id}" title="${esc(t('msg.star'))}" aria-label="${esc(t('msg.star'))}">${icon('star', 15, !!m.flagged)}</button>
+      <div class="msg-actions">
+        <button class="msg-star" data-star="${m.id}" title="${esc(t('msg.star'))}" aria-label="${esc(t('msg.star'))}">${icon('star', 15, !!m.flagged)}</button>
+        <button class="msg-delete" data-del="${m.id}" title="${esc(t('msg.delete'))}" aria-label="${esc(t('msg.delete'))}">${icon('trash', 15)}</button>
+      </div>
       <span class="msg-dot"></span>
     </div>
   </div>`;
@@ -1697,6 +1727,7 @@ function readerMarkup(msg, { embedded = false } = {}) {
   const replyAll = canReplyAll(msg);
   const hue = (msg.id * 53) % 360;
   const initial = fromName.trim().charAt(0).toUpperCase();
+  const delTitle = messageInTrash(msg) ? t('msg.deletePermanent') : t('msg.delete');
   const hasHtml = !!msg.bodyHtml;
   const imagesBlocked = hasHtml && !state.allowImages && !state.autoLoadImages;
   const banners = [];
@@ -1727,6 +1758,7 @@ function readerMarkup(msg, { embedded = false } = {}) {
         ${embedded ? '' : `<button class="icon-btn only-mobile" id="btn-reader-back" title="${esc(t('reader.backToList'))}" aria-label="${esc(t('reader.backToList'))}">${icon('back', 18)}</button>`}
         <h2 class="reader-subject">${esc(msg.subject || t('msg.noSubject'))}</h2>
         <div class="reader-actions">
+          <button class="icon-btn btn-reader-delete" title="${esc(delTitle)}" aria-label="${esc(delTitle)}">${icon('trash', 17)}</button>
           <button class="icon-btn${msg.flagged ? ' active' : ''} btn-reader-star" title="${esc(t('msg.star'))}" aria-label="${esc(t('msg.star'))}">${icon('star', 17, !!msg.flagged)}</button>
         </div>
       </div>
@@ -1758,6 +1790,7 @@ function readerMarkup(msg, { embedded = false } = {}) {
 function bindReaderEvents(root, msg, rerender) {
   rerender = rerender || (() => renderReader(msg));
   root.querySelector('#btn-reader-back')?.addEventListener('click', () => document.body.classList.remove('reading'));
+  root.querySelector('.btn-reader-delete')?.addEventListener('click', () => requestDelete(msg.id));
   root.querySelector('.btn-reader-star')?.addEventListener('click', () => toggleStar(msg.id));
   root.querySelector('.btn-reply')?.addEventListener('click', () => openReplyCompose(msg));
   root.querySelector('.btn-reply-all')?.addEventListener('click', () => openReplyCompose(msg, { all: true }));
@@ -1768,6 +1801,145 @@ function bindReaderEvents(root, msg, rerender) {
   root.querySelectorAll('.att').forEach((el) => {
     el.addEventListener('click', () => downloadAttachment(el.dataset.att, el.dataset.name));
   });
+}
+
+// ---------- delete ----------
+
+const deletingIds = new Set();
+
+function messageInTrash(msg) {
+  if (!msg || !msg.mailboxId) return false;
+  const mb = (state.mailboxes.get(msg.accountId) || []).find((m) => m.id === msg.mailboxId);
+  return !!mb && (mb.attrs || []).some((a) => a.toLowerCase() === '\\trash');
+}
+
+function confirmModal({ title, body, confirmLabel, danger = false, success = false }, onConfirm) {
+  const root = $('modal-root');
+  root.innerHTML = `
+    <div class="modal-overlay">
+      <div class="modal confirm${success ? ' success' : ''}" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title">
+        <div class="modal-head">
+          <h2 id="confirm-title">${esc(title)}</h2>
+          <button type="button" class="icon-btn" id="confirm-close" title="${esc(t('common.cancel'))}" aria-label="${esc(t('common.cancel'))}">${icon('x', 16)}</button>
+        </div>
+        <div class="modal-body"><p class="confirm-text">${esc(body)}</p></div>
+        <div class="modal-foot">
+          <button type="button" class="text-btn" id="confirm-cancel">${esc(t('common.cancel'))}</button>
+          <button type="button" class="primary-btn${danger ? ' danger-btn' : ''}" id="confirm-ok">${esc(confirmLabel)}</button>
+        </div>
+      </div>
+    </div>`;
+  root.hidden = false;
+  const overlay = root.querySelector('.modal-overlay');
+  overlay.addEventListener('click', (ev) => {
+    if (ev.target === overlay) closeModal();
+  });
+  $('confirm-close').addEventListener('click', closeModal);
+  $('confirm-cancel').addEventListener('click', closeModal);
+  $('confirm-ok').addEventListener('click', () => {
+    closeModal();
+    onConfirm();
+  });
+  $('confirm-ok').focus();
+}
+
+function requestDelete(id) {
+  const msg = state.messages.find((m) => m.id === id)
+    || (state.current && state.current.id === id && state.current.subject !== undefined ? state.current : null)
+    || (state.openMsg && state.openMsg.id === id ? state.openMsg : null);
+  if (!msg) return;
+  const acc = accountFor(msg.accountId);
+  if (acc && acc.locked) {
+    toast(t('toast.accountLocked'), 'error');
+    return;
+  }
+  if (messageInTrash(msg)) {
+    confirmModal({
+      title: t('msg.deletePermanent'),
+      body: t('msg.deleteForeverConfirm'),
+      confirmLabel: t('msg.deletePermanent'),
+      danger: true,
+      success: true,
+    }, () => deleteMessage(msg, true));
+    return;
+  }
+  deleteMessage(msg, false);
+}
+
+async function deleteMessage(msg, permanent) {
+  if (deletingIds.has(msg.id)) return;
+  deletingIds.add(msg.id);
+  try {
+    await api(`/api/messages/${msg.id}${permanent ? '?permanent=true' : ''}`, { method: 'DELETE' });
+  } catch (err) {
+    deletingIds.delete(msg.id);
+    if (err.status === 423) {
+      toast(t('toast.accountLocked'), 'error');
+      return;
+    }
+    if (err.status === 409 && err.code === 'no_trash') {
+      confirmModal({
+        title: t('msg.deletePermanent'),
+        body: t('msg.noTrashConfirm'),
+        confirmLabel: t('msg.deletePermanent'),
+        danger: true,
+        success: true,
+      }, () => deleteMessage(msg, true));
+      return;
+    }
+    toast(t('toast.deleteFailed', { error: err.message }), 'error');
+    return;
+  }
+  deletingIds.delete(msg.id);
+  afterDelete(msg);
+  toast(permanent ? t('toast.deletedPermanent') : t('toast.deleted'), 'success');
+}
+
+function afterDelete(msg) {
+  const idx = state.messages.findIndex((m) => m.id === msg.id);
+  const inGroup = !!state.currentGroup;
+  let groupNext = null;
+  if (inGroup && state.openMsgId === msg.id) {
+    const g = currentGroup();
+    if (g) {
+      const gi = g.msgs.findIndex((m) => m.id === msg.id);
+      groupNext = g.msgs[gi + 1] || g.msgs[gi - 1] || null;
+    }
+  }
+  if (idx >= 0) state.messages.splice(idx, 1);
+  state.listFetched = Math.max(0, state.listFetched - 1);
+
+  const mb = (state.mailboxes.get(msg.accountId) || []).find((m) => m.id === msg.mailboxId);
+  if (mb) {
+    mb.total = Math.max(0, (mb.total || 0) - 1);
+    if (!msg.seen) mb.unread = Math.max(0, (mb.unread || 0) - 1);
+    if (state.sel && state.sel.mailbox && state.sel.mailbox.id === mb.id) state.sel.mailbox = mb;
+  }
+  const acc = accountFor(msg.accountId);
+  if (acc && !msg.seen) acc.unread = Math.max(0, (acc.unread || 0) - 1);
+
+  const wasOpen = (state.current && state.current.id === msg.id) || (inGroup && state.openMsgId === msg.id);
+  if (inGroup) {
+    if (wasOpen && state.openMsgId === msg.id) {
+      state.openMsgId = null;
+      state.openMsg = null;
+      state.readerSeq++;
+    }
+    renderGroupView();
+    if (groupNext) toggleGroupMsg(groupNext.id);
+  } else if (wasOpen) {
+    const next = idx >= 0 ? (state.messages[idx] || state.messages[idx - 1] || null) : null;
+    if (next) {
+      openMessage(next.id);
+    } else {
+      closeReader();
+      document.body.classList.remove('reading');
+    }
+  }
+  renderSidebar();
+  updateMailboxSub();
+  renderMessages();
+  updateMoreButton();
 }
 
 // ---------- reply compose ----------
@@ -3418,11 +3590,29 @@ function bindStatic() {
     moveSelection(ev.key === 'ArrowDown' ? 1 : -1);
   });
 
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Delete' || ev.repeat || ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+    if (!state.sel) return;
+    if (!$('setup-overlay').hidden || !$('settings-overlay').hidden || !$('auth-overlay').hidden || !$('modal-root').hidden || $('app').hidden) return;
+    const el = document.activeElement;
+    if (el && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')) return;
+    const target = state.current || (state.currentGroup ? state.openMsg : null);
+    if (!target) return;
+    ev.preventDefault();
+    requestDelete(target.id);
+  });
+
   $('message-list').addEventListener('click', (ev) => {
     const star = ev.target.closest('[data-star]');
     if (star) {
       ev.stopPropagation();
       toggleStar(Number(star.dataset.star));
+      return;
+    }
+    const del = ev.target.closest('[data-del]');
+    if (del) {
+      ev.stopPropagation();
+      requestDelete(Number(del.dataset.del));
       return;
     }
     const group = ev.target.closest('[data-gkey]');
@@ -3436,6 +3626,7 @@ function bindStatic() {
 
   $('message-list').addEventListener('keydown', (ev) => {
     if (ev.key !== 'Enter' && ev.key !== ' ') return;
+    if (ev.target.closest('button')) return;
     const group = ev.target.closest('[data-gkey]');
     if (group) {
       ev.preventDefault();

@@ -1134,6 +1134,33 @@ func (s *Store) SetFlags(id int64, seen, flagged *bool) (*Message, error) {
 	return m, nil
 }
 
+// DeleteMessage removes one cached message. Attachments cascade with the row
+// and the mailbox counters are decremented to match.
+func (s *Store) DeleteMessage(id int64) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var mailboxID int64
+	var seen int
+	err = tx.QueryRow(`SELECT mailbox_id, seen FROM messages WHERE id=?`, id).Scan(&mailboxID, &seen)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM messages WHERE id=?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE mailboxes SET total = MAX(0, total - 1), unread = MAX(0, unread - ?) WHERE id = ?`,
+		1-seen, mailboxID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // ---- tokens ----
 
 func hashToken(token string) string {

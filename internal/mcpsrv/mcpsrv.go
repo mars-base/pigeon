@@ -25,7 +25,9 @@ Guidance:
 - Read tools never mark messages as read; use set_message_flags when the user wants that.
 - Message bodies are fetched from the IMAP server on first access and may take a second.
 - send_email delivers immediately over SMTP. Only call it when the user clearly asked to send a message,
-  and confirm recipients and content before sending.`
+  and confirm recipients and content before sending.
+- delete_message changes the IMAP server, not just the local cache. Only call it when the user clearly
+  asked to delete the message; prefer the default (move to Trash) unless they asked for permanent deletion.`
 
 type emptyInput struct{}
 
@@ -203,6 +205,20 @@ func registerTools(server *mcp.Server, st *store.Store, m *mailer.Service) {
 		return nil, toMessageInfo(*msg), nil
 	})
 
+	mcp.AddTool(server, tool("delete_message",
+		"Delete one message on the IMAP server and locally. By default the message is moved to the Trash"+
+			" mailbox; a message already in Trash, or permanent=true, is deleted permanently. Accounts without"+
+			" a Trash mailbox reject a regular delete, so retry with permanent=true after the user confirms.",
+		deleteAnnotations), func(ctx context.Context, _ *mcp.CallToolRequest, in deleteMessageInput) (*mcp.CallToolResult, deleteOutput, error) {
+		if err := m.DeleteMessage(in.ID, in.Permanent); err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				return nil, deleteOutput{}, fmt.Errorf("message %d not found", in.ID)
+			}
+			return nil, deleteOutput{}, err
+		}
+		return nil, deleteOutput{OK: true}, nil
+	})
+
 	mcp.AddTool(server, tool("send_email",
 		"Sends an email immediately over SMTP and saves a copy to the Sent mailbox. Requires explicit user intent.",
 		sendAnnotations), func(ctx context.Context, _ *mcp.CallToolRequest, in sendInput) (*mcp.CallToolResult, sendOutput, error) {
@@ -237,6 +253,14 @@ var sendAnnotations = &mcp.ToolAnnotations{
 	ReadOnlyHint:   false,
 	IdempotentHint: false,
 	OpenWorldHint:  boolPtr(true),
+}
+
+var deleteAnnotations = &mcp.ToolAnnotations{
+	Title:           "Delete message",
+	ReadOnlyHint:    false,
+	DestructiveHint: boolPtr(true),
+	IdempotentHint:  false,
+	OpenWorldHint:   boolPtr(true),
 }
 
 func tool(name, description string, annotations *mcp.ToolAnnotations) *mcp.Tool {
@@ -284,6 +308,11 @@ type setFlagsInput struct {
 	ID      int64 `json:"id" jsonschema:"message ID"`
 	Seen    *bool `json:"seen,omitempty" jsonschema:"set or clear the read flag"`
 	Flagged *bool `json:"flagged,omitempty" jsonschema:"set or clear the starred/flagged flag"`
+}
+
+type deleteMessageInput struct {
+	ID        int64 `json:"id" jsonschema:"message ID"`
+	Permanent bool  `json:"permanent,omitempty" jsonschema:"delete permanently instead of moving the message to the Trash mailbox"`
 }
 
 type sendInput struct {
@@ -366,6 +395,10 @@ type sendOutput struct {
 	MessageID string `json:"messageId"`
 	Appended  bool   `json:"appended"`
 	Warning   string `json:"warning,omitempty"`
+}
+
+type deleteOutput struct {
+	OK bool `json:"ok"`
 }
 
 // ---- helpers ----

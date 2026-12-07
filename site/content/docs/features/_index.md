@@ -41,7 +41,7 @@ MCP for AI agents. Everything below ships in one binary.
 | --- | --- |
 | **Web UI** | Browsing and reading mail in the browser |
 | **REST API** | Scripts and integrations — curl-friendly JSON |
-| **MCP server** | Claude Code, Claude Desktop and other MCP clients (stdio and Streamable HTTP, 8 mail tools) |
+| **MCP server** | Claude Code, Claude Desktop and other MCP clients (stdio and Streamable HTTP, 9 mail tools) |
 | **CLI** | `pigeon digest` prints an unread summary, with JSON output |
 
 ## Web UI highlights

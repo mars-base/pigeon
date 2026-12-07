@@ -12,7 +12,7 @@ menus:
       icon: fa-solid fa-robot
 ---
 
-Pigeon ships an MCP server exposing eight mail tools. Run it over stdio for
+Pigeon ships an MCP server exposing nine mail tools. Run it over stdio for
 local clients, or use the `/mcp` HTTP endpoint of `pigeon serve`.
 
 ## stdio
@@ -61,6 +61,7 @@ API — bearer token required for non-loopback clients:
 | `search_messages` | `query`?, `from`?, `subject`?, `body`?, `since`?, `until`?, `account`?, `limit`? | Search cached mail; metadata by default |
 | `sync_mailbox` | `account`?, `mailbox`? | Fetch new mail over IMAP |
 | `set_message_flags` | `id`, `seen`?, `flagged`? | Change read/starred state on server and locally |
+| `delete_message` | `id`, `permanent`? | Move to Trash on the server (permanent when already in Trash or `permanent=true`) |
 | `send_email` | `account`?, `to`, `cc`?, `bcc`?, `subject`, `text`, `html`?, `inReplyTo`?, `attachments`? | Send over SMTP and archive to Sent |
 
 Parameter notes:
@@ -86,6 +87,12 @@ Parameter notes:
   content}` objects, where `content` is standard base64. It requires explicit
   user intent. It is annotated as non-idempotent
   and OpenWorld, so MCP clients that surface confirmations will ask first.
+- `delete_message` removes the message on the IMAP server and locally. The
+  default moves it to the account's Trash mailbox; a message already in Trash,
+  or `permanent=true`, is deleted outright. Accounts without a Trash mailbox
+  reject the default with an error, so retry with `permanent=true` once the
+  user confirms. Locked accounts cannot delete mail. The tool is annotated as
+  destructive, so MCP clients that surface confirmations will ask first.
 
 ## Output shapes
 
@@ -132,5 +139,7 @@ The server's built-in instructions suggest this pattern to agents:
 3. `list_messages` / `search_messages` to find mail, `read_message` for the
    body.
 4. Use `set_message_flags` only when the user wants read/starred state changed.
-5. Call `send_email` only with clear user intent, after confirming recipients
+5. Use `delete_message` only when the user clearly asked to delete a message;
+   keep the default Trash behaviour unless they asked for permanent deletion.
+6. Call `send_email` only with clear user intent, after confirming recipients
    and content.

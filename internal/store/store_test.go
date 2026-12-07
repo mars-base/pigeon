@@ -606,6 +606,55 @@ func TestSetFlagsUpdatesUnreadCount(t *testing.T) {
 	}
 }
 
+func TestDeleteMessage(t *testing.T) {
+	s := newTestStore(t)
+	acctID := createAccount(t, s, "alice@example.com")
+	mbID := createMailbox(t, s, acctID, "INBOX")
+	if err := s.UpsertMessage(testMessage(acctID, mbID, 1, "unread")); err != nil {
+		t.Fatalf("UpsertMessage unread: %v", err)
+	}
+	seenMsg := testMessage(acctID, mbID, 2, "seen")
+	seenMsg.Seen = true
+	if err := s.UpsertMessage(seenMsg); err != nil {
+		t.Fatalf("UpsertMessage seen: %v", err)
+	}
+	if err := s.UpdateMailboxCounts(mbID, 2, 1); err != nil {
+		t.Fatalf("UpdateMailboxCounts: %v", err)
+	}
+	unread := getByUID(t, s, mbID, 1)
+	read := getByUID(t, s, mbID, 2)
+	att := AttachmentData{Filename: "a.txt", ContentType: "text/plain", Data: []byte("hi")}
+	if err := s.SaveMessageAttachments(unread.ID, []AttachmentData{att}); err != nil {
+		t.Fatalf("SaveMessageAttachments: %v", err)
+	}
+
+	if err := s.DeleteMessage(unread.ID); err != nil {
+		t.Fatalf("DeleteMessage unread: %v", err)
+	}
+	if n, err := s.CountMessageAttachments(unread.ID); err != nil || n != 0 {
+		t.Fatalf("attachments after delete = %d (%v), want 0", n, err)
+	}
+	mb, _ := s.GetMailbox(mbID)
+	if mb.Total != 1 || mb.Unread != 0 {
+		t.Fatalf("counts after deleting unread = total %d unread %d, want 1/0", mb.Total, mb.Unread)
+	}
+
+	if err := s.DeleteMessage(read.ID); err != nil {
+		t.Fatalf("DeleteMessage seen: %v", err)
+	}
+	mb, _ = s.GetMailbox(mbID)
+	if mb.Total != 0 || mb.Unread != 0 {
+		t.Fatalf("counts after deleting seen = total %d unread %d, want 0/0", mb.Total, mb.Unread)
+	}
+	if list, err := s.ListMessages(mbID, ListOptions{Limit: 10}); err != nil || len(list) != 0 {
+		t.Fatalf("messages after delete = %d (%v), want 0", len(list), err)
+	}
+
+	if err := s.DeleteMessage(read.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("second delete error = %v, want ErrNotFound", err)
+	}
+}
+
 func TestTokens(t *testing.T) {
 	s := newTestStore(t)
 

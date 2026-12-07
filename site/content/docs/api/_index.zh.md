@@ -79,6 +79,8 @@ Token 接口见 [Token 与鉴权](../tokens/)；反向代理场景的注意事�
 | `401` | 未携带或 Token 无效（非回环请求） |
 | `404` | 账号、邮箱、邮件或 Token 不存在 |
 | `405` | HTTP 方法不匹配 |
+| `409` | 冲突（如删除时账号没有回收站邮箱、UIDVALIDITY 已变化） |
+| `423` | 账号已锁定 |
 | `500` | 内部错误（数据库、加密） |
 | `502` | 上游 IMAP/SMTP 失败（连接、登录、网络） |
 
@@ -98,7 +100,7 @@ Token 接口见 [Token 与鉴权](../tokens/)；反向代理场景的注意事�
 | 账号 | `GET/POST /api/accounts`、`PUT/PATCH/DELETE /api/accounts/{id}` | [账号与自动探测](../accounts/) |
 | 服务商探测 | `GET /api/detect?email=` | [账号与自动探测](../accounts/) |
 | 邮箱与同步 | `GET /api/accounts/{id}/mailboxes`、`POST /api/accounts/{id}/sync`、`POST /api/mailboxes/{id}/fetch-older` | [邮箱与同步](../mailboxes/) |
-| 邮件 | `GET /api/mailboxes/{id}/messages`、`GET /api/messages/{id}`、`POST /api/messages/{id}/flags`、`GET /api/attachments/{id}` | [邮件与标记](../messages/) |
+| 邮件 | `GET /api/mailboxes/{id}/messages`、`GET /api/messages/{id}`、`POST /api/messages/{id}/flags`、`DELETE /api/messages/{id}`、`GET /api/attachments/{id}` | [邮件与标记](../messages/) |
 | 搜索 | `GET /api/search?q=`（另支持 `from`、`subject`、`since`、`until`、`body`、`account`、`limit`、`offset`） | [搜索](../search/) |
 | 发信 | `POST /api/accounts/{id}/send` | [发信](../send/) |
 | Token | `GET/POST /api/tokens`、`DELETE /api/tokens/{id}` | [Token 与鉴权](../tokens/) |

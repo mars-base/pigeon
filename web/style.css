@@ -14,6 +14,7 @@
   --shadow: 0 10px 30px rgba(17, 24, 39, 0.08);
   --shadow-lg: 0 24px 60px rgba(17, 24, 39, 0.18);
   --dur: 150ms;
+  --success: #047857;
 }
 
 html[data-theme="light"] {
@@ -489,6 +490,11 @@ code {
 .primary-btn:hover { filter: brightness(1.06); box-shadow: 0 8px 20px rgba(99, 102, 241, 0.45); }
 .primary-btn:active { transform: scale(0.97); }
 .primary-btn:disabled { opacity: 0.55; cursor: default; box-shadow: none; }
+.primary-btn.danger-btn {
+  background: var(--danger);
+  box-shadow: 0 6px 16px rgba(220, 38, 38, 0.3);
+}
+.primary-btn.danger-btn:hover { box-shadow: 0 8px 20px rgba(220, 38, 38, 0.4); }
 
 .search-bar {
   position: relative;
@@ -663,6 +669,22 @@ code {
 .msg.starred .msg-star { color: #f59e0b; }
 .msg-star:hover { background: var(--hover); color: #f59e0b; }
 
+.msg-actions { display: flex; align-items: center; gap: 2px; }
+
+.msg-delete {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted-2);
+  opacity: 0;
+  transition: opacity var(--dur), color var(--dur), background var(--dur);
+}
+.msg:hover .msg-delete, .gmsg:hover .msg-delete { opacity: 1; }
+.msg-delete:hover { background: var(--danger-soft); color: var(--danger); }
+
 .msg-chip {
   display: inline-block;
   margin-top: 3px;
@@ -788,6 +810,7 @@ code {
   overflow-wrap: anywhere;
 }
 .reader-actions { display: flex; gap: 4px; flex-shrink: 0; }
+.btn-reader-delete:hover { background: var(--danger-soft); color: var(--danger); }
 
 .reader-meta {
   display: flex;
@@ -1137,6 +1160,31 @@ html[data-theme="dark"] .group-row.selected.unread {
   overflow: hidden;
 }
 .modal.wide { width: min(680px, 100%); }
+.modal.confirm { width: min(440px, 100%); }
+.confirm-text { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.65; }
+.modal.confirm.success {
+  background: #1f2430;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+.modal.confirm.success .icon-btn { color: rgba(255, 255, 255, 0.75); }
+.modal.confirm.success .icon-btn:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+.modal.confirm.success .modal-head h2 { color: #fff; }
+.modal.confirm.success .confirm-text { color: rgba(255, 255, 255, 0.78); }
+.modal.confirm.success .modal-foot {
+  border-top-color: rgba(255, 255, 255, 0.12);
+  background: transparent;
+}
+.modal.confirm.success .text-btn { color: rgba(255, 255, 255, 0.9); }
+.modal.confirm.success .text-btn:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+.modal.confirm.success .primary-btn.danger-btn {
+  background: var(--success);
+  color: #fff;
+  box-shadow: 0 6px 16px rgba(4, 120, 87, 0.35);
+}
+.modal.confirm.success .primary-btn.danger-btn:hover {
+  background: #065f46;
+  box-shadow: 0 8px 20px rgba(4, 120, 87, 0.45);
+}
 .modal.dragging {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px var(--accent-soft), var(--shadow-lg);
@@ -1612,7 +1660,7 @@ details.advanced .form { gap: 11px; }
   animation: toast-in 180ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
 }
 .toast.error { background: #b91c1c; color: #fff; }
-.toast.success { background: #047857; color: #fff; }
+.toast.success { background: var(--success); color: #fff; }
 
 /* ============================================================
    Utilities & responsive

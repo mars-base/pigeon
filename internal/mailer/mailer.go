@@ -51,6 +51,19 @@ const (
 // so the local cache is stale and a regular sync is required first.
 var ErrUIDValidityChanged = errors.New("mailbox uidvalidity changed; run a sync first")
 
+// ErrNoTrash reports that the account has no mailbox flagged \Trash, so a
+// regular delete cannot move the message anywhere; callers can retry with a
+// permanent delete.
+var ErrNoTrash = errors.New("account has no Trash mailbox; retry with permanent=true to delete permanently")
+
+// ErrDeleteRemote reports that deleting on the IMAP server failed. The local
+// cache is left untouched so a later sync reflects the real server state.
+var ErrDeleteRemote = errors.New("imap delete failed")
+
+// ErrAccountLocked reports that message deletion is disabled for a locked
+// account, mirroring the protection around account deletion.
+var ErrAccountLocked = errors.New("account is locked; unlock it first")
+
 type Service struct {
 	Store *store.Store
 	Log   *slog.Logger
@@ -743,6 +756,151 @@ func (s *Service) applyRemoteFlags(msg *store.Message, seen, flagged *bool) erro
 	return nil
 }
 
+// DeleteMessage removes a message from the IMAP server and then from the
+// local cache. By default the message is copied to the account's \Trash
+// mailbox and expunged from its current mailbox; a message already living in
+// \Trash, or a permanent delete, is expunged directly. The local row is only
+// dropped after the server accepted the change, so a failed IMAP step leaves
+// the cache untouched. If the copy succeeded but the expunge failed, the
+// message remains in both mailboxes on the server and the call reports an
+// error.
+func (s *Service) DeleteMessage(messageID int64, permanent bool) error {
+	msg, err := s.Store.GetMessage(messageID)
+	if err != nil {
+		return err
+	}
+	acct, err := s.Store.GetAccount(msg.AccountID)
+	if err != nil {
+		return err
+	}
+	if acct.Locked {
+		return ErrAccountLocked
+	}
+	s.syncMu.Lock()
+	defer s.syncMu.Unlock()
+
+	c, err := s.connect(acct)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrDeleteRemote, err)
+	}
+	defer c.Close()
+
+	mb, err := s.Store.GetMailbox(msg.MailboxID)
+	if err != nil {
+		return err
+	}
+	sel, err := imapReply(c, imapReplyTimeout, func() (*imap.SelectData, error) {
+		return c.Select(msg.Mailbox, nil).Wait()
+	})
+	if err != nil {
+		return fmt.Errorf("%w: imap select %s: %v", ErrDeleteRemote, msg.Mailbox, err)
+	}
+	if mb.UIDValidity != 0 && sel.UIDValidity != 0 && int64(sel.UIDValidity) != mb.UIDValidity {
+		return ErrUIDValidityChanged
+	}
+
+	inTrash := hasStringAttr(mb.Attrs, string(imap.MailboxAttrTrash))
+	if permanent || inTrash {
+		if err := expungeUID(c, imap.UID(msg.UID)); err != nil {
+			return fmt.Errorf("%w: %v", ErrDeleteRemote, err)
+		}
+		return s.Store.DeleteMessage(msg.ID)
+	}
+
+	trash, err := s.findTrashPath(c, acct.ID)
+	if err != nil {
+		return fmt.Errorf("%w: imap list: %v", ErrDeleteRemote, err)
+	}
+	if trash == "" {
+		return ErrNoTrash
+	}
+	if trash != msg.Mailbox {
+		if err := imapReplyErr(c, imapReplyTimeout, func() error {
+			_, err := c.Copy(imap.UIDSetNum(imap.UID(msg.UID)), trash).Wait()
+			return err
+		}); err != nil {
+			return fmt.Errorf("%w: imap copy to %s: %v", ErrDeleteRemote, trash, err)
+		}
+	}
+	if err := expungeUID(c, imap.UID(msg.UID)); err != nil {
+		return fmt.Errorf("%w: %v", ErrDeleteRemote, err)
+	}
+	return s.Store.DeleteMessage(msg.ID)
+}
+
+// findTrashPath resolves the mailbox flagged \Trash. Cached attrs are checked
+// first; the server may have gained the mailbox since the last sync, so a
+// live LIST serves as the fallback (mirrors appendToSent).
+func (s *Service) findTrashPath(c *imapclient.Client, accountID int64) (string, error) {
+	boxes, err := s.Store.ListMailboxes(accountID)
+	if err == nil {
+		for _, mb := range boxes {
+			if hasStringAttr(mb.Attrs, string(imap.MailboxAttrTrash)) {
+				return mb.Path, nil
+			}
+		}
+	}
+	list, err := imapReply(c, imapReplyTimeout, func() ([]*imap.ListData, error) {
+		return c.List("", "*", nil).Collect()
+	})
+	if err != nil {
+		return "", err
+	}
+	for _, ld := range list {
+		if hasMailboxAttr(ld.Attrs, imap.MailboxAttrTrash) {
+			return ld.Mailbox, nil
+		}
+	}
+	return "", nil
+}
+
+// expungeUID permanently removes one message from the selected mailbox. With
+// UIDPLUS (IMAP4rev2 implies it) UID EXPUNGE is used so only this message is
+// removed. Otherwise a plain EXPUNGE deletes every \Deleted message in the
+// mailbox, so it first refuses when another message is already flagged; the
+// check runs before any STORE, keeping the server untouched on refusal.
+func expungeUID(c *imapclient.Client, uid imap.UID) error {
+	safe := c.Caps().Has(imap.CapUIDPlus)
+	if !safe {
+		deleted, err := imapReply(c, imapReplyTimeout, func() ([]imap.UID, error) {
+			data, err := c.UIDSearch(&imap.SearchCriteria{Flag: []imap.Flag{imap.FlagDeleted}}, nil).Wait()
+			if err != nil {
+				return nil, err
+			}
+			return data.AllUIDs(), nil
+		})
+		if err != nil {
+			return fmt.Errorf("imap search deleted: %w", err)
+		}
+		for _, other := range deleted {
+			if other != uid {
+				return fmt.Errorf("refusing expunge: message uid %d would also be deleted", other)
+			}
+		}
+	}
+	set := imap.UIDSetNum(uid)
+	if err := imapReplyErr(c, imapReplyTimeout, func() error {
+		flags := &imap.StoreFlags{Op: imap.StoreFlagsAdd, Silent: true, Flags: []imap.Flag{imap.FlagDeleted}}
+		return c.Store(set, flags, nil).Close()
+	}); err != nil {
+		return fmt.Errorf("imap store deleted flag: %w", err)
+	}
+	if safe {
+		if err := imapReplyErr(c, imapReplyTimeout, func() error {
+			return c.UIDExpunge(set).Close()
+		}); err != nil {
+			return fmt.Errorf("imap uid expunge: %w", err)
+		}
+		return nil
+	}
+	if err := imapReplyErr(c, imapReplyTimeout, func() error {
+		return c.Expunge().Close()
+	}); err != nil {
+		return fmt.Errorf("imap expunge: %w", err)
+	}
+	return nil
+}
+
 type parsedBody struct {
 	Text           string
 	HTML           string
@@ -910,6 +1068,15 @@ func hasFlag(flags []imap.Flag, want imap.Flag) bool {
 func hasMailboxAttr(attrs []imap.MailboxAttr, want imap.MailboxAttr) bool {
 	for _, a := range attrs {
 		if strings.EqualFold(string(a), string(want)) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasStringAttr(attrs []string, want string) bool {
+	for _, a := range attrs {
+		if strings.EqualFold(a, want) {
 			return true
 		}
 	}

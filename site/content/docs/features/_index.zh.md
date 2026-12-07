@@ -38,7 +38,7 @@ MCP 接口。以下功能全部装在一个二进制里。
 | --- | --- |
 | **Web UI** | 在浏览器里浏览和阅读邮件 |
 | **REST API** | 脚本与集成——curl 友好的 JSON |
-| **MCP Server** | Claude Code、Claude Desktop 等 MCP 客户端（stdio 与 Streamable HTTP，内置 8 个邮件工具） |
+| **MCP Server** | Claude Code、Claude Desktop 等 MCP 客户端（stdio 与 Streamable HTTP，内置 9 个邮件工具） |
 | **CLI** | `pigeon digest` 打印未读邮件摘要，支持 JSON 输出 |
 
 ## Web UI 亮点

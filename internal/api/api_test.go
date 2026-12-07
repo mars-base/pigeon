@@ -899,3 +899,76 @@ func TestSetFlagsLocalFirst(t *testing.T) {
 		t.Fatalf("flags after unreachable IMAP = seen:%v flagged:%v, want both true", got.Seen, got.Flagged)
 	}
 }
+
+func TestDeleteMessageAPI(t *testing.T) {
+	s, h := newTestHandler(t)
+
+	acctID, err := s.Store.CreateAccount(&store.Account{
+		Name: "offline", Email: "offline@example.com", Username: "offline@example.com",
+		IMAPHost: "127.0.0.1", IMAPPort: 1, IMAPSecurity: "none",
+		SMTPHost: "127.0.0.1", SMTPPort: 1, SMTPSecurity: "none", SentMailbox: "Sent",
+	}, "pw")
+	if err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	inboxID, err := s.Store.UpsertMailbox(&store.Mailbox{AccountID: acctID, Name: "INBOX", Path: "INBOX"})
+	if err != nil {
+		t.Fatalf("UpsertMailbox(INBOX): %v", err)
+	}
+	trashID, err := s.Store.UpsertMailbox(&store.Mailbox{AccountID: acctID, Name: "Trash", Path: "Trash", Attrs: []string{`\Trash`}})
+	if err != nil {
+		t.Fatalf("UpsertMailbox(Trash): %v", err)
+	}
+	seed := func(boxID int64, uid uint32, subject string) int64 {
+		t.Helper()
+		id, err := s.Store.UpsertMessageID(&store.Message{
+			AccountID: acctID, MailboxID: boxID, UID: uid, Subject: subject,
+			From: []store.Address{{Address: "bob@example.com"}},
+			Date: 100, Snippet: subject,
+		})
+		if err != nil {
+			t.Fatalf("UpsertMessage(%s): %v", subject, err)
+		}
+		return id
+	}
+	inboxMsg := seed(inboxID, 1, "inbox message")
+	trashMsg := seed(trashID, 1, "trash message")
+
+	rec := request(t, h, http.MethodDelete, "/api/messages/abc", nil, loopbackAddr, "")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid id status = %d, want 400", rec.Code)
+	}
+
+	rec = request(t, h, http.MethodDelete, "/api/messages/99999", nil, loopbackAddr, "")
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("unknown id status = %d, want 404; body=%s", rec.Code, rec.Body.String())
+	}
+
+	// IMAP is unreachable, so the delete must fail without touching the cache.
+	for _, path := range []string{
+		"/api/messages/" + itoa(inboxMsg),
+		"/api/messages/" + itoa(inboxMsg) + "?permanent=true",
+		"/api/messages/" + itoa(trashMsg),
+	} {
+		rec = request(t, h, http.MethodDelete, path, nil, loopbackAddr, "")
+		if rec.Code != http.StatusBadGateway {
+			t.Fatalf("delete %s status = %d, want 502; body=%s", path, rec.Code, rec.Body.String())
+		}
+	}
+	for _, id := range []int64{inboxMsg, trashMsg} {
+		if _, err := s.Store.GetMessage(id); err != nil {
+			t.Fatalf("message %d disappeared after failed delete: %v", id, err)
+		}
+	}
+
+	if err := s.Store.SetAccountLocked(acctID, true); err != nil {
+		t.Fatalf("SetAccountLocked: %v", err)
+	}
+	rec = request(t, h, http.MethodDelete, "/api/messages/"+itoa(inboxMsg), nil, loopbackAddr, "")
+	if rec.Code != http.StatusLocked {
+		t.Fatalf("locked account status = %d, want 423; body=%s", rec.Code, rec.Body.String())
+	}
+	if _, err := s.Store.GetMessage(inboxMsg); err != nil {
+		t.Fatalf("message vanished on locked account: %v", err)
+	}
+}

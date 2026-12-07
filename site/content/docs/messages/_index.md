@@ -169,3 +169,48 @@ is kept locally only. The response returns the updated message.
 Reading mail through the API never marks it as read automatically — clients
 should call this endpoint explicitly (the built-in web UI does so when a
 message is opened). MCP read tools follow the same rule.
+
+## Delete a message
+
+`DELETE /api/messages/{id}`
+
+```bash
+# Move to the Trash mailbox
+curl -X DELETE http://127.0.0.1:8787/api/messages/42
+
+# Delete permanently
+curl -X DELETE 'http://127.0.0.1:8787/api/messages/42?permanent=true'
+```
+
+Pigeon deletes on the IMAP server first and only removes the local row after
+the server accepted the change, so a failed request leaves the cache untouched.
+By default the message is copied to the account's `\Trash` mailbox and expunged
+from its current mailbox; a message that already lives in Trash is deleted
+permanently instead. Pass `permanent=1` (or `permanent=true`) to skip the Trash
+copy and delete outright.
+
+The expunge is UID-safe: on servers with `UIDPLUS` (IMAP4rev2 implies it)
+Pigeon uses `UID EXPUNGE` so only the target message is removed. Without
+UIDPLUS the client falls back to a plain `EXPUNGE` and refuses with `502` when
+another message in the mailbox already carries `\Deleted` — the check runs
+before any change, so the server stays untouched. If the copy to Trash succeeds
+but the expunge fails, the message remains in both mailboxes on the server and
+the request reports `502`; the next sync reflects the real state.
+
+Deleting mail is disabled for locked accounts (see
+`pigeon account lock`); unlock the account first.
+
+| Status | Meaning |
+| --- | --- |
+| `204` | Deleted; no response body |
+| `400` | Invalid message ID |
+| `404` | Message not found |
+| `409` | The account has no Trash mailbox (`code: "no_trash"`; retry with `permanent=true`), or the mailbox UIDVALIDITY changed — run a sync first |
+| `423` | The account is locked — unlock it first |
+| `500` | Local database update failed |
+| `502` | The IMAP operation failed; the local cache is unchanged |
+
+The web UI exposes the same action through the trash button in the reader
+toolbar, the button that appears on a hovered list row, and the Delete key
+while a message is open. Deleting a message that is already in Trash asks for
+confirmation because it cannot be undone.

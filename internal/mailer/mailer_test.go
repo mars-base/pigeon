@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/base64"
 	"errors"
+	"io"
+	"log/slog"
 	"slices"
 	"strings"
 	"testing"
@@ -250,5 +252,49 @@ func TestTLSConfigForHost(t *testing.T) {
 		if cfg.InsecureSkipVerify {
 			t.Errorf("tlsConfigForHost(%q) unexpectedly disabled verification", c.host)
 		}
+	}
+}
+
+func TestHasStringAttr(t *testing.T) {
+	attrs := []string{`\Inbox`, `\Trash`}
+	if !hasStringAttr(attrs, `\trash`) {
+		t.Fatal("case-insensitive match failed")
+	}
+	if hasStringAttr(attrs, `\Sent`) {
+		t.Fatal("unexpected match for \\Sent")
+	}
+	if hasStringAttr(nil, `\Trash`) {
+		t.Fatal("nil attrs matched")
+	}
+}
+
+func TestFindTrashPathUsesCachedAttrs(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() { st.Close() })
+	acctID, err := st.CreateAccount(&store.Account{
+		Name: "trash", Email: "trash@example.com", Username: "trash@example.com",
+		IMAPHost: "imap.example.com", IMAPPort: 993, IMAPSecurity: "tls",
+		SMTPHost: "smtp.example.com", SMTPPort: 465, SMTPSecurity: "tls", SentMailbox: "Sent",
+	}, "pw")
+	if err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	if _, err := st.UpsertMailbox(&store.Mailbox{AccountID: acctID, Name: "INBOX", Path: "INBOX"}); err != nil {
+		t.Fatalf("UpsertMailbox(INBOX): %v", err)
+	}
+	if _, err := st.UpsertMailbox(&store.Mailbox{AccountID: acctID, Name: "Trash", Path: "Deleted Items", Attrs: []string{`\trash`}}); err != nil {
+		t.Fatalf("UpsertMailbox(Trash): %v", err)
+	}
+	svc := New(st, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	// A nil client is fine here: the cached \Trash attr short-circuits the live LIST.
+	path, err := svc.findTrashPath(nil, acctID)
+	if err != nil {
+		t.Fatalf("findTrashPath: %v", err)
+	}
+	if path != "Deleted Items" {
+		t.Fatalf("findTrashPath = %q, want %q", path, "Deleted Items")
 	}
 }

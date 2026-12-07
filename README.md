@@ -19,7 +19,7 @@
 - **自动配置邮箱** — 输入邮箱地址即可自动识别服务商（Gmail / Outlook / QQ / 163 …），
   由 Thunderbird ISPDB 预设 + MX 记录探测 + 常见命名猜测三级兜底。
 - **REST API** — JSON 接口，curl 友好，适合 AI Agent 或脚本调用。
-- **MCP Server** — 同时支持 stdio 和 Streamable HTTP，内置 8 个邮件工具，可直接接入
+- **MCP Server** — 同时支持 stdio 和 Streamable HTTP，内置 9 个邮件工具，可直接接入
   Claude Code / Claude Desktop 等 MCP 客户端。
 - **CLI 邮件汇总** — `pigeon digest` 一条命令查看未读邮件摘要，支持 JSON 输出。
 - **文档站点** — 中英双语文档（Hugo + OINK），含按业务功能划分的 REST API 参考，
@@ -184,6 +184,7 @@ curl -H "Authorization: Bearer $TOKEN" http://server:8787/api/accounts
 | `search_messages` | 搜索本地缓存邮件；默认只搜元数据（`from`/`subject`/日期可过滤，`body=true` 加搜已缓存正文） |
 | `sync_mailbox` | 拉取最新邮件 |
 | `set_message_flags` | 标记已读 / 星标 |
+| `delete_message` | 删除邮件：默认移入回收站，已在回收站或 `permanent=true` 时永久删除 |
 | `send_email` | 发送邮件并存入已发送 |
 
 读类工具不会改变邮件状态；`send_email` 标注为 OpenWorld，客户端会提示确认。

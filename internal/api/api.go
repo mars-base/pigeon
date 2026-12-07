@@ -81,6 +81,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/starred/messages", s.auth(s.handleListStarredMessages))
 	mux.HandleFunc("GET /api/messages/{id}", s.auth(s.handleGetMessage))
 	mux.HandleFunc("POST /api/messages/{id}/flags", s.auth(s.handleSetFlags))
+	mux.HandleFunc("DELETE /api/messages/{id}", s.auth(s.handleDeleteMessage))
 	mux.HandleFunc("GET /api/attachments/{id}", s.auth(s.handleGetAttachment))
 	mux.HandleFunc("GET /api/search", s.auth(s.handleSearch))
 
@@ -841,6 +842,33 @@ func (s *Server) handleSetFlags(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, msg)
+}
+
+func (s *Server) handleDeleteMessage(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r, "id")
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid message id")
+		return
+	}
+	perm := r.URL.Query().Get("permanent")
+	permanent := perm == "1" || perm == "true"
+	err := s.Mailer.DeleteMessage(id, permanent)
+	switch {
+	case err == nil:
+		w.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, store.ErrNotFound):
+		writeError(w, http.StatusNotFound, "message not found")
+	case errors.Is(err, mailer.ErrAccountLocked):
+		writeError(w, http.StatusLocked, err.Error())
+	case errors.Is(err, mailer.ErrNoTrash):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": "no_trash"})
+	case errors.Is(err, mailer.ErrUIDValidityChanged):
+		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, mailer.ErrDeleteRemote):
+		writeError(w, http.StatusBadGateway, err.Error())
+	default:
+		writeError(w, http.StatusInternalServerError, err.Error())
+	}
 }
 
 func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
