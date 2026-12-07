@@ -687,6 +687,61 @@ code {
 .msg:hover .msg-delete, .gmsg:hover .msg-delete { opacity: 1; }
 .msg-delete:hover { background: var(--danger-soft); color: var(--danger); }
 
+.msg-check {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin-top: 4px;
+  border-radius: 6px;
+  border: 1.5px solid var(--accent);
+  background: var(--pane);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: transparent;
+  transition: background var(--dur), border-color var(--dur), color var(--dur);
+}
+.msg-check.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.msg-check.partial { border-color: var(--accent); }
+.msg-check.partial::before { content: ''; width: 8px; height: 2px; border-radius: 1px; background: var(--accent); }
+.msg-check.partial svg { display: none; }
+.msg.checked { background: var(--accent-soft); }
+.msg.checked:hover { background: var(--sel-bg); }
+
+.bulk-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+  background: var(--pane-2);
+  flex-shrink: 0;
+}
+.bulk-bar[hidden] { display: none; }
+.bulk-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.bulk-all input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.bulk-count { flex: 1; min-width: 70px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.bulk-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.bulk-bar .primary-btn { height: 32px; padding: 0 14px; font-size: 12.5px; box-shadow: none; }
+.bulk-bar .text-btn { padding: 6px 12px; font-size: 12.5px; }
+.text-btn:disabled { opacity: 0.55; cursor: default; }
+.text-btn.danger:disabled:hover { background: transparent; color: var(--danger); }
+
 .msg-chip {
   display: inline-block;
   margin-top: 3px;
@@ -1011,6 +1066,10 @@ html[data-theme="dark"] .reader-body iframe {
 .group-row.selected { background: var(--sel-bg); }
 .group-row.unread { background: var(--unread-bg); }
 .group-row.unread:hover { background: var(--sel-bg); }
+.group-row.checked { background: var(--accent-soft); }
+.group-row.checked:hover { background: var(--sel-bg); }
+.group-row.selecting .msg-side { align-items: center; justify-content: center; }
+.group-row.selecting .msg-check { margin-top: 2px; cursor: pointer; }
 .group-row.selected .msg-subject { color: var(--sel-text); }
 .group-row.unread .msg-sender { font-weight: 700; }
 
@@ -1099,6 +1158,8 @@ html[data-theme="dark"] .group-row.selected.unread {
 .gmsg:hover { background: var(--hover); }
 .gmsg.open { background: var(--sel-bg); }
 .gmsg.open .msg-subject { color: var(--sel-text); }
+.gmsg.checked { background: var(--accent-soft); }
+.gmsg.checked:hover { background: var(--sel-bg); }
 .gmsg.unread .msg-subject { font-weight: 650; }
 .gmsg.unread .msg-dot { visibility: visible; }
 .gmsg:hover .msg-star, .gmsg.starred .msg-star { opacity: 1; }
@@ -1189,6 +1250,22 @@ html[data-theme="dark"] .group-row.selected.unread {
 .modal.confirm .primary-btn:hover {
   background: #065f46;
   box-shadow: 0 8px 20px rgba(4, 120, 87, 0.45);
+}
+.progress-modal { width: min(380px, 100%); }
+.progress-modal .modal-body { padding-bottom: 22px; }
+.progress-track {
+  margin-top: 14px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  width: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 180ms ease;
 }
 .modal.dragging {
   border-color: var(--accent);

@@ -92,6 +92,22 @@ const I18N = {
     'msg.deletePermanent': 'Delete permanently',
     'msg.deleteForeverConfirm': 'This message is already in Trash. Delete it permanently on the server? This cannot be undone.',
     'msg.noTrashConfirm': 'This account has no Trash folder, so the message can only be deleted permanently. Continue? This cannot be undone.',
+    'list.select': 'Select messages',
+    'bulk.selectAll': 'Select all',
+    'bulk.selected': '{n} selected',
+    'bulk.delete': 'Delete {n}',
+    'bulk.deletePermanent': 'Delete {n} permanently',
+    'bulk.progress': 'Deleting {done}/{total}…',
+    'bulk.progressPermanent': 'Permanently deleting {done}/{total}…',
+    'bulk.progressTitle': 'Deleting messages',
+    'bulk.progressTitlePermanent': 'Permanently deleting messages',
+    'bulk.confirmTitle': 'Delete {n} messages?',
+    'bulk.confirmTrash': 'The {n} selected messages will be moved to Trash.',
+    'bulk.confirmPermanent': 'The {n} selected messages will be permanently deleted on the server. This cannot be undone.',
+    'bulk.confirmMixed': '{permanent} of the {n} selected messages are in Trash and will be permanently deleted; the other {rest} will be moved to Trash.',
+    'bulk.deleted': 'Deleted {n} messages',
+    'bulk.deletedPermanent': 'Permanently deleted {n} messages',
+    'bulk.failed': '{n} messages could not be deleted: {error}',
     'reader.emptyTitle': 'Select a message',
     'reader.emptyHint': 'Open a message from the list to read it.',
     'reader.keysHint': '↑/↓ browse the list · Del deletes · Esc closes dialogs',
@@ -348,6 +364,22 @@ const I18N = {
     'msg.deletePermanent': '永久删除',
     'msg.deleteForeverConfirm': '这封邮件已在回收站中，将从服务器上永久删除，且无法恢复。确定继续？',
     'msg.noTrashConfirm': '该账号没有回收站文件夹，只能永久删除这封邮件，且无法恢复。确定继续？',
+    'list.select': '选择邮件',
+    'bulk.selectAll': '全选',
+    'bulk.selected': '已选 {n} 封',
+    'bulk.delete': '删除 {n} 封',
+    'bulk.deletePermanent': '永久删除 {n} 封',
+    'bulk.progress': '正在删除 {done}/{total}…',
+    'bulk.progressPermanent': '正在永久删除 {done}/{total}…',
+    'bulk.progressTitle': '正在删除邮件',
+    'bulk.progressTitlePermanent': '正在永久删除邮件',
+    'bulk.confirmTitle': '删除 {n} 封邮件？',
+    'bulk.confirmTrash': '选中的 {n} 封邮件将移入回收站。',
+    'bulk.confirmPermanent': '选中的 {n} 封邮件将在服务器上永久删除，且无法恢复。确定继续？',
+    'bulk.confirmMixed': '选中的 {n} 封邮件中有 {permanent} 封位于回收站，将被永久删除；其余 {rest} 封将移入回收站。',
+    'bulk.deleted': '已删除 {n} 封邮件',
+    'bulk.deletedPermanent': '已永久删除 {n} 封邮件',
+    'bulk.failed': '{n} 封删除失败：{error}',
     'reader.emptyTitle': '选择一封邮件',
     'reader.emptyHint': '从左侧列表中打开邮件阅读。',
     'reader.keysHint': '↑/↓ 浏览邮件列表 · Delete 删除 · Esc 关闭弹框',
@@ -566,6 +598,7 @@ const ICON_PATHS = {
   eyeOff: '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
   copy: '<rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
+  select: '<polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
   plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
   pen: '<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/>',
   lock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
@@ -773,6 +806,10 @@ const state = {
   webmailOpenedFor: '',
   webmailFor: '',
   loopback: false, // served to the machine running Pigeon; controls lock settings
+  selectMode: false,
+  selected: new Set(), // message ids checked in select mode
+  bulkRunning: false,
+  groupSelectMode: false, // selection inside the group view (reader pane)
 };
 
 // ---------- theme & toast ----------
@@ -1124,6 +1161,7 @@ function updateSyncTooltip() {
 function primeList() {
   document.body.classList.remove('reading');
   closeReader();
+  resetSelect();
   renderSidebar();
   state.messages = [];
   state.listFetched = 0;
@@ -1472,21 +1510,27 @@ function msgRow(m) {
   const initial = name.trim().charAt(0).toUpperCase();
   const hue = (m.id * 53) % 360;
   const active = state.current && state.current.id === m.id;
-  return `<div class="msg${m.seen ? '' : ' unread'}${m.flagged ? ' starred' : ''}${active ? ' selected' : ''}" data-id="${m.id}" role="listitem" tabindex="0">
-    <span class="avatar sm" style="--hue:${hue}">${esc(initial)}</span>
+  const checking = state.selectMode;
+  const checked = checking && state.selected.has(m.id);
+  const lead = checking
+    ? `<span class="msg-check${checked ? ' on' : ''}">${icon('check', 12)}</span>`
+    : `<span class="avatar sm" style="--hue:${hue}">${esc(initial)}</span>`;
+  const side = checking
+    ? '<span class="msg-dot"></span>'
+    : `<div class="msg-actions">
+        <button class="msg-star" data-star="${m.id}" title="${esc(t('msg.star'))}" aria-label="${esc(t('msg.star'))}">${icon('star', 15, !!m.flagged)}</button>
+        <button class="msg-delete" data-del="${m.id}" title="${esc(t('msg.delete'))}" aria-label="${esc(t('msg.delete'))}">${icon('trash', 15)}</button>
+      </div>
+      <span class="msg-dot"></span>`;
+  return `<div class="msg${m.seen ? '' : ' unread'}${m.flagged ? ' starred' : ''}${active ? ' selected' : ''}${checked ? ' checked' : ''}" data-id="${m.id}" role="listitem" tabindex="0"${checking ? ` aria-selected="${checked}"` : ''}>
+    ${lead}
     <div class="msg-main">
       <div class="msg-top"><span class="msg-sender">${esc(name)}</span>${isCrossAccountView() ? acctChip(m.accountId) : ''}<time>${fmtDate(m.date)}</time></div>
       <div class="msg-subject">${esc(m.subject || t('msg.noSubject'))}</div>
       <div class="msg-snippet">${esc(m.snippet || '')}</div>
       ${m.hasAttachments ? `<span class="msg-chip">${icon('paperclip', 11)} ${esc(t('msg.attachment'))}</span>` : ''}
     </div>
-    <div class="msg-side">
-      <div class="msg-actions">
-        <button class="msg-star" data-star="${m.id}" title="${esc(t('msg.star'))}" aria-label="${esc(t('msg.star'))}">${icon('star', 15, !!m.flagged)}</button>
-        <button class="msg-delete" data-del="${m.id}" title="${esc(t('msg.delete'))}" aria-label="${esc(t('msg.delete'))}">${icon('trash', 15)}</button>
-      </div>
-      <span class="msg-dot"></span>
-    </div>
+    <div class="msg-side">${side}</div>
   </div>`;
 }
 
@@ -1544,16 +1588,26 @@ function groupRow(g) {
   const name = g.name || g.address || t('msg.noSender');
   const initial = name.trim().charAt(0).toUpperCase();
   const active = state.currentGroup === g.key;
-  return `<div class="group-row${g.unread ? ' unread' : ''}${active ? ' selected' : ''}" data-gkey="${esc(g.key)}" role="listitem" tabindex="0">
+  const checking = state.selectMode;
+  let checked = false;
+  let partial = false;
+  if (checking) {
+    const sel = g.msgs.reduce((n, m) => n + (state.selected.has(m.id) ? 1 : 0), 0);
+    checked = sel === g.msgs.length;
+    partial = sel > 0 && !checked;
+  }
+  const side = checking
+    ? `<span class="msg-check${checked ? ' on' : ''}${partial ? ' partial' : ''}" role="checkbox" aria-checked="${checked ? 'true' : partial ? 'mixed' : 'false'}">${icon('check', 12)}</span>
+      <span class="msg-dot"></span>`
+    : `<span class="group-chip" title="${esc(t('group.count', { n: g.msgs.length }))}">${g.msgs.length}</span>
+      <span class="msg-dot"></span>`;
+  return `<div class="group-row${g.unread ? ' unread' : ''}${active ? ' selected' : ''}${checked ? ' checked' : ''}${checking ? ' selecting' : ''}" data-gkey="${esc(g.key)}" role="listitem" tabindex="0"${checking ? ` aria-selected="${checked}"` : ''}>
     <span class="avatar sm" style="--hue:${g.hue}">${esc(initial)}</span>
     <div class="msg-main">
       <div class="msg-top"><span class="msg-sender">${esc(name)}</span><time>${fmtDate(g.latest.date)}</time></div>
       <div class="msg-subject">${esc(g.latest.subject || t('msg.noSubject'))}</div>
     </div>
-    <div class="msg-side">
-      <span class="group-chip" title="${esc(t('group.count', { n: g.msgs.length }))}">${g.msgs.length}</span>
-      <span class="msg-dot"></span>
-    </div>
+    <div class="msg-side">${side}</div>
   </div>`;
 }
 
@@ -1589,6 +1643,7 @@ function renderGroupView() {
   const summary = g.unread
     ? t('group.countUnread', { n: g.msgs.length, unread: g.unread })
     : t('group.count', { n: g.msgs.length });
+  const checking = state.groupSelectMode;
   const view = $('reader-view');
   view.innerHTML = `
     <div class="group-view">
@@ -1599,16 +1654,49 @@ function renderGroupView() {
           <div class="group-name"><strong>${esc(name)}</strong>${g.address && g.address.toLowerCase() !== name.toLowerCase() ? `<span class="addr">&lt;${esc(g.address)}&gt;</span>` : ''}</div>
           <div class="group-summary">${esc(summary)}</div>
         </div>
+        ${checking ? '' : `<button class="icon-btn group-select-btn" id="btn-group-select" title="${esc(t('list.select'))}" aria-label="${esc(t('list.select'))}">${icon('select', 17)}</button>`}
       </div>
       <div class="gmsg-list">${g.msgs.map(gmsgRow).join('')}</div>
+      ${checking ? `
+      <div class="bulk-bar group-bulk">
+        <label class="bulk-all">
+          <input type="checkbox" id="group-bulk-all">
+          <span>${esc(t('bulk.selectAll'))}</span>
+        </label>
+        <span id="group-bulk-count" class="bulk-count"></span>
+        <div class="bulk-actions">
+          <button type="button" id="group-bulk-cancel" class="text-btn">${esc(t('common.cancel'))}</button>
+          <button type="button" id="group-bulk-del-perm" class="text-btn danger" disabled></button>
+          <button type="button" id="group-bulk-del" class="primary-btn" disabled></button>
+        </div>
+      </div>` : ''}
     </div>`;
   $('btn-group-back')?.addEventListener('click', () => {
     document.body.classList.remove('reading');
     closeReader();
     renderMessages();
   });
+  view.querySelector('#btn-group-select')?.addEventListener('click', enterGroupSelectMode);
+  if (checking) {
+    view.querySelector('#group-bulk-all').addEventListener('change', (ev) => {
+      if (ev.target.checked) {
+        for (const m of g.msgs) state.selected.add(m.id);
+      } else {
+        state.selected.clear();
+      }
+      renderGroupView();
+    });
+    view.querySelector('#group-bulk-cancel').addEventListener('click', exitGroupSelectMode);
+    view.querySelector('#group-bulk-del').addEventListener('click', () => requestBulkDelete(false));
+    view.querySelector('#group-bulk-del-perm').addEventListener('click', () => requestBulkDelete(true));
+    updateGroupSelectUI();
+  }
   view.querySelectorAll('.gmsg').forEach((row) => {
     row.addEventListener('click', (ev) => {
+      if (state.groupSelectMode) {
+        toggleGroupMsgSelected(Number(row.dataset.gmid));
+        return;
+      }
       if (ev.target.closest('[data-star]') || ev.target.closest('[data-del]')) return;
       toggleGroupMsg(Number(row.dataset.gmid));
     });
@@ -1630,18 +1718,22 @@ function renderGroupView() {
 
 function gmsgRow(m) {
   const open = state.openMsgId === m.id;
-  return `<div class="gmsg${m.seen ? '' : ' unread'}${m.flagged ? ' starred' : ''}${open ? ' open' : ''}" data-gmid="${m.id}" role="listitem" tabindex="0">
+  const checking = state.groupSelectMode;
+  const checked = checking && state.selected.has(m.id);
+  const side = checking
+    ? `<span class="msg-check${checked ? ' on' : ''}" role="checkbox" aria-checked="${checked}">${icon('check', 12)}</span>
+      <span class="msg-dot"></span>`
+    : `<div class="msg-actions">
+        <button class="msg-star" data-star="${m.id}" title="${esc(t('msg.star'))}" aria-label="${esc(t('msg.star'))}">${icon('star', 15, !!m.flagged)}</button>
+        <button class="msg-delete" data-del="${m.id}" title="${esc(t('msg.delete'))}" aria-label="${esc(t('msg.delete'))}">${icon('trash', 15)}</button>
+      </div>
+      <span class="msg-dot"></span>`;
+  return `<div class="gmsg${m.seen ? '' : ' unread'}${m.flagged ? ' starred' : ''}${open ? ' open' : ''}${checked ? ' checked' : ''}" data-gmid="${m.id}" role="listitem" tabindex="0"${checking ? ` aria-selected="${checked}"` : ''}>
     <div class="msg-main">
       <div class="msg-top"><span class="msg-subject">${esc(m.subject || t('msg.noSubject'))}</span>${isCrossAccountView() ? acctChip(m.accountId) : ''}<time>${fmtDate(m.date)}</time></div>
       <div class="msg-snippet">${esc(m.snippet || '')}</div>
     </div>
-    <div class="msg-side">
-      <div class="msg-actions">
-        <button class="msg-star" data-star="${m.id}" title="${esc(t('msg.star'))}" aria-label="${esc(t('msg.star'))}">${icon('star', 15, !!m.flagged)}</button>
-        <button class="msg-delete" data-del="${m.id}" title="${esc(t('msg.delete'))}" aria-label="${esc(t('msg.delete'))}">${icon('trash', 15)}</button>
-      </div>
-      <span class="msg-dot"></span>
-    </div>
+    <div class="msg-side">${side}</div>
   </div>`;
 }
 
@@ -1957,6 +2049,219 @@ function afterDelete(msg) {
   updateMoreButton();
 }
 
+// ---------- bulk selection ----------
+
+function resetSelect() {
+  state.selectMode = false;
+  state.groupSelectMode = false;
+  state.selected.clear();
+  updateSelectUI();
+}
+
+function enterSelectMode() {
+  if (state.selectMode || !state.messages.length) return;
+  if (state.groupSelectMode) exitGroupSelectMode();
+  state.selectMode = true;
+  state.selected.clear();
+  renderMessages();
+  updateSelectUI();
+}
+
+function exitSelectMode() {
+  if (!state.selectMode) return;
+  resetSelect();
+  renderMessages();
+}
+
+function updateSelectUI() {
+  $('btn-select').classList.toggle('active', state.selectMode);
+  $('bulk-bar').hidden = !state.selectMode;
+  if (!state.selectMode) return;
+  const n = state.selected.size;
+  const all = state.messages.length > 0 && state.messages.every((m) => state.selected.has(m.id));
+  $('bulk-all').checked = all;
+  $('bulk-all').indeterminate = n > 0 && !all;
+  $('bulk-count').textContent = t('bulk.selected', { n });
+  $('bulk-delete').disabled = n === 0 || state.bulkRunning;
+  $('bulk-delete-permanent').disabled = n === 0 || state.bulkRunning;
+  $('bulk-delete').textContent = n ? t('bulk.delete', { n }) : t('msg.delete');
+  $('bulk-delete-permanent').textContent = n ? t('bulk.deletePermanent', { n }) : t('msg.deletePermanent');
+}
+
+function toggleSelected(id) {
+  const row = document.querySelector(`.msg[data-id="${id}"]`);
+  const on = !state.selected.has(id);
+  if (on) state.selected.add(id); else state.selected.delete(id);
+  if (row) {
+    row.classList.toggle('checked', on);
+    row.setAttribute('aria-selected', String(on));
+    row.querySelector('.msg-check')?.classList.toggle('on', on);
+  }
+  updateSelectUI();
+}
+
+function toggleGroupSelected(key) {
+  const g = groupMessages().find((x) => x.key === key);
+  if (!g) return;
+  const allOn = g.msgs.every((m) => state.selected.has(m.id));
+  for (const m of g.msgs) {
+    if (allOn) state.selected.delete(m.id); else state.selected.add(m.id);
+  }
+  renderMessages();
+  // Keep keyboard focus on the same row after the re-render.
+  document.querySelector(`.group-row[data-gkey="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+  updateSelectUI();
+}
+
+// Selection inside the group view (right pane); it shares state.selected with
+// the list selection but the two modes are mutually exclusive.
+function enterGroupSelectMode() {
+  if (!state.currentGroup || !currentGroup()) return;
+  if (state.selectMode) exitSelectMode();
+  state.groupSelectMode = true;
+  state.selected.clear();
+  state.openMsgId = null;
+  state.openMsg = null;
+  state.readerSeq++;
+  renderGroupView();
+}
+
+function exitGroupSelectMode() {
+  if (!state.groupSelectMode) return;
+  state.groupSelectMode = false;
+  state.selected.clear();
+  renderGroupView();
+}
+
+function updateGroupSelectUI() {
+  const bar = $('reader-view').querySelector('.group-bulk');
+  if (!bar) return;
+  const g = currentGroup();
+  if (!g) return;
+  const n = g.msgs.filter((m) => state.selected.has(m.id)).length;
+  const all = g.msgs.length > 0 && n === g.msgs.length;
+  bar.querySelector('#group-bulk-all').checked = all;
+  bar.querySelector('#group-bulk-all').indeterminate = n > 0 && !all;
+  bar.querySelector('#group-bulk-count').textContent = t('bulk.selected', { n });
+  const del = bar.querySelector('#group-bulk-del');
+  const delp = bar.querySelector('#group-bulk-del-perm');
+  del.disabled = n === 0 || state.bulkRunning;
+  delp.disabled = n === 0 || state.bulkRunning;
+  del.textContent = n ? t('bulk.delete', { n }) : t('msg.delete');
+  delp.textContent = n ? t('bulk.deletePermanent', { n }) : t('msg.deletePermanent');
+}
+
+function toggleGroupMsgSelected(id) {
+  const row = document.querySelector(`.gmsg[data-gmid="${id}"]`);
+  const on = !state.selected.has(id);
+  if (on) state.selected.add(id); else state.selected.delete(id);
+  if (row) {
+    row.classList.toggle('checked', on);
+    row.setAttribute('aria-selected', String(on));
+    row.querySelector('.msg-check')?.classList.toggle('on', on);
+  }
+  updateGroupSelectUI();
+}
+
+function toggleSelectAll() {
+  if ($('bulk-all').checked) {
+    for (const m of state.messages) state.selected.add(m.id);
+  } else {
+    state.selected.clear();
+  }
+  renderMessages();
+  updateSelectUI();
+}
+
+function selectedMessages() {
+  return state.messages.filter((m) => state.selected.has(m.id));
+}
+
+function requestBulkDelete(forcePermanent) {
+  const msgs = selectedMessages();
+  if (!msgs.length || state.bulkRunning) return;
+  const permanentMsgs = forcePermanent ? msgs : msgs.filter(messageInTrash);
+  const trashMsgs = forcePermanent ? [] : msgs.filter((m) => !messageInTrash(m));
+  let body;
+  if (!trashMsgs.length) {
+    body = t('bulk.confirmPermanent', { n: msgs.length });
+  } else if (!permanentMsgs.length) {
+    body = t('bulk.confirmTrash', { n: msgs.length });
+  } else {
+    body = t('bulk.confirmMixed', { n: msgs.length, permanent: permanentMsgs.length, rest: trashMsgs.length });
+  }
+  confirmModal({
+    title: t('bulk.confirmTitle', { n: msgs.length }),
+    body,
+    confirmLabel: trashMsgs.length ? t('msg.delete') : t('msg.deletePermanent'),
+  }, () => runBulkDelete(msgs, forcePermanent));
+}
+
+// Remove one deleted message from the local list and counters without any
+// rendering; runBulkDelete renders once at the end instead of per message.
+function removeDeletedLocal(msg) {
+  const idx = state.messages.findIndex((m) => m.id === msg.id);
+  if (idx >= 0) state.messages.splice(idx, 1);
+  state.listFetched = Math.max(0, state.listFetched - 1);
+  const mb = (state.mailboxes.get(msg.accountId) || []).find((m) => m.id === msg.mailboxId);
+  if (mb) {
+    mb.total = Math.max(0, (mb.total || 0) - 1);
+    if (!msg.seen) mb.unread = Math.max(0, (mb.unread || 0) - 1);
+    if (state.sel && state.sel.mailbox && state.sel.mailbox.id === mb.id) state.sel.mailbox = mb;
+  }
+  const acc = accountFor(msg.accountId);
+  if (acc && !msg.seen) acc.unread = Math.max(0, (acc.unread || 0) - 1);
+  state.selected.delete(msg.id);
+}
+
+async function runBulkDelete(msgs, forcePermanent) {
+  state.bulkRunning = true;
+  updateSelectUI();
+  const allPermanent = forcePermanent || msgs.every(messageInTrash);
+  const progressKey = allPermanent ? 'bulk.progressPermanent' : 'bulk.progress';
+  const progress = progressModal(
+    t(allPermanent ? 'bulk.progressTitlePermanent' : 'bulk.progressTitle'),
+    msgs.length,
+    progressKey
+  );
+  let done = 0;
+  let failed = 0;
+  let firstErr = '';
+  for (let i = 0; i < msgs.length; i++) {
+    const m = msgs[i];
+    const permanent = forcePermanent || messageInTrash(m);
+    $('bulk-count').textContent = t(progressKey, { done: i, total: msgs.length });
+    try {
+      await api(`/api/messages/${m.id}${permanent ? '?permanent=true' : ''}`, { method: 'DELETE' });
+      done++;
+      removeDeletedLocal(m);
+    } catch (err) {
+      failed++;
+      if (!firstErr) firstErr = err.message;
+    }
+    progress.set(done + failed);
+  }
+  progress.close();
+  state.bulkRunning = false;
+  if (state.openMsgId && !state.messages.some((m) => m.id === state.openMsgId)) {
+    state.openMsgId = null;
+    state.openMsg = null;
+    state.readerSeq++;
+  }
+  if (state.current && state.current.id && !state.messages.some((m) => m.id === state.current.id)) {
+    closeReader();
+    document.body.classList.remove('reading');
+  }
+  resetSelect();
+  renderSidebar();
+  updateMailboxSub();
+  renderMessages();
+  if (state.currentGroup) renderGroupView();
+  updateMoreButton();
+  if (done) toast(t(allPermanent ? 'bulk.deletedPermanent' : 'bulk.deleted', { n: done }), 'success');
+  if (failed) toast(t('bulk.failed', { n: failed, error: firstErr }), 'error');
+}
+
 // ---------- reply compose ----------
 
 const MAX_QUOTE_CHARS = 20000;
@@ -2221,6 +2526,29 @@ function closeModal() {
   const root = $('modal-root');
   root.hidden = true;
   root.innerHTML = '';
+}
+
+function progressModal(title, total, textKey) {
+  const root = $('modal-root');
+  root.innerHTML = `
+    <div class="modal-overlay">
+      <div class="modal confirm progress-modal" role="alertdialog" aria-modal="true" aria-labelledby="progress-title">
+        <div class="modal-head"><h2 id="progress-title">${esc(title)}</h2></div>
+        <div class="modal-body">
+          <p class="confirm-text" id="progress-text"></p>
+          <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+        </div>
+      </div>
+    </div>`;
+  root.hidden = false;
+  const text = $('progress-text');
+  const fill = $('progress-fill');
+  const set = (done) => {
+    text.textContent = t(textKey, { done, total });
+    fill.style.width = (total ? Math.round((done / total) * 100) : 0) + '%';
+  };
+  set(0);
+  return { set, close: closeModal };
 }
 
 function closeReplyCompose() {
@@ -3414,6 +3742,8 @@ function closeSettings() {
 
 function changeLang(lang) {
   if (!$('modal-root').hidden) closeModal();
+  if (state.selectMode) exitSelectMode();
+  if (state.groupSelectMode) exitGroupSelectMode();
   state.lang = lang === 'zh' ? 'zh' : 'en';
   localStorage.setItem('pigeon.lang', state.lang);
   applyLang();
@@ -3540,6 +3870,13 @@ function bindStatic() {
     openNewCompose();
   });
   $('btn-sync').addEventListener('click', (ev) => syncCurrent(ev.currentTarget));
+  $('btn-select').addEventListener('click', () => {
+    if (state.selectMode) exitSelectMode(); else enterSelectMode();
+  });
+  $('bulk-cancel').addEventListener('click', exitSelectMode);
+  $('bulk-all').addEventListener('change', toggleSelectAll);
+  $('bulk-delete').addEventListener('click', () => requestBulkDelete(false));
+  $('bulk-delete-permanent').addEventListener('click', () => requestBulkDelete(true));
   $('btn-more').addEventListener('click', () => loadMore());
   $('btn-menu').addEventListener('click', () => document.body.classList.toggle('sidebar-open'));
   $('sidebar-scrim').addEventListener('click', () => document.body.classList.remove('sidebar-open'));
@@ -3613,7 +3950,7 @@ function bindStatic() {
   document.addEventListener('keydown', (ev) => {
     if (ev.key !== 'Escape') return;
     if (!$('modal-root').hidden) {
-      closeModal();
+      if (!state.bulkRunning) closeModal();
       return;
     }
     if (!$('settings-overlay').hidden) {
@@ -3623,6 +3960,14 @@ function bindStatic() {
     }
     if (!$('setup-overlay').hidden && !state.setupFirstRun) {
       hideSetup();
+      return;
+    }
+    if (state.selectMode && !state.bulkRunning) {
+      exitSelectMode();
+      return;
+    }
+    if (state.groupSelectMode && !state.bulkRunning) {
+      exitGroupSelectMode();
       return;
     }
     if (isSearching()) exitSearch();
@@ -3653,6 +3998,20 @@ function bindStatic() {
     if (!$('setup-overlay').hidden || !$('settings-overlay').hidden || !$('auth-overlay').hidden || !$('modal-root').hidden || $('app').hidden) return;
     const el = document.activeElement;
     if (el && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')) return;
+    if (state.selectMode) {
+      if (state.selected.size) {
+        ev.preventDefault();
+        requestBulkDelete(false);
+      }
+      return;
+    }
+    if (state.groupSelectMode) {
+      if (state.selected.size) {
+        ev.preventDefault();
+        requestBulkDelete(false);
+      }
+      return;
+    }
     const target = state.current || (state.currentGroup ? state.openMsg : null);
     if (!target) return;
     ev.preventDefault();
@@ -3660,6 +4019,19 @@ function bindStatic() {
   });
 
   $('message-list').addEventListener('click', (ev) => {
+    if (state.selectMode) {
+      const groupCheck = ev.target.closest('.group-row .msg-check');
+      if (groupCheck) {
+        toggleGroupSelected(groupCheck.closest('.group-row').dataset.gkey);
+        return;
+      }
+      const row = ev.target.closest('.msg');
+      if (row) {
+        toggleSelected(Number(row.dataset.id));
+        return;
+      }
+      // Group rows without a checkbox click keep their normal open behavior.
+    }
     const star = ev.target.closest('[data-star]');
     if (star) {
       ev.stopPropagation();
@@ -3684,6 +4056,20 @@ function bindStatic() {
   $('message-list').addEventListener('keydown', (ev) => {
     if (ev.key !== 'Enter' && ev.key !== ' ') return;
     if (ev.target.closest('button')) return;
+    if (state.selectMode) {
+      const grow = ev.target.closest('.group-row');
+      if (grow) {
+        ev.preventDefault();
+        toggleGroupSelected(grow.dataset.gkey);
+        return;
+      }
+      const row = ev.target.closest('.msg');
+      if (row) {
+        ev.preventDefault();
+        toggleSelected(Number(row.dataset.id));
+      }
+      return;
+    }
     const group = ev.target.closest('[data-gkey]');
     if (group) {
       ev.preventDefault();
@@ -3702,6 +4088,9 @@ function bindStatic() {
   $('auth-form').addEventListener('submit', submitAuth);
   $('btn-compose').querySelector('.btn-icon').innerHTML = icon('pen', 15);
   $('btn-compose-mobile').innerHTML = icon('pen', 17);
+  $('btn-select').innerHTML = icon('select', 17);
+  $('btn-sync').innerHTML = icon('refresh', 17);
+  $('btn-menu').innerHTML = icon('menu', 17);
   $('reader-empty').querySelector('.empty-art').innerHTML = icon('mail', 40);
 
   $('btn-toggle-password').addEventListener('click', () => {

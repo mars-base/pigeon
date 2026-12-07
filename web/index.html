@@ -50,6 +50,7 @@
       <div class="list-tools">
         <button id="btn-compose-mobile" type="button" class="primary-btn only-mobile" title="Compose" aria-label="Compose" data-i18n-title="sidebar.compose" data-i18n-aria="sidebar.compose"></button>
         <button id="btn-sync" class="icon-btn" title="Sync this mailbox" aria-label="Sync this mailbox" data-i18n-title="list.syncMailbox" data-i18n-aria="list.syncMailbox"></button>
+        <button id="btn-select" class="icon-btn" title="Select messages" aria-label="Select messages" data-i18n-title="list.select" data-i18n-aria="list.select"></button>
       </div>
     </header>
 
@@ -89,6 +90,18 @@
     </div>
 
     <div id="message-list" class="message-list" role="list"></div>
+    <div id="bulk-bar" class="bulk-bar" hidden>
+      <label class="bulk-all">
+        <input type="checkbox" id="bulk-all">
+        <span data-i18n="bulk.selectAll">Select all</span>
+      </label>
+      <span id="bulk-count" class="bulk-count"></span>
+      <div class="bulk-actions">
+        <button type="button" id="bulk-cancel" class="text-btn" data-i18n="common.cancel">Cancel</button>
+        <button type="button" id="bulk-delete-permanent" class="text-btn danger" disabled></button>
+        <button type="button" id="bulk-delete" class="primary-btn" disabled></button>
+      </div>
+    </div>
     <div class="list-foot">
       <button id="btn-more" class="ghost-btn" hidden data-i18n="list.loadMore">Load more</button>
     </div>

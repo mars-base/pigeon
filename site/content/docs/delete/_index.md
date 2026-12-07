@@ -27,6 +27,32 @@ confirmation because it cannot be undone. When the account has no Trash
 mailbox the request fails with `code: "no_trash"`; the UI then asks whether to
 delete the message permanently and retries with `permanent=true`.
 
+### Bulk actions
+
+Click the select button in the list toolbar to enter selection mode. Rows show
+checkboxes instead of avatars — click a row (or press Enter/Space) to toggle
+it, and the checkbox in the bottom bar selects every message in the list.
+The bar shows the selection count and offers two actions: **Delete** moves the
+selected messages to Trash (any that already live there are deleted
+permanently), while **Delete permanently** skips Trash and removes all of them
+from the server outright — handy for clearing out accumulated newsletter mail.
+Both actions ask for confirmation first. Messages are deleted one API call at
+a time; a progress dialog in the middle of the screen tracks the run —
+labelled Deleting for Trash moves and Permanently deleting for server-side
+removal — and closes itself when done, followed by a toast summarizing
+successes or failures.
+Press Esc to leave selection mode. With sender grouping on, selection mode
+keeps the grouped list: each sender row shows a checkbox on the right that
+selects every message from that sender at once (a partially selected group
+shows a dash). Clicking the rest of a group row still opens the group, and the
+select-all checkbox in the bottom bar covers every message in the list.
+
+Opening a group also shows a select button at the top of the message list in
+the reader pane. That selection applies only to the messages of the open
+group: tick individual messages or select the whole group, then use the
+Delete / Delete permanently buttons in the bar at the bottom of the group
+view. The list on the left is untouched.
+
 ## Move to Trash or delete permanently
 
 `DELETE /api/messages/{id}`
