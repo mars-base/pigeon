@@ -140,6 +140,14 @@ const I18N = {
     'compose.sending': 'Sending…',
     'compose.sent': 'Reply sent',
     'compose.sendFailed': 'Failed to send: {error}',
+    'compose.saveDraft': 'Save draft',
+    'compose.savingDraft': 'Saving…',
+    'compose.draftSaved': 'Draft saved',
+    'compose.draftFailed': 'Failed to save draft: {error}',
+    'compose.noDrafts': 'This account has no Drafts mailbox',
+    'compose.editTitle': 'Edit draft',
+    'compose.attachRestoreFailed': 'Could not restore attachment {name}',
+    'reader.editDraft': 'Continue editing',
     'compose.noRecipient': 'Enter a recipient email address',
     'compose.quoteMarker': 'On {date}, {from} wrote:',
     'compose.quoteTruncated': '… (truncated)',
@@ -412,6 +420,14 @@ const I18N = {
     'compose.sending': '发送中…',
     'compose.sent': '回复已发送',
     'compose.sendFailed': '发送失败：{error}',
+    'compose.saveDraft': '保存草稿',
+    'compose.savingDraft': '保存中…',
+    'compose.draftSaved': '草稿已保存',
+    'compose.draftFailed': '保存草稿失败：{error}',
+    'compose.noDrafts': '该账号没有草稿箱',
+    'compose.editTitle': '编辑草稿',
+    'compose.attachRestoreFailed': '无法恢复附件 {name}',
+    'reader.editDraft': '继续编辑',
     'compose.noRecipient': '请填写收件人邮箱地址',
     'compose.quoteMarker': '在 {date}，{from} 写道：',
     'compose.quoteTruncated': '……（已截断）',
@@ -1836,6 +1852,7 @@ function readerMarkup(msg, { embedded = false } = {}) {
   const to = (msg.to || []).map((a) => a.name || a.address).filter(Boolean).join(', ');
   const cc = (msg.cc || []).map((a) => a.name || a.address).filter(Boolean).join(', ');
   const replyAll = canReplyAll(msg);
+  const draft = messageInDrafts(msg);
   const hue = (msg.id * 53) % 360;
   const initial = fromName.trim().charAt(0).toUpperCase();
   const delTitle = messageInTrash(msg) ? t('msg.deletePermanent') : t('msg.delete');
@@ -1883,8 +1900,10 @@ function readerMarkup(msg, { embedded = false } = {}) {
         </span>
         <span class="reader-date">${fmtFull(msg.date)}</span>
         <div class="reader-reply-group">
-          <button type="button" class="ghost-btn reader-reply btn-reply" title="${esc(t('reader.reply'))}" aria-label="${esc(t('reader.reply'))}">${icon('reply', 14)}<span>${esc(t('reader.reply'))}</span></button>
-          ${replyAll ? `<button type="button" class="ghost-btn reader-reply btn-reply-all" title="${esc(t('reader.replyAll'))}" aria-label="${esc(t('reader.replyAll'))}">${icon('replyAll', 14)}<span>${esc(t('reader.replyAll'))}</span></button>` : ''}
+          ${draft
+            ? `<button type="button" class="ghost-btn reader-reply btn-edit-draft" title="${esc(t('reader.editDraft'))}" aria-label="${esc(t('reader.editDraft'))}">${icon('pen', 14)}<span>${esc(t('reader.editDraft'))}</span></button>`
+            : `<button type="button" class="ghost-btn reader-reply btn-reply" title="${esc(t('reader.reply'))}" aria-label="${esc(t('reader.reply'))}">${icon('reply', 14)}<span>${esc(t('reader.reply'))}</span></button>
+          ${replyAll ? `<button type="button" class="ghost-btn reader-reply btn-reply-all" title="${esc(t('reader.replyAll'))}" aria-label="${esc(t('reader.replyAll'))}">${icon('replyAll', 14)}<span>${esc(t('reader.replyAll'))}</span></button>` : ''}`}
         </div>
       </div>
     </div>
@@ -1905,6 +1924,7 @@ function bindReaderEvents(root, msg, rerender) {
   root.querySelector('.btn-reader-star')?.addEventListener('click', () => toggleStar(msg.id));
   root.querySelector('.btn-reply')?.addEventListener('click', () => openReplyCompose(msg));
   root.querySelector('.btn-reply-all')?.addEventListener('click', () => openReplyCompose(msg, { all: true }));
+  root.querySelector('.btn-edit-draft')?.addEventListener('click', () => openDraftCompose(msg));
   root.querySelector('.btn-show-images')?.addEventListener('click', () => {
     state.allowImages = true;
     rerender();
@@ -1922,6 +1942,12 @@ function messageInTrash(msg) {
   if (!msg || !msg.mailboxId) return false;
   const mb = (state.mailboxes.get(msg.accountId) || []).find((m) => m.id === msg.mailboxId);
   return !!mb && (mb.attrs || []).some((a) => a.toLowerCase() === '\\trash');
+}
+
+function messageInDrafts(msg) {
+  if (!msg || !msg.mailboxId) return false;
+  const mb = (state.mailboxes.get(msg.accountId) || []).find((m) => m.id === msg.mailboxId);
+  return !!mb && (mb.attrs || []).some((a) => a.toLowerCase() === '\\drafts');
 }
 
 function confirmModal({ title, body, confirmLabel }, onConfirm) {
@@ -2280,6 +2306,25 @@ function readFileBase64(file) {
   });
 }
 
+// Base64-encode the picked files for the send/draft payload; null means a
+// file failed and the toast is already shown.
+async function encodeAttachments(files) {
+  const encoded = [];
+  for (const file of files) {
+    let content;
+    try {
+      content = await readFileBase64(file);
+    } catch {
+      toast(t('compose.attachReadFailed', { name: file.name }), 'error');
+      return null;
+    }
+    const item = { filename: file.name, content };
+    if (file.type) item.contentType = file.type;
+    encoded.push(item);
+  }
+  return encoded;
+}
+
 function parseAddressList(raw) {
   const out = [];
   const pushSegment = (seg) => {
@@ -2406,6 +2451,7 @@ function openReplyCompose(msg, { all = false } = {}) {
           <div class="modal-foot">
             <input type="file" id="reply-files" multiple hidden>
             <button type="button" class="text-btn compose-attach-btn" id="reply-attach" title="${esc(t('compose.attach'))}" aria-label="${esc(t('compose.attach'))}">${icon('paperclip', 15)}<span>${esc(t('compose.attach'))}</span></button>
+            <button type="button" class="text-btn" id="reply-save-draft">${esc(t('compose.saveDraft'))}</button>
             <button type="button" class="text-btn" id="reply-cancel">${esc(t('common.cancel'))}</button>
             <button type="submit" class="primary-btn" id="reply-send">${esc(t('compose.send'))}</button>
           </div>
@@ -2519,7 +2565,31 @@ function openReplyCompose(msg, { all = false } = {}) {
   });
   $('reply-close').addEventListener('click', closeReplyCompose);
   $('reply-cancel').addEventListener('click', closeReplyCompose);
-  $('reply-form').addEventListener('submit', (ev) => submitReply(msg, attachments, ev));
+
+  const sendBtn = $('reply-send');
+  const cancelBtn = $('reply-cancel');
+  const saveDraftBtn = $('reply-save-draft');
+
+  function setBusy(busy, action = 'send') {
+    sendBtn.disabled = busy;
+    cancelBtn.disabled = busy;
+    attachBtn.disabled = busy;
+    saveDraftBtn.disabled = busy;
+    ccAddBtn.disabled = busy;
+    document.querySelectorAll('#reply-cc-list .cc-remove-btn').forEach((b) => { b.disabled = busy; });
+    document.querySelectorAll('#reply-attachments .compose-att-remove').forEach((b) => { b.disabled = busy; });
+    sendBtn.textContent = busy && action !== 'draft' ? t('compose.sending') : t('compose.send');
+    saveDraftBtn.textContent = busy && action === 'draft' ? t('compose.savingDraft') : t('compose.saveDraft');
+  }
+
+  saveDraftBtn.addEventListener('click', () => {
+    if (sendBtn.disabled) return;
+    saveDraft(msg.accountId, async () => {
+      const collected = await collectReplyPayload(msg, attachments);
+      return collected ? collected.payload : null;
+    }, { setBusy });
+  });
+  $('reply-form').addEventListener('submit', (ev) => submitReply(msg, attachments, ev, setBusy));
 }
 
 function closeModal() {
@@ -2555,18 +2625,11 @@ function closeReplyCompose() {
   closeModal();
 }
 
-async function submitReply(msg, attachments, ev) {
-  ev.preventDefault();
+async function collectReplyPayload(msg, attachments) {
   const toList = parseAddressList($('reply-to').value);
   $('reply-to').value = toList.join(', ');
-  if (!toList.length) {
-    toast(t('compose.noRecipient'), 'error');
-    $('reply-to').focus();
-    return;
-  }
-  const ccInputs = Array.from(document.querySelectorAll('#reply-cc-list .reply-cc-input'));
   const ccRaw = [];
-  for (const input of ccInputs) {
+  for (const input of document.querySelectorAll('#reply-cc-list .reply-cc-input')) {
     const parsed = parseAddressList(input.value);
     input.value = parsed.join(', ');
     ccRaw.push(...parsed);
@@ -2574,50 +2637,40 @@ async function submitReply(msg, attachments, ev) {
   const ccList = uniqueAddresses(ccRaw);
   const subject = trimInput($('reply-subject').value);
   $('reply-subject').value = subject;
-  const text = $('reply-text').value;
-  const sendBtn = $('reply-send');
-  const cancelBtn = $('reply-cancel');
-  const attachBtn = $('reply-attach');
-  const ccAddBtn = $('reply-cc-add');
-  if (sendBtn.disabled) return;
-  const setBusy = (busy) => {
-    sendBtn.disabled = busy;
-    cancelBtn.disabled = busy;
-    attachBtn.disabled = busy;
-    if (ccAddBtn) ccAddBtn.disabled = busy;
-    document.querySelectorAll('#reply-cc-list .cc-remove-btn').forEach((b) => { b.disabled = busy; });
-    document.querySelectorAll('#reply-attachments .compose-att-remove').forEach((b) => { b.disabled = busy; });
-    sendBtn.textContent = busy ? t('compose.sending') : t('compose.send');
-  };
-  setBusy(true);
+  const payload = { to: toList, subject, text: $('reply-text').value };
+  if (ccList.length) payload.cc = ccList;
+  if (msg.messageId) payload.inReplyTo = msg.messageId;
+  if (attachments.length) {
+    const encoded = await encodeAttachments(attachments);
+    if (!encoded) return null;
+    if (encoded.length) payload.attachments = encoded;
+  }
+  return { payload, toList };
+}
+
+async function submitReply(msg, attachments, ev, setBusy) {
+  ev.preventDefault();
+  if ($('reply-send').disabled) return;
+  setBusy(true, 'send');
+  const collected = await collectReplyPayload(msg, attachments);
+  if (!collected) {
+    setBusy(false);
+    return;
+  }
+  if (!collected.toList.length) {
+    setBusy(false);
+    toast(t('compose.noRecipient'), 'error');
+    $('reply-to').focus();
+    return;
+  }
   try {
-    const payload = { to: toList, subject, text };
-    if (ccList.length) payload.cc = ccList;
-    if (msg.messageId) payload.inReplyTo = msg.messageId;
-    if (attachments.length) {
-      const encoded = [];
-      for (const file of attachments) {
-        let content;
-        try {
-          content = await readFileBase64(file);
-        } catch {
-          toast(t('compose.attachReadFailed', { name: file.name }), 'error');
-          if (document.contains(sendBtn)) setBusy(false);
-          return;
-        }
-        const item = { filename: file.name, content };
-        if (file.type) item.contentType = file.type;
-        encoded.push(item);
-      }
-      payload.attachments = encoded;
-    }
-    await api(`/api/accounts/${msg.accountId}/send`, { method: 'POST', body: payload });
+    await api(`/api/accounts/${msg.accountId}/send`, { method: 'POST', body: collected.payload });
     toast(t('compose.sent'), 'success');
     closeReplyCompose();
     syncSentCopy(msg.accountId);
   } catch (err) {
     toast(t('compose.sendFailed', { error: err.message }), 'error');
-    if (document.contains(sendBtn)) setBusy(false);
+    setBusy(false);
   }
 }
 
@@ -2641,19 +2694,92 @@ async function syncSentCopy(accountId) {
   }
 }
 
+async function syncDrafts(accountId) {
+  const mbs = state.mailboxes.get(accountId) || [];
+  const draftsMb = mbs.find((m) => (m.attrs || []).some((a) => a.toLowerCase() === '\\drafts'));
+  if (!draftsMb) return;
+  try {
+    await api(`/api/accounts/${accountId}/sync`, { method: 'POST', body: { mailbox: draftsMb.path } });
+    await refreshMailboxes(accountId, { silent: true });
+    if (state.sel && state.sel.accountId === accountId && state.sel.mailbox.path === draftsMb.path) {
+      const mb = (state.mailboxes.get(accountId) || []).find((m) => m.id === state.sel.mailbox.id);
+      if (mb) state.sel.mailbox = mb;
+      await loadMessages();
+    }
+  } catch {
+    // Draft sync is best-effort
+  }
+}
+
+// Drop a replaced/sent draft from the cached UI without a server round-trip;
+// the draft itself was already deleted remotely by the caller.
+function forgetDraft(msg) {
+  removeDeletedLocal(msg);
+  if (state.openMsgId === msg.id) {
+    state.openMsgId = null;
+    state.openMsg = null;
+    state.readerSeq++;
+  }
+  if (state.current && state.current.id === msg.id) {
+    closeReader();
+    document.body.classList.remove('reading');
+  }
+  renderSidebar();
+  updateMailboxSub();
+  renderMessages();
+  if (state.currentGroup) renderGroupView();
+  updateMoreButton();
+}
+
+// Persist the open compose modal as a draft. buildPayload runs after the form
+// is locked and resolves the request body, or null when it already reported a
+// failure (e.g. an unreadable attachment). A draftMsg being edited is deleted
+// only after the new revision is stored, so a failure never loses content.
+async function saveDraft(accountId, buildPayload, { draftMsg = null, setBusy } = {}) {
+  setBusy(true, 'draft');
+  try {
+    const payload = await buildPayload();
+    if (!payload) {
+      setBusy(false);
+      return;
+    }
+    await api(`/api/accounts/${accountId}/draft`, { method: 'POST', body: payload });
+    if (draftMsg) {
+      try {
+        await api(`/api/messages/${draftMsg.id}?permanent=true`, { method: 'DELETE' });
+        forgetDraft(draftMsg);
+      } catch {
+        // The new revision is stored; a leftover copy beats losing the draft
+      }
+    }
+    toast(t('compose.draftSaved'), 'success');
+    closeModal();
+    syncDrafts(accountId);
+  } catch (err) {
+    toast(err.code === 'no_drafts' ? t('compose.noDrafts') : t('compose.draftFailed', { error: err.message }), 'error');
+    setBusy(false);
+  }
+}
+
+function openDraftCompose(msg) {
+  openNewCompose({ draft: msg });
+}
+
 function formatAccountOption(acc) {
   return acc.name && acc.name !== acc.email ? `${acc.name} <${acc.email}>` : acc.email;
 }
 
-function openNewCompose() {
+function openNewCompose({ draft = null } = {}) {
   if (!state.accounts.length) {
     toast(t('newMail.noAccount'), 'error');
     showSetup({ first: false });
     return;
   }
-  const activeId = state.sel && state.accounts.some((a) => a.id === state.sel.accountId)
-    ? state.sel.accountId
-    : state.accounts[0].id;
+  const activeId = draft && state.accounts.some((a) => a.id === draft.accountId)
+    ? draft.accountId
+    : state.sel && state.accounts.some((a) => a.id === state.sel.accountId)
+      ? state.sel.accountId
+      : state.accounts[0].id;
   const fromOptions = state.accounts.map((acc) => (
     `<option value="${acc.id}"${acc.id === activeId ? ' selected' : ''}>${esc(formatAccountOption(acc))}</option>`
   )).join('');
@@ -2664,7 +2790,7 @@ function openNewCompose() {
     <div class="modal-overlay">
       <div class="modal wide" role="dialog" aria-modal="true" aria-labelledby="compose-title">
         <div class="modal-head">
-          <h2 id="compose-title">${esc(t('newMail.title'))}</h2>
+          <h2 id="compose-title">${esc(draft ? t('compose.editTitle') : t('newMail.title'))}</h2>
           <button type="button" class="icon-btn" id="compose-close" title="${esc(t('common.cancel'))}" aria-label="${esc(t('common.cancel'))}">${icon('x', 16)}</button>
         </div>
         <form id="compose-form" novalidate>
@@ -2707,6 +2833,7 @@ function openNewCompose() {
           <div class="modal-foot">
             <input type="file" id="compose-files" multiple hidden>
             <button type="button" class="text-btn compose-attach-btn" id="compose-attach" title="${esc(t('compose.attach'))}" aria-label="${esc(t('compose.attach'))}">${icon('paperclip', 15)}<span>${esc(t('compose.attach'))}</span></button>
+            <button type="button" class="text-btn" id="compose-save-draft">${esc(t('compose.saveDraft'))}</button>
             <button type="button" class="text-btn" id="compose-cancel">${esc(t('common.cancel'))}</button>
             <button type="submit" class="primary-btn" id="compose-send">${esc(t('compose.send'))}</button>
           </div>
@@ -2714,7 +2841,16 @@ function openNewCompose() {
       </div>
     </div>`;
   root.hidden = false;
-  $('compose-to').focus();
+  if (draft) {
+    $('compose-to').value = (draft.to || []).map((a) => a.address || a.name).filter(Boolean).join(', ');
+    const draftCc = (draft.cc || []).map((a) => a.address || a.name).filter(Boolean).join(', ');
+    if (draftCc) $('compose-cc').value = draftCc;
+    $('compose-subject').value = draft.subject || '';
+    $('compose-text').value = draft.bodyText || '';
+    $('compose-text').focus();
+  } else {
+    $('compose-to').focus();
+  }
 
   const attBox = $('compose-attachments');
   const fileInput = $('compose-files');
@@ -2835,17 +2971,64 @@ function openNewCompose() {
   });
   $('compose-close').addEventListener('click', closeModal);
   $('compose-cancel').addEventListener('click', closeModal);
-  $('compose-form').addEventListener('submit', (ev) => submitNewCompose(attachments, ev));
+
+  const sendBtn = $('compose-send');
+  const cancelBtn = $('compose-cancel');
+  const saveDraftBtn = $('compose-save-draft');
+  const fromSelect = $('compose-from');
+
+  function setBusy(busy, action = 'send') {
+    sendBtn.disabled = busy;
+    cancelBtn.disabled = busy;
+    saveDraftBtn.disabled = busy;
+    attachBtn.disabled = busy;
+    fromSelect.disabled = busy || !!draft;
+    ccAddBtn.disabled = busy;
+    bccToggleBtn.disabled = busy;
+    bccAddBtn.disabled = busy;
+    document.querySelectorAll('#compose-form .cc-remove-btn').forEach((b) => { b.disabled = busy; });
+    document.querySelectorAll('#compose-attachments .compose-att-remove').forEach((b) => { b.disabled = busy; });
+    sendBtn.textContent = busy && action !== 'draft' ? t('compose.sending') : t('compose.send');
+    saveDraftBtn.textContent = busy && action === 'draft' ? t('compose.savingDraft') : t('compose.saveDraft');
+  }
+
+  if (draft) fromSelect.disabled = true;
+
+  saveDraftBtn.addEventListener('click', () => {
+    if (sendBtn.disabled) return;
+    const accountId = Number(fromSelect.value);
+    if (!accountId) {
+      toast(t('newMail.noAccount'), 'error');
+      return;
+    }
+    saveDraft(accountId, async () => {
+      const collected = await collectNewComposePayload(attachments);
+      return collected ? collected.payload : null;
+    }, { draftMsg: draft, setBusy });
+  });
+  $('compose-form').addEventListener('submit', (ev) => submitNewCompose(attachments, ev, setBusy, draft));
+
+  if (draft && Array.isArray(draft.attachments) && draft.attachments.length) {
+    (async () => {
+      for (const att of draft.attachments) {
+        if (!$('compose-form')) return;
+        try {
+          const res = await fetch(`/api/attachments/${att.id}`, { credentials: 'same-origin' });
+          if (!res.ok) throw new Error(String(res.status));
+          const blob = await res.blob();
+          attachments.push(new File([blob], att.filename, {
+            type: att.contentType || blob.type || 'application/octet-stream',
+          }));
+        } catch {
+          toast(t('compose.attachRestoreFailed', { name: att.filename }), 'error');
+        }
+        if ($('compose-form')) renderAttachments();
+      }
+    })();
+  }
 }
 
-async function submitNewCompose(attachments, ev) {
-  ev.preventDefault();
-  const fromSelect = $('compose-from');
-  const accountId = Number(fromSelect.value);
-  if (!accountId) {
-    toast(t('newMail.noAccount'), 'error');
-    return;
-  }
+async function collectNewComposePayload(attachments) {
   const toList = uniqueAddresses(parseAddressList($('compose-to').value));
   $('compose-to').value = toList.join(', ');
 
@@ -2861,65 +3044,57 @@ async function submitNewCompose(attachments, ev) {
   const ccList = collectAddresses('#compose-cc-list .compose-cc-input');
   const bccList = collectAddresses('#compose-bcc-list .compose-bcc-input');
 
-  if (toList.length + ccList.length + bccList.length === 0) {
+  const subject = trimInput($('compose-subject').value);
+  $('compose-subject').value = subject;
+  const payload = { to: toList, subject, text: $('compose-text').value };
+  if (ccList.length) payload.cc = ccList;
+  if (bccList.length) payload.bcc = bccList;
+  if (attachments.length) {
+    const encoded = await encodeAttachments(attachments);
+    if (!encoded) return null;
+    if (encoded.length) payload.attachments = encoded;
+  }
+  return { payload, hasRecipient: toList.length + ccList.length + bccList.length > 0 };
+}
+
+async function submitNewCompose(attachments, ev, setBusy, draftMsg = null) {
+  ev.preventDefault();
+  const fromSelect = $('compose-from');
+  const accountId = Number(fromSelect.value);
+  if (!accountId) {
+    toast(t('newMail.noAccount'), 'error');
+    return;
+  }
+  if ($('compose-send').disabled) return;
+  setBusy(true, 'send');
+  const collected = await collectNewComposePayload(attachments);
+  if (!collected) {
+    setBusy(false);
+    return;
+  }
+  if (!collected.hasRecipient) {
+    setBusy(false);
     toast(t('newMail.noRecipient'), 'error');
     $('compose-to').focus();
     return;
   }
-
-  const subject = trimInput($('compose-subject').value);
-  $('compose-subject').value = subject;
-  const text = $('compose-text').value;
-  const sendBtn = $('compose-send');
-  const cancelBtn = $('compose-cancel');
-  const attachBtn = $('compose-attach');
-  const ccAddBtn = $('compose-cc-add');
-  const bccToggleBtn = $('compose-bcc-toggle');
-  const bccAddBtn = $('compose-bcc-add');
-  if (sendBtn.disabled) return;
-
-  const setBusy = (busy) => {
-    sendBtn.disabled = busy;
-    cancelBtn.disabled = busy;
-    attachBtn.disabled = busy;
-    fromSelect.disabled = busy;
-    if (ccAddBtn) ccAddBtn.disabled = busy;
-    if (bccToggleBtn) bccToggleBtn.disabled = busy;
-    if (bccAddBtn) bccAddBtn.disabled = busy;
-    document.querySelectorAll('#compose-form .cc-remove-btn').forEach((b) => { b.disabled = busy; });
-    document.querySelectorAll('#compose-attachments .compose-att-remove').forEach((b) => { b.disabled = busy; });
-    sendBtn.textContent = busy ? t('compose.sending') : t('compose.send');
-  };
-
-  setBusy(true);
   try {
-    const payload = { to: toList, subject, text };
-    if (ccList.length) payload.cc = ccList;
-    if (bccList.length) payload.bcc = bccList;
-    if (attachments.length) {
-      const encoded = [];
-      for (const file of attachments) {
-        let content;
-        try {
-          content = await readFileBase64(file);
-        } catch {
-          toast(t('compose.attachReadFailed', { name: file.name }), 'error');
-          if (document.contains(sendBtn)) setBusy(false);
-          return;
-        }
-        const item = { filename: file.name, content };
-        if (file.type) item.contentType = file.type;
-        encoded.push(item);
-      }
-      payload.attachments = encoded;
-    }
-    await api(`/api/accounts/${accountId}/send`, { method: 'POST', body: payload });
+    await api(`/api/accounts/${accountId}/send`, { method: 'POST', body: collected.payload });
     toast(t('newMail.sent'), 'success');
     closeModal();
+    if (draftMsg) {
+      try {
+        await api(`/api/messages/${draftMsg.id}?permanent=true`, { method: 'DELETE' });
+        forgetDraft(draftMsg);
+      } catch {
+        // Sent already succeeded; dropping the stale draft is best-effort
+      }
+    }
     syncSentCopy(accountId);
+    if (draftMsg) syncDrafts(accountId);
   } catch (err) {
     toast(t('compose.sendFailed', { error: err.message }), 'error');
-    if (document.contains(sendBtn)) setBusy(false);
+    setBusy(false);
   }
 }
 

@@ -1,6 +1,6 @@
 ---
 title: Sending Mail
-description: Send mail over SMTP and archive a copy to the Sent mailbox.
+description: Send mail over SMTP, archive a copy to the Sent mailbox, and save drafts to the Drafts mailbox.
 weight: 70
 icon: fa-solid fa-paper-plane
 menus:
@@ -105,3 +105,54 @@ Check the error string; it includes the SMTP host and the cause.
   (useful for local relays).
 - Sent mail is not written to the local message cache directly; sync the Sent
   mailbox to list it through the API.
+
+## Drafts
+
+`POST /api/accounts/{id}/draft` stores the current composer state instead of
+sending it. The request body is identical to `/send`, except that **recipients
+are optional** — a draft may be incomplete.
+
+```bash
+curl -X POST http://127.0.0.1:8787/api/accounts/1/draft \
+  -H 'Content-Type: application/json' \
+  -d '{"to": ["ops@example.com"], "subject": "WIP", "text": "half done"}'
+```
+
+The message is appended to the account's `\Drafts` mailbox (located via the
+`\Drafts` attribute, the same way `\Sent` is used for sending) with the `\Draft`
+and `\Seen` flags. On success the response is `201`:
+
+```json
+{
+  "path": "Drafts",
+  "uid": 4211,
+  "messageId": "b2f4…@qq.com"
+}
+```
+
+| Field | Description |
+| --- | --- |
+| `path` | Path of the mailbox the draft was appended to |
+| `uid` | UID of the new draft; `0` when the server lacks UIDPLUS |
+| `messageId` | Generated `Message-ID` of the draft |
+
+| Status | Meaning |
+| --- | --- |
+| `201` | Draft stored |
+| `400` | Invalid request body (same rules as sending) |
+| `404` | Account not found |
+| `409` | The account has no `\Drafts` mailbox (`code: "no_drafts"`) |
+| `502` | IMAP connection, listing or append failed |
+
+In the Web UI the compose and reply modals gain a **Save draft** button.
+Drafts appear in the Drafts mailbox like any other mail; the reader replaces
+Reply with **Continue editing**, reopening the composer with To/Cc/subject/body
+pre-filled and attachments restored from the server. Saving again replaces the
+previous revision (the new draft is stored before the old copy is deleted
+permanently), and sending deletes the draft afterwards.
+
+Limitations: the local message cache stores neither Bcc nor threading headers,
+so re-opening a draft cannot restore its Bcc field or its
+`In-Reply-To`/`References` headers. A reply's quoted text is part of the body
+and survives, but the Bcc recipients would be dropped when the edited draft is
+saved or sent again, and sending loses the thread linkage.

@@ -1,6 +1,6 @@
 ---
 title: 发信
-description: 通过 SMTP 发送邮件，并归档一份到已发送邮箱。
+description: 通过 SMTP 发送邮件，归档一份到已发送邮箱，并把草稿保存到草稿箱。
 weight: 70
 icon: fa-solid fa-paper-plane
 menus:
@@ -97,3 +97,48 @@ curl -X POST http://127.0.0.1:8787/api/accounts/1/send \
 - SMTP 认证使用 `PLAIN`。用户名为空时跳过认证（适用于本机中继）。
 - 已发送邮件不会直接写入本地缓存；要能通过 API 列出发件记录，请同步 Sent
   邮箱。
+
+## 草稿
+
+`POST /api/accounts/{id}/draft` 把当前写信内容存为草稿而不是发送。请求体与
+`/send` 完全相同，**但收件人可省略**——草稿允许没写完。
+
+```bash
+curl -X POST http://127.0.0.1:8787/api/accounts/1/draft \
+  -H 'Content-Type: application/json' \
+  -d '{"to": ["ops@example.com"], "subject": "WIP", "text": "half done"}'
+```
+
+邮件会以 `\Draft` + `\Seen` 标记追加到账号的 `\Drafts` 邮箱（按 `\Drafts`
+属性定位，与发信查找 `\Sent` 的方式一致）。成功返回 `201`：
+
+```json
+{
+  "path": "Drafts",
+  "uid": 4211,
+  "messageId": "b2f4…@qq.com"
+}
+```
+
+| 字段 | 说明 |
+| --- | --- |
+| `path` | 草稿追加到的邮箱路径 |
+| `uid` | 新草稿的 UID；服务器不支持 UIDPLUS 时为 `0` |
+| `messageId` | 生成的草稿 `Message-ID` |
+
+| 状态码 | 含义 |
+| --- | --- |
+| `201` | 草稿已保存 |
+| `400` | 请求体无效（规则同发信） |
+| `404` | 账号不存在 |
+| `409` | 账号没有 `\Drafts` 邮箱（`code: "no_drafts"`） |
+| `502` | IMAP 连接、列表或追加失败 |
+
+Web UI 的写信与回复模态新增**保存草稿**按钮。草稿与其他邮件一样出现在草稿箱；
+阅读器中 Replies 按钮会替换为**继续编辑**，重新打开写信模态并预填
+To/Cc/主题/正文，附件从服务器取回。再次保存会替换旧版本（先存新草稿，再
+永久删除旧副本），发送成功后自动删除草稿。
+
+限制：本地邮件缓存不保存 Bcc 与线程头，因此重新编辑草稿无法恢复 Bcc 字段与
+`In-Reply-To`/`References` 头。回复的引用文本保存在正文中不会丢失，但重新
+保存或发送编辑后的草稿时 Bcc 收件人会被丢弃，发送后也不再与原线程关联。

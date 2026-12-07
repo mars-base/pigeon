@@ -298,3 +298,110 @@ func TestFindTrashPathUsesCachedAttrs(t *testing.T) {
 		t.Fatalf("findTrashPath = %q, want %q", path, "Deleted Items")
 	}
 }
+
+func TestFindDraftsPathUsesCachedAttrs(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() { st.Close() })
+	acctID, err := st.CreateAccount(&store.Account{
+		Name: "drafts", Email: "drafts@example.com", Username: "drafts@example.com",
+		IMAPHost: "imap.example.com", IMAPPort: 993, IMAPSecurity: "tls",
+		SMTPHost: "smtp.example.com", SMTPPort: 465, SMTPSecurity: "tls", SentMailbox: "Sent",
+	}, "pw")
+	if err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	if _, err := st.UpsertMailbox(&store.Mailbox{AccountID: acctID, Name: "INBOX", Path: "INBOX"}); err != nil {
+		t.Fatalf("UpsertMailbox(INBOX): %v", err)
+	}
+	if _, err := st.UpsertMailbox(&store.Mailbox{AccountID: acctID, Name: "草稿箱", Path: "Drafts", Attrs: []string{`\drafts`}}); err != nil {
+		t.Fatalf("UpsertMailbox(Drafts): %v", err)
+	}
+	svc := New(st, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	// Cached attrs short-circuit the live LIST, so the nil client is never used.
+	path, err := svc.findDraftsPath(nil, acctID)
+	if err != nil {
+		t.Fatalf("findDraftsPath: %v", err)
+	}
+	if path != "Drafts" {
+		t.Fatalf("findDraftsPath = %q, want %q", path, "Drafts")
+	}
+}
+
+func TestBuildOutboundMessage(t *testing.T) {
+	acct := &store.Account{Name: "Alice", Email: "alice@example.com"}
+	msg, messageID, err := buildOutboundMessage(acct, SendRequest{
+		To:        []string{"bob@example.com"},
+		Cc:        []string{"carol@example.com"},
+		Bcc:       []string{"dave@example.com"},
+		Subject:   "Quarterly report",
+		Text:      "plain body",
+		HTML:      "<p>html body</p>",
+		InReplyTo: "<thread-1@example.com>",
+	})
+	if err != nil {
+		t.Fatalf("buildOutboundMessage: %v", err)
+	}
+	if !strings.HasSuffix(messageID, "@example.com") {
+		t.Fatalf("messageID = %q, want domain suffix @example.com", messageID)
+	}
+	if strings.ContainsAny(messageID, "<> ") {
+		t.Fatalf("messageID = %q, want raw id without brackets", messageID)
+	}
+	var raw bytes.Buffer
+	if _, err := msg.WriteTo(&raw); err != nil {
+		t.Fatalf("WriteTo: %v", err)
+	}
+	dump := raw.String()
+	for _, want := range []string{
+		`From: "Alice" <alice@example.com>`,
+		"To: <bob@example.com>",
+		"Cc: <carol@example.com>",
+		"Subject: Quarterly report",
+		"text/plain",
+		"text/html",
+		"In-Reply-To: <thread-1@example.com>",
+		"References: <thread-1@example.com>",
+		"Message-ID: <" + messageID + ">",
+	} {
+		if !strings.Contains(dump, want) {
+			t.Fatalf("serialized message missing %q:\n%s", want, dump)
+		}
+	}
+	// go-mail keeps Bcc out of the serialized message; it only feeds the SMTP
+	// envelope, so saved drafts never expose blind recipients.
+	if strings.Contains(dump, "dave@example.com") {
+		t.Fatalf("serialized message leaks Bcc recipient:\n%s", dump)
+	}
+}
+
+func TestBuildOutboundMessageNoNameAndErrors(t *testing.T) {
+	msg, _, err := buildOutboundMessage(&store.Account{Email: "bare@example.com"}, SendRequest{
+		To: []string{"bob@example.com"}, Subject: "s", Text: "t",
+	})
+	if err != nil {
+		t.Fatalf("buildOutboundMessage without name: %v", err)
+	}
+	var raw bytes.Buffer
+	if _, err := msg.WriteTo(&raw); err != nil {
+		t.Fatalf("WriteTo: %v", err)
+	}
+	if !strings.Contains(raw.String(), "From: <bare@example.com>") {
+		t.Fatalf("missing bare From header:\n%s", raw.String())
+	}
+
+	if _, _, err := buildOutboundMessage(&store.Account{Email: "bare@example.com"}, SendRequest{
+		To: []string{"not-an-address"}, Text: "t",
+	}); err == nil {
+		t.Fatal("invalid To address accepted")
+	}
+
+	if _, _, err := buildOutboundMessage(&store.Account{Email: "bare@example.com"}, SendRequest{
+		Text:        "t",
+		Attachments: []Attachment{{Filename: "a.txt", Content: "not base64!"}},
+	}); !errors.Is(err, ErrInvalidSendRequest) {
+		t.Fatalf("invalid attachment error = %v, want ErrInvalidSendRequest", err)
+	}
+}

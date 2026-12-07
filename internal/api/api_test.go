@@ -833,6 +833,43 @@ func TestSendEmptyRecipientReturns400(t *testing.T) {
 	}
 }
 
+func TestSaveDraftAPI(t *testing.T) {
+	s, h := newTestHandler(t)
+
+	rec := request(t, h, http.MethodPost, "/api/accounts/abc/draft", map[string]any{}, loopbackAddr, "")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid account id status = %d, want 400; body=%s", rec.Code, rec.Body.String())
+	}
+
+	rec = request(t, h, http.MethodPost, "/api/accounts/999/draft", map[string]any{"subject": "x"}, loopbackAddr, "")
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("unknown account status = %d, want 404; body=%s", rec.Code, rec.Body.String())
+	}
+
+	acctID, err := s.Store.CreateAccount(&store.Account{
+		Email:        "sender@example.com",
+		IMAPHost:     "127.0.0.1",
+		IMAPPort:     1,
+		IMAPSecurity: "none",
+		SMTPHost:     "127.0.0.1",
+		SMTPPort:     1,
+		SMTPSecurity: "none",
+		Username:     "sender@example.com",
+	}, "secret")
+	if err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	// No recipients on purpose: drafts may be incomplete, so the handler must
+	// proceed to the (unreachable) IMAP server instead of returning 400.
+	rec = request(t, h, http.MethodPost, "/api/accounts/"+itoa(acctID)+"/draft", map[string]any{
+		"subject": "unreachable",
+		"text":    "half done",
+	}, loopbackAddr, "")
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("unreachable imap status = %d, want 502; body=%s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestStarredMessagesAPI(t *testing.T) {
 	s, h := newTestHandler(t)
 

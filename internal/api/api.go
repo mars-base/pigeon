@@ -74,6 +74,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/accounts/{id}/sync", s.auth(s.handleSync))
 	mux.HandleFunc("GET /api/accounts/{id}/mailboxes", s.auth(s.handleListMailboxes))
 	mux.HandleFunc("POST /api/accounts/{id}/send", s.auth(s.handleSend))
+	mux.HandleFunc("POST /api/accounts/{id}/draft", s.auth(s.handleSaveDraft))
 
 	mux.HandleFunc("GET /api/mailboxes/{id}/messages", s.auth(s.handleListMessages))
 	mux.HandleFunc("POST /api/mailboxes/{id}/fetch-older", s.auth(s.handleFetchOlder))
@@ -714,6 +715,31 @@ func (s *Server) handleSend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) handleSaveDraft(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r, "id")
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid account id")
+		return
+	}
+	var req mailer.SendRequest
+	if !readJSONLimit(w, r, &req, 36<<20) {
+		return
+	}
+	res, err := s.Mailer.SaveDraft(r.Context(), id, req)
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusCreated, res)
+	case errors.Is(err, mailer.ErrInvalidSendRequest):
+		writeError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, mailer.ErrNoDrafts):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": "no_drafts"})
+	case errors.Is(err, store.ErrNotFound):
+		writeError(w, http.StatusNotFound, "account not found")
+	default:
+		writeError(w, http.StatusBadGateway, err.Error())
+	}
 }
 
 // ---- messages ----

@@ -58,44 +58,10 @@ func (s *Service) Send(ctx context.Context, accountID int64, req SendRequest) (*
 		return nil, err
 	}
 
-	msg := gomail.NewMsg()
-	if acct.Name != "" {
-		if err := msg.FromFormat(acct.Name, acct.Email); err != nil {
-			return nil, fmt.Errorf("invalid sender address: %w", err)
-		}
-	} else if err := msg.From(acct.Email); err != nil {
-		return nil, fmt.Errorf("invalid sender address: %w", err)
-	}
-	for _, rcpt := range req.To {
-		if err := msg.AddTo(rcpt); err != nil {
-			return nil, fmt.Errorf("invalid To address %q: %w", rcpt, err)
-		}
-	}
-	for _, rcpt := range req.Cc {
-		if err := msg.AddCc(rcpt); err != nil {
-			return nil, fmt.Errorf("invalid Cc address %q: %w", rcpt, err)
-		}
-	}
-	for _, rcpt := range req.Bcc {
-		if err := msg.AddBcc(rcpt); err != nil {
-			return nil, fmt.Errorf("invalid Bcc address %q: %w", rcpt, err)
-		}
-	}
-	msg.Subject(req.Subject)
-	msg.SetBodyString(gomail.TypeTextPlain, req.Text)
-	if req.HTML != "" {
-		msg.AddAlternativeString(gomail.TypeTextHTML, req.HTML)
-	}
-	if req.InReplyTo != "" {
-		ref := "<" + strings.Trim(req.InReplyTo, "<>") + ">"
-		msg.SetGenHeader(gomail.HeaderInReplyTo, ref)
-		msg.SetGenHeader(gomail.HeaderReferences, ref)
-	}
-	if err := attachFiles(msg, req.Attachments); err != nil {
+	msg, messageID, err := buildOutboundMessage(acct, req)
+	if err != nil {
 		return nil, err
 	}
-	messageID := randomID() + "@" + emailDomain(acct.Email)
-	msg.SetGenHeader(gomail.HeaderMessageID, "<"+messageID+">")
 
 	opts := []gomail.Option{
 		gomail.WithPort(acct.SMTPPort),
@@ -139,6 +105,50 @@ func (s *Service) Send(ctx context.Context, accountID int64, req SendRequest) (*
 // ErrInvalidSendRequest marks failures caused by the request payload itself,
 // so callers can answer 4xx instead of a delivery error.
 var ErrInvalidSendRequest = errors.New("invalid send request")
+
+// buildOutboundMessage assembles the message shared by sending and draft
+// saving; the returned Message-ID has no angle brackets.
+func buildOutboundMessage(acct *store.Account, req SendRequest) (*gomail.Msg, string, error) {
+	msg := gomail.NewMsg()
+	if acct.Name != "" {
+		if err := msg.FromFormat(acct.Name, acct.Email); err != nil {
+			return nil, "", fmt.Errorf("invalid sender address: %w", err)
+		}
+	} else if err := msg.From(acct.Email); err != nil {
+		return nil, "", fmt.Errorf("invalid sender address: %w", err)
+	}
+	for _, rcpt := range req.To {
+		if err := msg.AddTo(rcpt); err != nil {
+			return nil, "", fmt.Errorf("invalid To address %q: %w", rcpt, err)
+		}
+	}
+	for _, rcpt := range req.Cc {
+		if err := msg.AddCc(rcpt); err != nil {
+			return nil, "", fmt.Errorf("invalid Cc address %q: %w", rcpt, err)
+		}
+	}
+	for _, rcpt := range req.Bcc {
+		if err := msg.AddBcc(rcpt); err != nil {
+			return nil, "", fmt.Errorf("invalid Bcc address %q: %w", rcpt, err)
+		}
+	}
+	msg.Subject(req.Subject)
+	msg.SetBodyString(gomail.TypeTextPlain, req.Text)
+	if req.HTML != "" {
+		msg.AddAlternativeString(gomail.TypeTextHTML, req.HTML)
+	}
+	if req.InReplyTo != "" {
+		ref := "<" + strings.Trim(req.InReplyTo, "<>") + ">"
+		msg.SetGenHeader(gomail.HeaderInReplyTo, ref)
+		msg.SetGenHeader(gomail.HeaderReferences, ref)
+	}
+	if err := attachFiles(msg, req.Attachments); err != nil {
+		return nil, "", err
+	}
+	messageID := randomID() + "@" + emailDomain(acct.Email)
+	msg.SetGenHeader(gomail.HeaderMessageID, "<"+messageID+">")
+	return msg, messageID, nil
+}
 
 // maxSendAttachmentBytes caps the decoded attachment payload per message.
 // Mail providers reject messages at roughly 25 MB, and MCP send calls bypass
