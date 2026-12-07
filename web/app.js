@@ -31,6 +31,7 @@ const I18N = {
     'sidebar.addAccount': 'Add account',
     'sidebar.settings': 'Settings',
     'sidebar.syncAccount': 'Sync this account',
+    'sidebar.accountLocked': 'Locked — message deletion is disabled',
     'sidebar.emptyMailboxes': 'No mailboxes yet — click sync',
     'list.defaultTitle': 'Mail',
     'list.syncMailbox': 'Sync this mailbox',
@@ -252,10 +253,16 @@ const I18N = {
     'settings.tabGeneral': 'General',
     'settings.tabReading': 'Reading',
     'settings.tabAccounts': 'Accounts',
+    'settings.tabLock': 'Lock',
     'settings.tabSecurity': 'Security',
     'settings.accountsHint': 'Display names appear in the sidebar and as the sender name of outgoing mail. Changes save when you press Enter or leave the field.',
     'settings.nameSaved': 'Display name updated',
     'settings.nameSaveFailed': 'Could not save the display name',
+    'settings.lockHint': 'Locked accounts cannot delete messages, and the account itself cannot be removed. Changes save immediately.',
+    'settings.lockLoopbackOnly': 'Locking is only available when the web UI is opened from the machine running Pigeon (127.0.0.1).',
+    'settings.lockEnabled': 'Locked {email}',
+    'settings.lockDisabled': 'Unlocked {email}',
+    'settings.lockFailed': 'Could not update the lock: {error}',
     'settings.passwordAccount': 'Account',
     'settings.passwordHint': 'Enter the new app password for the selected account, then press Done to save it. A sync runs right after saving to verify it.',
     'settings.passwordLabel': 'New app password',
@@ -280,6 +287,7 @@ const I18N = {
     'sidebar.addAccount': '添加账号',
     'sidebar.settings': '设置',
     'sidebar.syncAccount': '同步此账号',
+    'sidebar.accountLocked': '已锁定——禁止删除邮件',
     'sidebar.emptyMailboxes': '暂无邮箱，点击同步',
     'list.defaultTitle': '邮件',
     'list.syncMailbox': '同步当前邮箱',
@@ -501,10 +509,16 @@ const I18N = {
     'settings.tabGeneral': '常规',
     'settings.tabReading': '阅读',
     'settings.tabAccounts': '账号',
+    'settings.tabLock': '锁定',
     'settings.tabSecurity': '安全',
     'settings.accountsHint': '显示名称用于侧栏与发信时的发件人名称。按回车或离开输入框即保存。',
     'settings.nameSaved': '显示名称已更新',
     'settings.nameSaveFailed': '保存显示名称失败',
+    'settings.lockHint': '锁定的账号不能删除邮件，账号本身也不能被移除。切换后立即保存。',
+    'settings.lockLoopbackOnly': '仅当从运行 Pigeon 的本机（127.0.0.1）打开 Web UI 时才能修改锁定状态。',
+    'settings.lockEnabled': '已锁定 {email}',
+    'settings.lockDisabled': '已解除锁定 {email}',
+    'settings.lockFailed': '更新锁定状态失败：{error}',
     'settings.passwordAccount': '账号',
     'settings.passwordHint': '输入所选账号的新密码（或客户端授权密码），点「完成」保存后会自动同步一次以验证。',
     'settings.passwordLabel': '新密码',
@@ -554,6 +568,7 @@ const ICON_PATHS = {
   check: '<path d="M20 6 9 17l-5-5"/>',
   plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
   pen: '<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/>',
+  lock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
   x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
 };
 
@@ -757,6 +772,7 @@ const state = {
   detectedFor: '',
   webmailOpenedFor: '',
   webmailFor: '',
+  loopback: false, // served to the machine running Pigeon; controls lock settings
 };
 
 // ---------- theme & toast ----------
@@ -826,7 +842,9 @@ async function boot() {
 }
 
 async function enterApp() {
-  state.accounts = await api('/api/accounts');
+  const [accounts, meta] = await Promise.all([api('/api/accounts'), api('/api/meta')]);
+  state.accounts = accounts;
+  state.loopback = meta.loopback === true;
   if (!state.accounts.length) {
     $('app').hidden = true;
     showSetup({ first: true });
@@ -986,6 +1004,7 @@ function renderSidebar() {
       <div class="account-head" data-account-toggle="${acc.id}" role="button" tabindex="0" aria-expanded="${expanded}">
         <span class="avatar" style="--hue:${hue}">${esc(initial)}</span>
         <span class="account-meta">${meta}</span>
+        ${acc.locked ? `<span class="account-lock" title="${esc(t('sidebar.accountLocked'))}" aria-label="${esc(t('sidebar.accountLocked'))}">${icon('lock', 13)}</span>` : ''}
         <span class="account-chevron" aria-hidden="true">${icon('chevron', 15)}</span>
         <button class="account-sync icon-btn${syncing ? ' spinning' : ''}" data-account-sync="${acc.id}" title="${esc(t('sidebar.syncAccount'))}" aria-label="${esc(t('sidebar.syncAccount'))}">${icon('refresh', 15)}</button>
       </div>
@@ -3287,6 +3306,43 @@ async function saveAccountName(input) {
   }
 }
 
+// Inputs save on change (blur); revert them so Esc discards pending edits.
+function revertPendingAccountNames() {
+  for (const input of document.querySelectorAll('#settings-accounts [data-acct-name]')) {
+    const acc = state.accounts.find((a) => a.id === Number(input.dataset.acctName));
+    if (acc) input.value = acc.name || '';
+  }
+}
+
+function renderSettingsLock() {
+  const el = $('settings-lock');
+  if (!state.loopback) {
+    el.innerHTML = `<p class="hint">${esc(t('settings.lockLoopbackOnly'))}</p>`;
+    return;
+  }
+  el.innerHTML = state.accounts.map((acc) => `
+    <label class="check">
+      <input type="checkbox" data-acct-lock="${acc.id}" ${acc.locked ? 'checked' : ''}>
+      <span class="acct-email">${esc(acc.email)}</span>
+    </label>`).join('');
+}
+
+async function toggleAccountLock(input) {
+  const acc = state.accounts.find((a) => a.id === Number(input.dataset.acctLock));
+  if (!acc) return;
+  const locked = input.checked;
+  try {
+    const saved = await api(`/api/accounts/${acc.id}`, { method: 'PATCH', body: { locked } });
+    acc.locked = saved.locked;
+    input.checked = saved.locked;
+    renderSidebar();
+    toast(t(saved.locked ? 'settings.lockEnabled' : 'settings.lockDisabled', { email: acc.email }));
+  } catch (err) {
+    input.checked = !locked;
+    toast(t('settings.lockFailed', { error: err.message }), 'error');
+  }
+}
+
 function renderSettingsPwToggle() {
   const visible = $('settings-password').type === 'text';
   const btn = $('btn-toggle-settings-password');
@@ -3347,6 +3403,7 @@ function openSettings() {
   $('settings-group-sender').checked = state.groupBySender;
   $('settings-unified-inbox').checked = state.unifiedInbox;
   renderSettingsAccounts();
+  renderSettingsLock();
   renderSettingsPassword();
   $('settings-overlay').hidden = false;
 }
@@ -3433,6 +3490,9 @@ function bindStatic() {
   }
   $('settings-accounts').addEventListener('change', (ev) => {
     if (ev.target.matches('[data-acct-name]')) saveAccountName(ev.target);
+  });
+  $('settings-lock').addEventListener('change', (ev) => {
+    if (ev.target.matches('[data-acct-lock]')) toggleAccountLock(ev.target);
   });
   $('btn-toggle-settings-password').addEventListener('click', () => {
     const input = $('settings-password');
@@ -3557,6 +3617,7 @@ function bindStatic() {
       return;
     }
     if (!$('settings-overlay').hidden) {
+      revertPendingAccountNames();
       closeSettings();
       return;
     }

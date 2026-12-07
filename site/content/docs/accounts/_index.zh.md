@@ -46,7 +46,7 @@ menus:
 | `sentMailbox` | 发信后存档的邮箱（默认 `Sent`） |
 | `createdAt` | Unix 秒 |
 | `unread` | 已缓存邮箱的未读总数 |
-| `locked` | 锁定标记，默认 `false`。锁定的账号无法删除（`DELETE` 返回 `409`），需先解锁；用 `pigeon account lock` / `unlock` 切换。 |
+| `locked` | 锁定标记，默认 `false`。锁定的账号无法删除（`DELETE` 返回 `409`），删除邮件返回 `423`，需先解锁；用 `pigeon account lock` / `unlock` 切换，或在 Web UI「设置 → 锁定」页切换（仅限本机回环访问）。 |
 
 任何接口都不会返回密码。密码使用 AES-256-GCM 加密落盘，见[安全](../security/)。
 
@@ -104,10 +104,10 @@ curl -X PUT http://127.0.0.1:8787/api/accounts/1 \
 
 返回保存后的账号。传入非空 `password` 会重新加密并替换密码。
 
-## 修改显示名或密码
+## 修改显示名、密码或锁定状态
 
-`PATCH /api/accounts/{id}` 更新显示名 `name` 和/或存储的密码 `password`，
-其余配置保持不变：
+`PATCH /api/accounts/{id}` 更新显示名 `name`、存储的密码 `password` 和/或
+锁定标记 `locked`，其余配置保持不变：
 
 ```bash
 curl -X PATCH http://127.0.0.1:8787/api/accounts/1 \
@@ -117,11 +117,17 @@ curl -X PATCH http://127.0.0.1:8787/api/accounts/1 \
 curl -X PATCH http://127.0.0.1:8787/api/accounts/1 \
   -H 'Content-Type: application/json' \
   -d '{"password": "新的授权码"}'
+
+curl -X PATCH http://127.0.0.1:8787/api/accounts/1 \
+  -H 'Content-Type: application/json' \
+  -d '{"locked": true}'
 ```
 
-`name` 与 `password` 至少传入一个；都会去除首尾空白且不能为空，未知账号返回
-`404`。Web 界面可在「设置 → 账号」页修改显示名，在「设置 → 安全」页更新授权码
-——保存后会立即同步一次以验证新凭据。
+`name`、`password`、`locked` 至少传入一个；显示名与密码都会去除首尾空白且不能
+为空，未知账号返回 `404`。修改 `locked` 仅接受来自回环地址（`127.0.0.1` / `::1`）
+的请求，其他来源返回 `403`——远程 API token 无法解锁账号。Web 界面可在「设置 →
+账号」页修改显示名，在「设置 → 安全」页更新授权码，在「设置 → 锁定」页切换锁定
+（仅本机打开页面时显示）；保存密码后会立即同步一次以验证新凭据。
 
 ## 删除账号
 

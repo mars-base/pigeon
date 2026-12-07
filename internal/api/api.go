@@ -535,8 +535,8 @@ func (s *Server) handleUpdateAccount(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, saved)
 }
 
-// handlePatchAccount changes the display name and/or the stored password, so
-// callers do not need to resend the full account payload for either edit.
+// handlePatchAccount changes the display name, the stored password, and/or the
+// lock flag, so callers do not need to resend the full account payload.
 func (s *Server) handlePatchAccount(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r, "id")
 	if !ok {
@@ -546,12 +546,18 @@ func (s *Server) handlePatchAccount(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Name     *string `json:"name"`
 		Password *string `json:"password"`
+		Locked   *bool   `json:"locked"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	if req.Name == nil && req.Password == nil {
-		writeError(w, http.StatusBadRequest, "name or password is required")
+	if req.Name == nil && req.Password == nil && req.Locked == nil {
+		writeError(w, http.StatusBadRequest, "name, password or locked is required")
+		return
+	}
+	// The lock flag guards local deletion; only the loopback host may change it.
+	if req.Locked != nil && !isLoopback(r) {
+		writeError(w, http.StatusForbidden, "changing the lock is only allowed from loopback (127.0.0.1)")
 		return
 	}
 	if req.Name != nil {
@@ -571,6 +577,12 @@ func (s *Server) handlePatchAccount(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := s.Store.UpdateAccountPassword(id, *req.Password); err != nil {
+			s.writeAccountUpdateError(w, err)
+			return
+		}
+	}
+	if req.Locked != nil {
+		if err := s.Store.SetAccountLocked(id, *req.Locked); err != nil {
 			s.writeAccountUpdateError(w, err)
 			return
 		}

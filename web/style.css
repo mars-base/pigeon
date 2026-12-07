@@ -233,6 +233,13 @@ code {
 }
 .account-head[aria-expanded="true"] .account-chevron { transform: rotate(180deg); }
 
+.account-lock {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted-2);
+}
+
 .account-meta {
   flex: 1;
   min-width: 0;
@@ -1829,7 +1836,7 @@ details.advanced .form { gap: 11px; }
 .settings-panes { flex: 1; min-width: 0; overflow-y: auto; }
 .settings-pane .form + .form { margin-top: 18px; }
 .settings-pane > .hint { margin: 0 0 14px; }
-#settings-accounts .acct-email {
+#settings-accounts .acct-email, #settings-lock .acct-email {
   font-size: 12px;
   font-weight: 400;
   color: var(--muted-2);

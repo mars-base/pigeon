@@ -175,6 +175,7 @@
         <button type="button" class="settings-tab active" data-settings-tab="general" data-i18n="settings.tabGeneral">General</button>
         <button type="button" class="settings-tab" data-settings-tab="reading" data-i18n="settings.tabReading">Reading</button>
         <button type="button" class="settings-tab" data-settings-tab="accounts" data-i18n="settings.tabAccounts">Accounts</button>
+        <button type="button" class="settings-tab" data-settings-tab="lock" data-i18n="settings.tabLock">Lock</button>
         <button type="button" class="settings-tab" data-settings-tab="security" data-i18n="settings.tabSecurity">Security</button>
       </nav>
       <div class="settings-panes">
@@ -225,6 +226,10 @@
         <section class="settings-pane" data-pane="accounts" hidden>
           <p class="hint" data-i18n="settings.accountsHint">Display names appear in the sidebar and as the sender name of outgoing mail. Changes save when you press Enter or leave the field.</p>
           <div class="form" id="settings-accounts"></div>
+        </section>
+        <section class="settings-pane" data-pane="lock" hidden>
+          <p class="hint" data-i18n="settings.lockHint">Locked accounts cannot delete messages, and the account itself cannot be removed. Changes save immediately.</p>
+          <div class="form" id="settings-lock"></div>
         </section>
         <section class="settings-pane" data-pane="security" hidden>
           <p class="hint" data-i18n="settings.passwordHint">Enter the new app password for the selected account, then press Done to save it. A sync runs right after saving to verify it.</p>

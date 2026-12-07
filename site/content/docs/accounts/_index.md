@@ -47,7 +47,7 @@ Pigeon supports any standard IMAP/SMTP provider.
 | `sentMailbox` | Mailbox that receives sent copies (default `Sent`) |
 | `createdAt` | Unix seconds |
 | `unread` | Total unread messages across cached mailboxes |
-| `locked` | Lock flag, `false` by default. Locked accounts cannot be deleted — `DELETE` returns `409` until unlocked. Toggle it with `pigeon account lock` / `unlock`. |
+| `locked` | Lock flag, `false` by default. Locked accounts cannot be deleted — `DELETE` returns `409` until unlocked — and message deletion returns `423`. Toggle it with `pigeon account lock` / `unlock`, or in the web UI under Settings → Lock (loopback only). |
 
 Passwords are never returned by any endpoint. They are encrypted at rest with
 AES-256-GCM; see [Security](../security/).
@@ -112,10 +112,11 @@ curl -X PUT http://127.0.0.1:8787/api/accounts/1 \
 Returns the saved account. Sending a non-empty `password` re-encrypts and
 replaces it.
 
-## Update the display name or password
+## Update the display name, password or lock
 
-`PATCH /api/accounts/{id}` updates the display name `name` and/or the stored
-`password` and leaves every other field untouched:
+`PATCH /api/accounts/{id}` updates the display name `name`, the stored
+`password` and/or the lock flag `locked`, and leaves every other field
+untouched:
 
 ```bash
 curl -X PATCH http://127.0.0.1:8787/api/accounts/1 \
@@ -125,13 +126,20 @@ curl -X PATCH http://127.0.0.1:8787/api/accounts/1 \
 curl -X PATCH http://127.0.0.1:8787/api/accounts/1 \
   -H 'Content-Type: application/json' \
   -d '{"password": "new-app-password"}'
+
+curl -X PATCH http://127.0.0.1:8787/api/accounts/1 \
+  -H 'Content-Type: application/json' \
+  -d '{"locked": true}'
 ```
 
-Send at least one of `name` and `password`. Both are trimmed and must not be
-empty; an unknown account returns `404`. In the web UI under Settings →
-Accounts you can edit each account’s display name; rotate its password in the
-Security tab under Settings — the app syncs right after saving to verify the
-new credential.
+Send at least one of `name`, `password` and `locked`. Names and passwords are
+trimmed and must not be empty; an unknown account returns `404`. Changing
+`locked` is accepted only from the loopback host (`127.0.0.1` / `::1`) — other
+clients get `403`, so a remote API token cannot unlock an account. In the web
+UI under Settings → Accounts you can edit each account’s display name, rotate
+its password in the Security tab, and toggle locks in the Lock tab (shown only
+when the page is opened locally); the app syncs right after saving a password
+to verify the new credential.
 
 ## Delete an account
 

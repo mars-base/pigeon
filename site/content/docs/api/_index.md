@@ -79,6 +79,7 @@ Errors always use the same shape:
 | --- | --- |
 | `400` | Invalid JSON, missing or invalid parameters |
 | `401` | Missing or invalid bearer token (non-loopback request) |
+| `403` | Cross-origin cookie request, or a loopback-only change (account lock) from another host |
 | `404` | Unknown account, mailbox, message or token |
 | `405` | Wrong HTTP method for the route |
 | `409` | Conflict (e.g. no Trash mailbox for a delete, UIDVALIDITY changed) |

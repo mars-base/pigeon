@@ -382,9 +382,51 @@ func TestAccountCRUD(t *testing.T) {
 		t.Fatalf("empty patch password status = %d, want 400", rec.Code)
 	}
 
+	// PATCH can toggle the lock flag.
+	rec = request(t, h, http.MethodPatch, "/api/accounts/"+itoa(created.ID), map[string]any{"locked": true}, loopbackAddr, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("patch locked status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if lockedAcc := decode[store.Account](t, rec); !lockedAcc.Locked {
+		t.Fatal("patch locked did not set the flag")
+	}
+	if acct, err := srv.Store.GetAccount(created.ID); err != nil || !acct.Locked {
+		t.Fatalf("store lock state = %+v, err = %v, want locked", acct, err)
+	}
+	rec = request(t, h, http.MethodPatch, "/api/accounts/"+itoa(created.ID), map[string]any{"locked": false}, loopbackAddr, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("patch unlock status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if lockedAcc := decode[store.Account](t, rec); lockedAcc.Locked {
+		t.Fatal("patch unlock did not clear the flag")
+	}
+
+	// Changing the lock is loopback-only: remote API clients are rejected.
+	token, _, err := srv.Store.CreateToken("remote-lock", 0)
+	if err != nil {
+		t.Fatalf("CreateToken: %v", err)
+	}
+	rec = request(t, h, http.MethodPatch, "/api/accounts/"+itoa(created.ID), map[string]any{"locked": true}, remoteAddr, token)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("remote patch locked status = %d, want 403", rec.Code)
+	}
+	if acct, err := srv.Store.GetAccount(created.ID); err != nil || acct.Locked {
+		t.Fatalf("remote lock change leaked: %+v, err = %v", acct, err)
+	}
+
+	rec = request(t, h, http.MethodPatch, "/api/accounts/"+itoa(created.ID), map[string]any{}, loopbackAddr, "")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("empty patch status = %d, want 400", rec.Code)
+	}
+
 	rec = request(t, h, http.MethodPatch, "/api/accounts/99999", map[string]any{"name": "X"}, loopbackAddr, "")
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("patch unknown account status = %d, want 404", rec.Code)
+	}
+
+	rec = request(t, h, http.MethodPatch, "/api/accounts/99999", map[string]any{"locked": true}, loopbackAddr, "")
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("patch locked unknown account status = %d, want 404", rec.Code)
 	}
 
 	invalid := map[string]any{"email": "not-an-email"}

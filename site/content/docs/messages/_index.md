@@ -197,8 +197,9 @@ before any change, so the server stays untouched. If the copy to Trash succeeds
 but the expunge fails, the message remains in both mailboxes on the server and
 the request reports `502`; the next sync reflects the real state.
 
-Deleting mail is disabled for locked accounts (see
-`pigeon account lock`); unlock the account first.
+Deleting mail is disabled for locked accounts (see `pigeon account lock`, or
+toggle the lock in Settings → Lock when the web UI is opened locally); unlock
+the account first.
 
 | Status | Meaning |
 | --- | --- |
