@@ -1,0 +1,14 @@
+/* Brand wordmark — the "pigeon" text beside the OINK logo in the sidebar,
+   subnav, navbar, and footer. The theme paints it as a blue-to-copper
+   gradient; pigeon keeps it in a vivid blue so the name reads as the product
+   accent in both colour modes. The home page overrides the full gradient on
+   body.td-home, so it is unaffected. */
+[data-td-preset='paper'] {
+  --td-brand-mark-from: #2563eb;
+  --td-brand-mark-to: #3b82f6;
+}
+
+[data-td-preset='paper'][data-bs-theme='dark'] {
+  --td-brand-mark-from: #60a5fa;
+  --td-brand-mark-to: #93c5fd;
+}
