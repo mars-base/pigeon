@@ -1813,11 +1813,11 @@ function messageInTrash(msg) {
   return !!mb && (mb.attrs || []).some((a) => a.toLowerCase() === '\\trash');
 }
 
-function confirmModal({ title, body, confirmLabel, danger = false, success = false }, onConfirm) {
+function confirmModal({ title, body, confirmLabel }, onConfirm) {
   const root = $('modal-root');
   root.innerHTML = `
     <div class="modal-overlay">
-      <div class="modal confirm${success ? ' success' : ''}" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title">
+      <div class="modal confirm" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title">
         <div class="modal-head">
           <h2 id="confirm-title">${esc(title)}</h2>
           <button type="button" class="icon-btn" id="confirm-close" title="${esc(t('common.cancel'))}" aria-label="${esc(t('common.cancel'))}">${icon('x', 16)}</button>
@@ -1825,7 +1825,7 @@ function confirmModal({ title, body, confirmLabel, danger = false, success = fal
         <div class="modal-body"><p class="confirm-text">${esc(body)}</p></div>
         <div class="modal-foot">
           <button type="button" class="text-btn" id="confirm-cancel">${esc(t('common.cancel'))}</button>
-          <button type="button" class="primary-btn${danger ? ' danger-btn' : ''}" id="confirm-ok">${esc(confirmLabel)}</button>
+          <button type="button" class="primary-btn" id="confirm-ok">${esc(confirmLabel)}</button>
         </div>
       </div>
     </div>`;
@@ -1858,8 +1858,6 @@ function requestDelete(id) {
       title: t('msg.deletePermanent'),
       body: t('msg.deleteForeverConfirm'),
       confirmLabel: t('msg.deletePermanent'),
-      danger: true,
-      success: true,
     }, () => deleteMessage(msg, true));
     return;
   }
@@ -1882,8 +1880,6 @@ async function deleteMessage(msg, permanent) {
         title: t('msg.deletePermanent'),
         body: t('msg.noTrashConfirm'),
         confirmLabel: t('msg.deletePermanent'),
-        danger: true,
-        success: true,
       }, () => deleteMessage(msg, true));
       return;
     }

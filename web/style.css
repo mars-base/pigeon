@@ -490,11 +490,6 @@ code {
 .primary-btn:hover { filter: brightness(1.06); box-shadow: 0 8px 20px rgba(99, 102, 241, 0.45); }
 .primary-btn:active { transform: scale(0.97); }
 .primary-btn:disabled { opacity: 0.55; cursor: default; box-shadow: none; }
-.primary-btn.danger-btn {
-  background: var(--danger);
-  box-shadow: 0 6px 16px rgba(220, 38, 38, 0.3);
-}
-.primary-btn.danger-btn:hover { box-shadow: 0 8px 20px rgba(220, 38, 38, 0.4); }
 
 .search-bar {
   position: relative;
@@ -1160,28 +1155,31 @@ html[data-theme="dark"] .group-row.selected.unread {
   overflow: hidden;
 }
 .modal.wide { width: min(680px, 100%); }
-.modal.confirm { width: min(440px, 100%); }
-.confirm-text { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.65; }
-.modal.confirm.success {
+.modal.confirm {
+  width: min(440px, 100%);
   background: #1f2430;
   border-color: rgba(255, 255, 255, 0.12);
 }
-.modal.confirm.success .icon-btn { color: rgba(255, 255, 255, 0.75); }
-.modal.confirm.success .icon-btn:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
-.modal.confirm.success .modal-head h2 { color: #fff; }
-.modal.confirm.success .confirm-text { color: rgba(255, 255, 255, 0.78); }
-.modal.confirm.success .modal-foot {
+.modal.confirm .icon-btn { color: rgba(255, 255, 255, 0.75); }
+.modal.confirm .icon-btn:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+.modal.confirm .modal-head h2 { color: #fff; }
+.modal.confirm .confirm-text {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 13.5px;
+  line-height: 1.65;
+}
+.modal.confirm .modal-foot {
   border-top-color: rgba(255, 255, 255, 0.12);
   background: transparent;
 }
-.modal.confirm.success .text-btn { color: rgba(255, 255, 255, 0.9); }
-.modal.confirm.success .text-btn:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
-.modal.confirm.success .primary-btn.danger-btn {
+.modal.confirm .text-btn { color: rgba(255, 255, 255, 0.9); }
+.modal.confirm .text-btn:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+.modal.confirm .primary-btn {
   background: var(--success);
-  color: #fff;
   box-shadow: 0 6px 16px rgba(4, 120, 87, 0.35);
 }
-.modal.confirm.success .primary-btn.danger-btn:hover {
+.modal.confirm .primary-btn:hover {
   background: #065f46;
   box-shadow: 0 8px 20px rgba(4, 120, 87, 0.45);
 }
