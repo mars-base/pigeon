@@ -19,6 +19,7 @@ like `pigeon digest`, it opens the data directory directly.
 ```bash
 pigeon backup                        # writes ./pigeon-backup-YYYYMMDD-HHMMSS.tar.gz
 pigeon backup -o /backup/pigeon.tar.gz
+pigeon backup --to-dir /backup/pigeon   # timestamped archive inside the directory
 ```
 
 ## What's inside
@@ -58,7 +59,8 @@ brief write lock while it opens the database.
 
 | Flag | Default | Description |
 | --- | --- | --- |
-| `-o` | `./pigeon-backup-<timestamp>.tar.gz` | Output file; must not exist |
+| `-o` | `./pigeon-backup-<timestamp>.tar.gz` | Output file; must not exist; cannot be combined with `--to-dir` |
+| `--to-dir` | — | Directory for the timestamped archive; created (`0700`) if missing; used on its own without `-o` |
 | `--data` | `~/.pigeon` | Data directory |
 
 The command refuses to run when `pigeon.db` or `secret.key` is missing: creating

@@ -72,7 +72,7 @@ Usage:
   pigeon serve [--addr ADDR] [--data DIR]   start the web UI, REST API and MCP endpoint
   pigeon mcp [--data DIR]                   run the MCP server over stdio
   pigeon digest [flags]                     print a mail summary from the local cache
-  pigeon backup [--data DIR] [-o FILE]      back up the database and secret key to a tar.gz archive
+  pigeon backup [--data DIR] [-o FILE | --to-dir DIR]  back up the database and secret key to a tar.gz archive
   pigeon restore [--data DIR] -f FILE       restore the database and secret key from a tar.gz archive
   pigeon token create|list|delete ...       manage API tokens
   pigeon account list|lock|unlock ...       inspect and lock mail accounts

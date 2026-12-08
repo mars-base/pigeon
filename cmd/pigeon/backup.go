@@ -43,11 +43,12 @@ func backupCmd(args []string) {
 	fs := flag.NewFlagSet("backup", flag.ExitOnError)
 	data := dataFlag(fs)
 	out := fs.String("o", "", "output file (default ./pigeon-backup-<timestamp>.tar.gz)")
+	toDir := fs.String("to-dir", "", "directory for the default output file (created if missing; cannot be combined with -o)")
 	fs.Parse(args)
 
-	outPath := *out
-	if outPath == "" {
-		outPath = defaultBackupName(time.Now())
+	outPath, err := resolveBackupOutput(*out, *toDir, time.Now())
+	if err != nil {
+		fatal("backup", "error", err)
 	}
 	path, err := runBackup(*data, outPath)
 	if err != nil {
@@ -58,6 +59,25 @@ func backupCmd(args []string) {
 		fatal("backup", "error", err)
 	}
 	fmt.Printf("backup written to %s (%d bytes)\n", path, info.Size())
+}
+
+// resolveBackupOutput picks the archive path: -o wins outright, otherwise a
+// timestamped name goes to --to-dir or the current directory.
+func resolveBackupOutput(out, toDir string, now time.Time) (string, error) {
+	if out != "" && toDir != "" {
+		return "", errors.New("-o and --to-dir cannot be combined")
+	}
+	if out != "" {
+		return out, nil
+	}
+	name := defaultBackupName(now)
+	if toDir == "" {
+		return name, nil
+	}
+	if err := os.MkdirAll(toDir, 0o700); err != nil {
+		return "", fmt.Errorf("create output directory: %w", err)
+	}
+	return filepath.Join(toDir, name), nil
 }
 
 // runBackup writes a tar.gz archive containing a consistent database snapshot,

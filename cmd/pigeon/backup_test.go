@@ -238,3 +238,52 @@ func TestDefaultBackupName(t *testing.T) {
 		t.Errorf("defaultBackupName = %q, want %q", got, want)
 	}
 }
+
+func TestResolveBackupOutput(t *testing.T) {
+	now := time.Date(2026, 12, 8, 10, 30, 0, 0, time.Local)
+	name := "pigeon-backup-20261208-103000.tar.gz"
+
+	t.Run("default is the working directory", func(t *testing.T) {
+		got, err := resolveBackupOutput("", "", now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != name {
+			t.Errorf("got %q, want %q", got, name)
+		}
+	})
+
+	t.Run("explicit -o wins over the timestamp name", func(t *testing.T) {
+		got, err := resolveBackupOutput("/backup/custom.tar.gz", "", now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != "/backup/custom.tar.gz" {
+			t.Errorf("got %q", got)
+		}
+	})
+
+	t.Run("to-dir gets the timestamp name and is created", func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), "nested", "backups")
+		got, err := resolveBackupOutput("", dir, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := filepath.Join(dir, name); got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+		info, err := os.Stat(dir)
+		if err != nil {
+			t.Fatalf("output directory not created: %v", err)
+		}
+		if mode := info.Mode().Perm(); mode != 0o700 {
+			t.Errorf("directory mode = %o, want 700", mode)
+		}
+	})
+
+	t.Run("-o and --to-dir are mutually exclusive", func(t *testing.T) {
+		if _, err := resolveBackupOutput("/tmp/x.tar.gz", "/backup", now); err == nil {
+			t.Error("expected an error when both are set")
+		}
+	})
+}

@@ -18,6 +18,7 @@ menus:
 ```bash
 pigeon backup                        # 生成 ./pigeon-backup-YYYYMMDD-HHMMSS.tar.gz
 pigeon backup -o /backup/pigeon.tar.gz
+pigeon backup --to-dir /backup/pigeon   # 时间戳归档写入该目录
 ```
 
 ## 归档内容
@@ -54,7 +55,8 @@ pigeon backup -o /backup/pigeon.tar.gz
 
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
-| `-o` | `./pigeon-backup-<时间戳>.tar.gz` | 输出文件；必须不存在 |
+| `-o` | `./pigeon-backup-<时间戳>.tar.gz` | 输出文件；必须不存在；不能与 `--to-dir` 同时使用 |
+| `--to-dir` | — | 时间戳归档写入的目录；不存在时创建（`0700`）；可单独使用，无需 `-o` |
 | `--data` | `~/.pigeon` | 数据目录 |
 
 缺少 `pigeon.db` 或 `secret.key` 时命令会直接报错：为现有数据库新建密钥只会
