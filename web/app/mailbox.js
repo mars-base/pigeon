@@ -355,7 +355,7 @@ async function loadMessages(append = false) {
     renderMessages();
     updateMoreButton();
     updateMailboxSub();
-    if (state.currentGroup) renderGroupView();
+    if (state.currentGroup) renderGroupView({ preserve: true });
     return data;
   } catch (err) {
     if (seq !== state.listSeq) return null;
@@ -438,7 +438,16 @@ function syncOpenThread() {
     renderMessages();
     return;
   }
+  const prev = state.currentThread;
   state.currentThread = th;
+  // Background refreshes usually bring identical data; skipping the repaint
+  // keeps the open conversation and its scroll position stable.
+  const unchanged = prev.threadKey === th.threadKey
+    && prev.count === th.count
+    && (prev.unread || 0) === (th.unread || 0)
+    && prev.messages.length === th.messages.length
+    && th.messages.every((m, i) => prev.messages[i].id === m.id && !!prev.messages[i].seen === !!m.seen);
+  if (unchanged) return;
   renderThreadView();
 }
 

@@ -81,7 +81,15 @@ function openGroup(key) {
   renderGroupView();
 }
 
-function renderGroupView() {
+function groupViewSignature(g) {
+  return JSON.stringify([
+    g.key, g.name || '', g.address || '', g.unread || 0, state.lang,
+    state.groupSelectMode, state.openMsgId, !!state.openMsg,
+    g.msgs.map((m) => [m.id, m.seen ? 1 : 0, m.flagged ? 1 : 0, m.date]),
+  ]);
+}
+
+function renderGroupView({ preserve = false } = {}) {
   const g = currentGroup();
   if (!g) {
     document.body.classList.remove('reading');
@@ -89,13 +97,27 @@ function renderGroupView() {
     renderMessages();
     return;
   }
-  const name = g.name || g.address || t('msg.noSender');
-  const initial = name.trim().charAt(0).toUpperCase();
+  const view = $('reader-view');
+  const sig = groupViewSignature(g);
   const summary = g.unread
     ? t('group.countUnread', { n: g.msgs.length, unread: g.unread })
     : t('group.count', { n: g.msgs.length });
+  const inGroup = !!view.querySelector('.group-view');
+  // A background refresh must not repaint the group while a message is
+  // expanded: rebuilding the pane reloads the message iframe and resets
+  // the reader's scroll. Only the summary count is refreshed in place.
+  if (preserve && inGroup && view.querySelector('.gmsg-body')) {
+    const el = view.querySelector('.group-summary');
+    if (el) el.textContent = summary;
+    return;
+  }
+  if (preserve && inGroup && view.dataset.groupView === sig) return;
+  const keepScroll = preserve && view.dataset.groupKey === g.key
+    ? (view.querySelector('.gmsg-list')?.scrollTop || 0)
+    : 0;
+  const name = g.name || g.address || t('msg.noSender');
+  const initial = name.trim().charAt(0).toUpperCase();
   const checking = state.groupSelectMode;
-  const view = $('reader-view');
   view.innerHTML = `
     <div class="group-view">
       <div class="group-head">
@@ -167,6 +189,12 @@ function renderGroupView() {
     });
   });
   if (state.openMsg && state.openMsg.id === state.openMsgId) mountExpandedRow(state.openMsg);
+  view.dataset.groupView = sig;
+  view.dataset.groupKey = g.key;
+  if (keepScroll) {
+    const list = view.querySelector('.gmsg-list');
+    if (list) list.scrollTop = keepScroll;
+  }
 }
 
 function gmsgRow(m) {
@@ -304,6 +332,9 @@ function renderThreadView({ scrollLatest = false } = {}) {
   const view = $('reader-view');
   $('reader-empty').hidden = true;
   view.hidden = false;
+  delete view.dataset.groupView;
+  const prevList = view.querySelector('.gmsg-list');
+  const scroll = scrollLatest || !prevList ? 0 : prevList.scrollTop;
   const cards = state.threadMsgs.length
     ? state.threadMsgs.map((msg) => `
         <div class="gmsg-body thread-msg${msg.seen ? '' : ' unread'}" data-tmid="${msg.id}">${readerMarkup(msg, { embedded: true })}</div>`).join('')
@@ -329,6 +360,10 @@ function renderThreadView({ scrollLatest = false } = {}) {
     if (msg) bindReaderEvents(card, msg, () => renderThreadView());
   });
   if (scrollLatest) view.querySelector('.thread-msg:last-child')?.scrollIntoView({ block: 'start' });
+  else if (scroll) {
+    const list = view.querySelector('.gmsg-list');
+    if (list) list.scrollTop = scroll;
+  }
 }
 
 // Drop a deleted or moved message from its conversation, folding the thread

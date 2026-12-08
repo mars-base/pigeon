@@ -13,6 +13,8 @@ function closeReader() {
   const view = $('reader-view');
   view.hidden = true;
   view.innerHTML = '';
+  delete view.dataset.groupView;
+  delete view.dataset.groupKey;
 }
 
 function htmlFrame(html) {
@@ -179,6 +181,7 @@ async function downloadAttachment(id, filename) {
 
 function renderReader(msg, { fade = true } = {}) {
   const view = $('reader-view');
+  delete view.dataset.groupView;
   $('reader-empty').hidden = true;
   view.hidden = false;
   view.innerHTML = readerMarkup(msg);
@@ -306,7 +309,7 @@ function markSeen(msg) {
       adjustUnread(msg, -1);
       if (state.groupBySender) {
         renderMessages();
-        if (state.currentGroup) renderGroupView();
+        if (state.currentGroup) renderGroupView({ preserve: true });
       }
       if (isThreadView()) {
         renderMessages();
