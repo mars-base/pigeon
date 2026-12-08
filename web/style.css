@@ -409,10 +409,14 @@ code {
 
 .side-action {
   flex: 1;
+  display: block;
   padding: 9px 10px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
+  font-family: inherit;
   font-size: 13px;
+  text-align: center;
+  text-decoration: none;
   color: var(--muted);
   transition: all var(--dur);
   background: transparent;
