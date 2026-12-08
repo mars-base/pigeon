@@ -180,19 +180,22 @@ HTTP 时优先用上面的方式。
 
 ### 内置工具
 
+工具名统一带 `mail_` 前缀，避免与其它 MCP server 的同名工具冲突。
+
 | 工具 | 说明 |
 |------|------|
-| `list_accounts` | 列出已配置账号 |
-| `list_mailboxes` | 列出账号下的邮箱及未读数 |
-| `list_messages` | 列出邮箱最近邮件（支持只看未读） |
-| `read_message` | 读取邮件正文（可选 HTML，自动截断超长内容） |
-| `search_messages` | 搜索本地缓存邮件；默认只搜元数据（`from`/`subject`/日期可过滤，`body=true` 加搜已缓存正文） |
-| `sync_mailbox` | 拉取最新邮件 |
-| `set_message_flags` | 标记已读 / 星标 |
-| `delete_message` | 删除邮件：默认移入回收站，已在回收站或 `permanent=true` 时永久删除 |
-| `send_email` | 发送邮件并存入已发送 |
+| `mail_list_accounts` | 列出已配置账号 |
+| `mail_list_mailboxes` | 列出账号下的邮箱及未读数 |
+| `mail_list_messages` | 列出邮箱最近邮件（支持只看未读） |
+| `mail_read_message` | 读取邮件正文（可选 HTML，自动截断超长内容） |
+| `mail_search_messages` | 搜索本地缓存邮件；默认只搜元数据（`from`/`subject`/日期可过滤，`body=true` 加搜已缓存正文） |
+| `mail_sync_mailbox` | 拉取最新邮件 |
+| `mail_set_message_flags` | 标记已读 / 星标 |
+| `mail_delete_message` | 删除邮件：默认移入回收站，已在回收站或 `permanent=true` 时永久删除 |
+| `mail_move_message` | 移动邮件到同账号的其它邮箱（归档、还原、归入文件夹） |
+| `mail_send_email` | 发送邮件并存入已发送 |
 
-读类工具不会改变邮件状态；`send_email` 标注为 OpenWorld，客户端会提示确认。
+读类工具不会改变邮件状态；`mail_send_email` 标注为 OpenWorld，客户端会提示确认。
 
 ## CLI
 

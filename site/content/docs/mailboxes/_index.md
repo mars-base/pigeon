@@ -114,7 +114,7 @@ Response:
   single-message body fetch.
 
 Sync runs only when requested — there is no background scheduler yet, so call
-this endpoint (or `pigeon digest --sync`, or the MCP `sync_mailbox` tool) when
+this endpoint (or `pigeon digest --sync`, or the MCP `mail_sync_mailbox` tool) when
 you want fresh mail.
 
 Errors contacting or authenticating with the IMAP server return `502`; cached

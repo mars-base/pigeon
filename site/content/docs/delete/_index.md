@@ -15,7 +15,7 @@ menus:
 Deleting is a server-side operation: Pigeon deletes on the IMAP server first
 and only removes the local row after the server accepted the change, so a
 failed request leaves the cache untouched. The REST API, the MCP
-`delete_message` tool (see [MCP Server](../mcp/)) and the web UI all share the
+`mail_delete_message` tool (see [MCP Server](../mcp/)) and the web UI all share the
 same semantics.
 
 ## In the web UI

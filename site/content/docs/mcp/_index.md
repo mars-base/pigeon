@@ -125,50 +125,53 @@ same data directory as `pigeon serve` (`~/.pigeon` by default); pass
 
 ## Tools
 
+Tool names carry a `mail_` prefix so they stay unambiguous when other MCP
+servers are connected.
+
 | Tool | Parameters | Description |
 | --- | --- | --- |
-| `list_accounts` | — | Accounts with unread counts |
-| `list_mailboxes` | `account`? | Mailboxes with unread/total counts and attributes |
-| `list_messages` | `account`?, `mailbox`?, `limit`?, `unseenOnly`? | Message summaries, newest first; listing only, no text search |
-| `read_message` | `id`, `includeHtml`? | Full message; fetches the body if uncached |
-| `search_messages` | `query`?, `from`?, `subject`?, `body`?, `since`?, `until`?, `account`?, `limit`? | Search cached mail across mailboxes; same matching as the web UI search bar |
-| `sync_mailbox` | `account`?, `mailbox`? | Fetch new mail over IMAP |
-| `set_message_flags` | `id`, `seen`?, `flagged`? | Change read/starred state on server and locally |
-| `delete_message` | `id`, `permanent`? | Move to Trash on the server (permanent when already in Trash or `permanent=true`) |
-| `move_message` | `id`, `mailbox` | Move a message to another mailbox of the same account (archive, restore, file into a folder) |
-| `send_email` | `account`?, `to`, `cc`?, `bcc`?, `subject`, `text`, `html`?, `inReplyTo`?, `attachments`? | Send over SMTP and archive to Sent |
+| `mail_list_accounts` | — | Accounts with unread counts |
+| `mail_list_mailboxes` | `account`? | Mailboxes with unread/total counts and attributes |
+| `mail_list_messages` | `account`?, `mailbox`?, `limit`?, `unseenOnly`? | Message summaries, newest first; listing only, no text search |
+| `mail_read_message` | `id`, `includeHtml`? | Full message; fetches the body if uncached |
+| `mail_search_messages` | `query`?, `from`?, `subject`?, `body`?, `since`?, `until`?, `account`?, `limit`? | Search cached mail across mailboxes; same matching as the web UI search bar |
+| `mail_sync_mailbox` | `account`?, `mailbox`? | Fetch new mail over IMAP |
+| `mail_set_message_flags` | `id`, `seen`?, `flagged`? | Change read/starred state on server and locally |
+| `mail_delete_message` | `id`, `permanent`? | Move to Trash on the server (permanent when already in Trash or `permanent=true`) |
+| `mail_move_message` | `id`, `mailbox` | Move a message to another mailbox of the same account (archive, restore, file into a folder) |
+| `mail_send_email` | `account`?, `to`, `cc`?, `bcc`?, `subject`, `text`, `html`?, `inReplyTo`?, `attachments`? | Send over SMTP and archive to Sent |
 
 Parameter notes:
 
 - `account` accepts an account **ID, email address or name**. It may be omitted
   when exactly one account is configured.
 - `mailbox` accepts a **path or display name** and defaults to `INBOX`.
-- `list_messages` defaults to 20 results, maximum 100; `search_messages` the
+- `mail_list_messages` defaults to 20 results, maximum 100; `mail_search_messages` the
   same for hits.
-- Text search goes through `search_messages` only — the same matching the web
-  UI's search bar performs. `list_messages` takes no text filter; it lists one
+- Text search goes through `mail_search_messages` only — the same matching the web
+  UI's search bar performs. `mail_list_messages` takes no text filter; it lists one
   mailbox newest-first.
-- `search_messages` requires at least one of `query`, `from`, `subject`,
+- `mail_search_messages` requires at least one of `query`, `from`, `subject`,
   `since` or `until`, and searches all accounts unless `account` is given.
   `since`/`until` accept `YYYY-MM-DD` (local time, `until` inclusive through
   end of day) or RFC3339 timestamps.
-- `read_message` returns text truncated to 64 KiB and, with `includeHtml`,
+- `mail_read_message` returns text truncated to 64 KiB and, with `includeHtml`,
   HTML up to 256 KiB. It does **not** mark the message as read. When the
   message has attachments, an `attachments` array of `{id, filename,
   contentType, size}` metadata is included — bytes download through the REST
   endpoint `GET /api/attachments/{id}`. Stored attachments are capped at 25 MB
   each; larger files are skipped and do not appear in the array.
-- `send_email` accepts an `attachments` array of `{filename, contentType?,
+- `mail_send_email` accepts an `attachments` array of `{filename, contentType?,
   content}` objects, where `content` is standard base64. It requires explicit
   user intent. It is annotated as non-idempotent
   and OpenWorld, so MCP clients that surface confirmations will ask first.
-- `delete_message` removes the message on the IMAP server and locally. The
+- `mail_delete_message` removes the message on the IMAP server and locally. The
   default moves it to the account's Trash mailbox; a message already in Trash,
   or `permanent=true`, is deleted outright. Accounts without a Trash mailbox
   reject the default with an error, so retry with `permanent=true` once the
   user confirms. Locked accounts cannot delete mail. The tool is annotated as
   destructive, so MCP clients that surface confirmations will ask first.
-- `move_message` resolves `mailbox` on the message's own account — an exact
+- `mail_move_message` resolves `mailbox` on the message's own account — an exact
   path first, then a unique display name; the error lists the available paths.
   Archiving means moving to the mailbox with the `\Archive` attribute, and
   restoring from Trash means moving back to the inbox. Locked accounts may
@@ -181,7 +184,7 @@ MCP outputs are JSON-friendly variants of the REST objects. Dates are ISO-8601
 UTC strings (e.g. `2026-12-01T08:30:00Z`) rather than Unix seconds. Examples:
 
 ```json
-// list_messages
+// mail_list_messages
 {
   "account": "someone@qq.com",
   "mailbox": "INBOX",
@@ -202,17 +205,17 @@ UTC strings (e.g. `2026-12-01T08:30:00Z`) rather than Unix seconds. Examples:
 ```
 
 ```json
-// sync_mailbox
+// mail_sync_mailbox
 {"mailbox": "INBOX", "mailboxes": 6, "newMessages": 2, "total": 128, "unread": 3}
 ```
 
 ```json
-// send_email
+// mail_send_email
 {"ok": true, "messageId": "b2f4…@qq.com", "appended": true}
 ```
 
 ```json
-// move_message
+// mail_move_message
 {"ok": true, "mailbox": "Archive"}
 ```
 
@@ -220,13 +223,13 @@ UTC strings (e.g. `2026-12-01T08:30:00Z`) rather than Unix seconds. Examples:
 
 The server's built-in instructions suggest this pattern to agents:
 
-1. `list_accounts` → `list_mailboxes` to learn what exists.
-2. If a mailbox looks empty or stale, `sync_mailbox`.
-3. `list_messages` / `search_messages` to find mail, `read_message` for the
+1. `mail_list_accounts` → `mail_list_mailboxes` to learn what exists.
+2. If a mailbox looks empty or stale, `mail_sync_mailbox`.
+3. `mail_list_messages` / `mail_search_messages` to find mail, `mail_read_message` for the
    body.
-4. Use `set_message_flags` only when the user wants read/starred state changed.
-5. Use `move_message` to archive or file a message, or to restore it from Trash.
-6. Use `delete_message` only when the user clearly asked to delete a message;
+4. Use `mail_set_message_flags` only when the user wants read/starred state changed.
+5. Use `mail_move_message` to archive or file a message, or to restore it from Trash.
+6. Use `mail_delete_message` only when the user clearly asked to delete a message;
    keep the default Trash behaviour unless they asked for permanent deletion.
-7. Call `send_email` only with clear user intent, after confirming recipients
+7. Call `mail_send_email` only with clear user intent, after confirming recipients
    and content.

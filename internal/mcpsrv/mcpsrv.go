@@ -21,16 +21,16 @@ const instructions = `Pigeon is a local email client. These tools read and send 
 configured IMAP/SMTP accounts.
 
 Guidance:
-- Start with list_accounts and list_mailboxes. If a mailbox looks empty, call sync_mailbox to pull fresh mail.
-- Read tools never mark messages as read; use set_message_flags when the user wants that.
-- For text search use search_messages: it matches subject and sender/recipient metadata, and body=true
-  also matches cached snippets and bodies. list_messages only lists one mailbox newest-first.
+- Start with mail_list_accounts and mail_list_mailboxes. If a mailbox looks empty, call mail_sync_mailbox to pull fresh mail.
+- Read tools never mark messages as read; use mail_set_message_flags when the user wants that.
+- For text search use mail_search_messages: it matches subject and sender/recipient metadata, and body=true
+  also matches cached snippets and bodies. mail_list_messages only lists one mailbox newest-first.
 - Message bodies are fetched from the IMAP server on first access and may take a second.
-- send_email delivers immediately over SMTP. Only call it when the user clearly asked to send a message,
+- mail_send_email delivers immediately over SMTP. Only call it when the user clearly asked to send a message,
   and confirm recipients and content before sending.
-- delete_message changes the IMAP server, not just the local cache. Only call it when the user clearly
+- mail_delete_message changes the IMAP server, not just the local cache. Only call it when the user clearly
   asked to delete the message; prefer the default (move to Trash) unless they asked for permanent deletion.
-- move_message changes the IMAP server too: it moves a message between mailboxes of the same account
+- mail_move_message changes the IMAP server too: it moves a message between mailboxes of the same account
   (e.g. into Archive, or back to INBOX to restore it from Trash).`
 
 type emptyInput struct{}
@@ -47,7 +47,7 @@ func New(st *store.Store, m *mailer.Service, version string) *mcp.Server {
 }
 
 func registerTools(server *mcp.Server, st *store.Store, m *mailer.Service) {
-	mcp.AddTool(server, tool("list_accounts",
+	mcp.AddTool(server, tool("mail_list_accounts",
 		"List the mail accounts Pigeon can reach, with unread counts.",
 		readOnly), func(ctx context.Context, _ *mcp.CallToolRequest, _ emptyInput) (*mcp.CallToolResult, accountsOutput, error) {
 		accounts, err := st.ListAccounts()
@@ -61,7 +61,7 @@ func registerTools(server *mcp.Server, st *store.Store, m *mailer.Service) {
 		return nil, out, nil
 	})
 
-	mcp.AddTool(server, tool("list_mailboxes",
+	mcp.AddTool(server, tool("mail_list_mailboxes",
 		"List an account's mailboxes with unread and total counts, newest sync state included.",
 		readOnly), func(ctx context.Context, _ *mcp.CallToolRequest, in listMailboxesInput) (*mcp.CallToolResult, mailboxesOutput, error) {
 		acct, err := resolveAccount(st, in.Account)
@@ -82,9 +82,9 @@ func registerTools(server *mcp.Server, st *store.Store, m *mailer.Service) {
 		return nil, out, nil
 	})
 
-	mcp.AddTool(server, tool("list_messages",
+	mcp.AddTool(server, tool("mail_list_messages",
 		"List messages in one mailbox, newest first, with sender, subject, date and snippet."+
-			" This does not search; use search_messages for text queries.",
+			" This does not search; use mail_search_messages for text queries.",
 		readOnly), func(ctx context.Context, _ *mcp.CallToolRequest, in listMessagesInput) (*mcp.CallToolResult, messagesOutput, error) {
 		acct, mb, err := resolveMailbox(st, in.Account, in.Mailbox)
 		if err != nil {
@@ -102,7 +102,7 @@ func registerTools(server *mcp.Server, st *store.Store, m *mailer.Service) {
 		return nil, out, nil
 	})
 
-	mcp.AddTool(server, tool("read_message",
+	mcp.AddTool(server, tool("mail_read_message",
 		"Read one message. Fetches the body from the IMAP server when it is not cached. Does not mark it read.",
 		readOnly), func(ctx context.Context, _ *mcp.CallToolRequest, in readMessageInput) (*mcp.CallToolResult, messageDetail, error) {
 		msg, err := st.GetMessage(in.ID)
@@ -140,7 +140,7 @@ func registerTools(server *mcp.Server, st *store.Store, m *mailer.Service) {
 		return nil, out, nil
 	})
 
-	mcp.AddTool(server, tool("search_messages",
+	mcp.AddTool(server, tool("mail_search_messages",
 		"Search cached mail across mailboxes and accounts — the same search the web UI performs. The"+
 			" free-text query matches subject and sender/recipient metadata (not snippets); set body=true"+
 			" to also match cached snippets and bodies.",
@@ -184,7 +184,7 @@ func registerTools(server *mcp.Server, st *store.Store, m *mailer.Service) {
 		return nil, searchOutput{Query: in.Query, Results: toMessageInfos(messages)}, nil
 	})
 
-	mcp.AddTool(server, tool("sync_mailbox",
+	mcp.AddTool(server, tool("mail_sync_mailbox",
 		"Fetch new mail from the IMAP server for one mailbox (default INBOX) and refresh mailbox counts.",
 		nil), func(ctx context.Context, _ *mcp.CallToolRequest, in syncInput) (*mcp.CallToolResult, mailer.SyncResult, error) {
 		acct, err := resolveAccount(st, in.Account)
@@ -198,7 +198,7 @@ func registerTools(server *mcp.Server, st *store.Store, m *mailer.Service) {
 		return nil, *res, nil
 	})
 
-	mcp.AddTool(server, tool("set_message_flags",
+	mcp.AddTool(server, tool("mail_set_message_flags",
 		"Change a message's read or flagged state, on the IMAP server and locally.",
 		nil), func(ctx context.Context, _ *mcp.CallToolRequest, in setFlagsInput) (*mcp.CallToolResult, messageInfo, error) {
 		if in.Seen == nil && in.Flagged == nil {
@@ -211,7 +211,7 @@ func registerTools(server *mcp.Server, st *store.Store, m *mailer.Service) {
 		return nil, toMessageInfo(*msg), nil
 	})
 
-	mcp.AddTool(server, tool("delete_message",
+	mcp.AddTool(server, tool("mail_delete_message",
 		"Delete one message on the IMAP server and locally. By default the message is moved to the Trash"+
 			" mailbox; a message already in Trash, or permanent=true, is deleted permanently. Accounts without"+
 			" a Trash mailbox reject a regular delete, so retry with permanent=true after the user confirms.",
@@ -225,7 +225,7 @@ func registerTools(server *mcp.Server, st *store.Store, m *mailer.Service) {
 		return nil, deleteOutput{OK: true}, nil
 	})
 
-	mcp.AddTool(server, tool("move_message",
+	mcp.AddTool(server, tool("mail_move_message",
 		"Move one message to another mailbox of the same account, on the IMAP server and locally."+
 			" Use it to archive mail, file it into a folder, or restore a message from Trash back to INBOX.",
 		moveAnnotations), func(ctx context.Context, _ *mcp.CallToolRequest, in moveMessageInput) (*mcp.CallToolResult, moveOutput, error) {
@@ -246,7 +246,7 @@ func registerTools(server *mcp.Server, st *store.Store, m *mailer.Service) {
 		return nil, moveOutput{OK: true, Mailbox: dest.Path}, nil
 	})
 
-	mcp.AddTool(server, tool("send_email",
+	mcp.AddTool(server, tool("mail_send_email",
 		"Sends an email immediately over SMTP and saves a copy to the Sent mailbox. Requires explicit user intent.",
 		sendAnnotations), func(ctx context.Context, _ *mcp.CallToolRequest, in sendInput) (*mcp.CallToolResult, sendOutput, error) {
 		acct, err := resolveAccount(st, in.Account)
@@ -317,7 +317,7 @@ type listMessagesInput struct {
 }
 
 type readMessageInput struct {
-	ID          int64 `json:"id" jsonschema:"message ID from list_messages or search_messages"`
+	ID          int64 `json:"id" jsonschema:"message ID from mail_list_messages or mail_search_messages"`
 	IncludeHTML bool  `json:"includeHtml,omitempty" jsonschema:"also return the HTML body when present"`
 }
 
@@ -495,7 +495,7 @@ func resolveMailbox(st *store.Store, accountRef, mailboxRef string) (*store.Acco
 		return nil, nil, err
 	}
 	if len(mailboxes) == 0 {
-		return nil, nil, fmt.Errorf("no mailboxes cached for %s; call sync_mailbox first", acct.Email)
+		return nil, nil, fmt.Errorf("no mailboxes cached for %s; call mail_sync_mailbox first", acct.Email)
 	}
 	want := strings.TrimSpace(mailboxRef)
 	if want == "" {

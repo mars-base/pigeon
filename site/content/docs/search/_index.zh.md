@@ -87,4 +87,4 @@ curl 'http://127.0.0.1:8787/api/search?q=renewal&body=1&limit=50&offset=50'
 - 目前没有专门的全文索引——条件跑在 SQLite 的 `LIKE` 上；日期索引让跨整个
   缓存的最新优先翻页保持廉价。
 
-MCP 客户端可调用语义相同的 `search_messages` 工具，见 [MCP Server](../mcp/)。
+MCP 客户端可调用语义相同的 `mail_search_messages` 工具，见 [MCP Server](../mcp/)。

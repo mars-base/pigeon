@@ -96,5 +96,5 @@ the full body.
 - There is no dedicated full-text index yet — predicates run over SQLite's
   `LIKE`. The date index keeps newest-first paging over the whole cache cheap.
 
-MCP clients can call the equivalent `search_messages` tool; see
+MCP clients can call the equivalent `mail_search_messages` tool; see
 [MCP Server](../mcp/).

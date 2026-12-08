@@ -107,7 +107,7 @@ curl -X POST http://127.0.0.1:8787/api/accounts/1/sync \
   的缓存邮件时会单独拉取该封正文。
 
 同步只在被调用时执行——目前还没有后台定时同步。需要新邮件时请调用该接口、
-执行 `pigeon digest --sync`，或使用 MCP 的 `sync_mailbox` 工具。
+执行 `pigeon digest --sync`，或使用 MCP 的 `mail_sync_mailbox` 工具。
 
 连接或登录 IMAP 服务器失败返回 `502`；已缓存的邮件仍可正常读取。
 

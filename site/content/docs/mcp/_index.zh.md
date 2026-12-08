@@ -119,44 +119,47 @@ bearer_token_env_var = "PIGEON_TOKEN"
 
 ## 工具列表
 
+工具名统一带 `mail_` 前缀，避免同时接入多个 MCP server 时与其它 server
+的同名工具混淆。
+
 | 工具 | 参数 | 说明 |
 | --- | --- | --- |
-| `list_accounts` | — | 账号列表与未读数 |
-| `list_mailboxes` | `account`? | 邮箱列表、未读/总数与属性 |
-| `list_messages` | `account`?、`mailbox`?、`limit`?、`unseenOnly`? | 按时间倒序的邮件摘要；只做列表，不做文本搜索 |
-| `read_message` | `id`、`includeHtml`? | 完整邮件；未缓存时自动拉取正文 |
-| `search_messages` | `query`?、`from`?、`subject`?、`body`?、`since`?、`until`?、`account`?、`limit`? | 跨邮箱搜索本地缓存邮件；匹配规则与 Web UI 搜索栏一致 |
-| `sync_mailbox` | `account`?、`mailbox`? | 通过 IMAP 拉取新邮件 |
-| `set_message_flags` | `id`、`seen`?、`flagged`? | 修改服务器与本地的已读/星标状态 |
-| `delete_message` | `id`、`permanent`? | 服务器与本地的删除；默认移入回收站，已在回收站或 `permanent=true` 时永久删除 |
-| `move_message` | `id`、`mailbox` | 把邮件移动到同账号的另一个邮箱（归档、还原、归入文件夹） |
-| `send_email` | `account`?、`to`、`cc`?、`bcc`?、`subject`、`text`、`html`?、`inReplyTo`?、`attachments`? | SMTP 发送并归档到已发送 |
+| `mail_list_accounts` | — | 账号列表与未读数 |
+| `mail_list_mailboxes` | `account`? | 邮箱列表、未读/总数与属性 |
+| `mail_list_messages` | `account`?、`mailbox`?、`limit`?、`unseenOnly`? | 按时间倒序的邮件摘要；只做列表，不做文本搜索 |
+| `mail_read_message` | `id`、`includeHtml`? | 完整邮件；未缓存时自动拉取正文 |
+| `mail_search_messages` | `query`?、`from`?、`subject`?、`body`?、`since`?、`until`?、`account`?、`limit`? | 跨邮箱搜索本地缓存邮件；匹配规则与 Web UI 搜索栏一致 |
+| `mail_sync_mailbox` | `account`?、`mailbox`? | 通过 IMAP 拉取新邮件 |
+| `mail_set_message_flags` | `id`、`seen`?、`flagged`? | 修改服务器与本地的已读/星标状态 |
+| `mail_delete_message` | `id`、`permanent`? | 服务器与本地的删除；默认移入回收站，已在回收站或 `permanent=true` 时永久删除 |
+| `mail_move_message` | `id`、`mailbox` | 把邮件移动到同账号的另一个邮箱（归档、还原、归入文件夹） |
+| `mail_send_email` | `account`?、`to`、`cc`?、`bcc`?、`subject`、`text`、`html`?、`inReplyTo`?、`attachments`? | SMTP 发送并归档到已发送 |
 
 参数说明：
 
 - `account` 支持账号 **ID、邮箱地址或名称**；仅配置一个账号时可以省略。
 - `mailbox` 支持**路径或显示名**，默认 `INBOX`。
-- `list_messages` 默认 20 条、最多 100 条；`search_messages` 相同。
-- 文本搜索只走 `search_messages`，匹配规则与 Web UI 搜索栏一致；`list_messages`
+- `mail_list_messages` 默认 20 条、最多 100 条；`mail_search_messages` 相同。
+- 文本搜索只走 `mail_search_messages`，匹配规则与 Web UI 搜索栏一致；`mail_list_messages`
   不接受文本过滤，只按时间倒序列出单个邮箱。
-- `search_messages` 要求 `query`、`from`、`subject`、`since`、`until` 至少
+- `mail_search_messages` 要求 `query`、`from`、`subject`、`since`、`until` 至少
   提供一个；未指定 `account` 时搜索所有账号。`since`/`until` 接受
   `YYYY-MM-DD`（本地时间，`until` 含当天整日）或 RFC3339 时间戳。
-- `read_message` 返回的纯文本截断到 64 KiB；`includeHtml` 时 HTML 最多
+- `mail_read_message` 返回的纯文本截断到 64 KiB；`includeHtml` 时 HTML 最多
   256 KiB。它**不会**把邮件标为已读。邮件带附件时，结果中包含
   `{id, filename, contentType, size}` 元数据数组，附件字节通过 REST 接口
   `GET /api/attachments/{id}` 下载。本地存储的附件单文件上限 25 MB，超限的
   附件会被跳过、不出现在数组中。
-- `send_email` 接受 `attachments` 数组，元素为 `{filename, contentType?,
+- `mail_send_email` 接受 `attachments` 数组，元素为 `{filename, contentType?,
   content}`，其中 `content` 为标准 base64。需要用户明确意图。它标注为非幂等
   （non-idempotent）与 OpenWorld，
   支持确认提示的 MCP 客户端会先向用户确认。
-- `delete_message` 在 IMAP 服务器与本地同时删除邮件。默认移入账号的回收站
+- `mail_delete_message` 在 IMAP 服务器与本地同时删除邮件。默认移入账号的回收站
   邮箱；邮件已在回收站、或 `permanent=true` 时直接永久删除。账号没有回收站
   邮箱时默认删除会报错，用户确认后可改用 `permanent=true` 重试。锁定账号
   不能删除邮件。该工具标注为破坏性（destructive），
   支持确认提示的 MCP 客户端会先向用户确认。
-- `move_message` 在邮件所属账号内解析 `mailbox`——先按路径精确匹配，再按
+- `mail_move_message` 在邮件所属账号内解析 `mailbox`——先按路径精确匹配，再按
   唯一显示名匹配；匹配失败的错误信息会列出可用路径。归档即移动到带
   `\Archive` 属性的邮箱，回收站还原即移回收件箱。锁定账号仍可移动邮件
   （锁只禁止删除）。该工具标注为 OpenWorld，
@@ -168,7 +171,7 @@ MCP 输出是 REST 对象的 JSON 友好变体。日期为 ISO-8601 UTC 字符�
 （如 `2026-12-01T08:30:00Z`），而不是 Unix 秒。示例：
 
 ```json
-// list_messages
+// mail_list_messages
 {
   "account": "someone@qq.com",
   "mailbox": "INBOX",
@@ -189,17 +192,17 @@ MCP 输出是 REST 对象的 JSON 友好变体。日期为 ISO-8601 UTC 字符�
 ```
 
 ```json
-// sync_mailbox
+// mail_sync_mailbox
 {"mailbox": "INBOX", "mailboxes": 6, "newMessages": 2, "total": 128, "unread": 3}
 ```
 
 ```json
-// send_email
+// mail_send_email
 {"ok": true, "messageId": "b2f4…@qq.com", "appended": true}
 ```
 
 ```json
-// move_message
+// mail_move_message
 {"ok": true, "mailbox": "Archive"}
 ```
 
@@ -207,11 +210,11 @@ MCP 输出是 REST 对象的 JSON 友好变体。日期为 ISO-8601 UTC 字符�
 
 服务端的内置指令会引导 Agent 按以下方式使用：
 
-1. 先 `list_accounts` → `list_mailboxes` 了解有哪些账号和邮箱。
-2. 若邮箱为空或过旧，调用 `sync_mailbox`。
-3. 用 `list_messages` / `search_messages` 找邮件，`read_message` 读正文。
-4. 只有用户希望改变已读/星标状态时才调用 `set_message_flags`。
-5. 用 `move_message` 归档或归入文件夹，或把邮件从回收站还原。
-6. 仅在用户明确要求删除邮件时调用 `delete_message`；除非用户要求永久删除，
+1. 先 `mail_list_accounts` → `mail_list_mailboxes` 了解有哪些账号和邮箱。
+2. 若邮箱为空或过旧，调用 `mail_sync_mailbox`。
+3. 用 `mail_list_messages` / `mail_search_messages` 找邮件，`mail_read_message` 读正文。
+4. 只有用户希望改变已读/星标状态时才调用 `mail_set_message_flags`。
+5. 用 `mail_move_message` 归档或归入文件夹，或把邮件从回收站还原。
+6. 仅在用户明确要求删除邮件时调用 `mail_delete_message`；除非用户要求永久删除，
    保持默认的移入回收站行为。
-7. 仅在用户明确要求发送、并确认收件人与内容后调用 `send_email`。
+7. 仅在用户明确要求发送、并确认收件人与内容后调用 `mail_send_email`。

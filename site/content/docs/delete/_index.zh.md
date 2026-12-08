@@ -13,7 +13,7 @@ menus:
 ---
 
 删除是服务器端操作：Pigeon 先在 IMAP 服务器上执行删除，成功后才删除本地缓存行——
-请求失败时缓存保持不变。REST API、MCP 的 `delete_message` 工具（见
+请求失败时缓存保持不变。REST API、MCP 的 `mail_delete_message` 工具（见
 [MCP Server](../mcp/)）与 Web UI 使用同一套语义。
 
 ## Web UI
