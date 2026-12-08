@@ -178,6 +178,12 @@ function bindStatic() {
       hideSetup();
       return;
     }
+    const moveMenus = document.querySelectorAll('details.move-menu[open]');
+    if (moveMenus.length) {
+      ev.preventDefault();
+      for (const menu of moveMenus) menu.open = false;
+      return;
+    }
     if (state.selectMode && !state.bulkRunning) {
       exitSelectMode();
       return;
