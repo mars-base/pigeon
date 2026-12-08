@@ -60,6 +60,10 @@ jobs:
         include:
           - { goos: linux, goarch: amd64 }
           - { goos: linux, goarch: arm64 }
+          - { goos: darwin, goarch: amd64 }
+          - { goos: darwin, goarch: arm64 }
+          - { goos: windows, goarch: amd64, exe: '.exe' }
+          - { goos: windows, goarch: arm64, exe: '.exe' }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -70,11 +74,12 @@ jobs:
         env:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
+          EXE: ${{ matrix.exe }}
         run: |
           version="${GITHUB_REF_NAME#v}"
           CGO_ENABLED=0 go build -trimpath \
             -ldflags "-s -w -X github.com/mars-base/pigeon/internal/version.Version=${version}" \
-            -o "dist/pigeon-${GITHUB_REF_NAME}-${GOOS}-${GOARCH}" ./cmd/pigeon
+            -o "dist/pigeon-${GITHUB_REF_NAME}-${GOOS}-${GOARCH}${EXE}" ./cmd/pigeon
       - uses: actions/upload-artifact@v7
         with:
           name: pigeon-${{ matrix.goos }}-${{ matrix.goarch }}

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# install.sh — install the Pigeon binary from GitHub releases (Linux only).
+# install.sh — install the Pigeon binary from GitHub releases (Linux and macOS).
 #
 # One-liner:
 #   curl -fsSL https://raw.githubusercontent.com/mars-base/pigeon/main/scripts/install.sh | bash
@@ -28,7 +28,7 @@ die()  { printf '%serror:%s %s\n' "$c_err" "$c_off" "$*" >&2; exit 1; }
 
 usage() {
   cat <<'EOF'
-install.sh — install the Pigeon binary from GitHub releases (Linux only).
+install.sh — install the Pigeon binary from GitHub releases (Linux and macOS).
 
 Options:
   --version vX.Y.Z   install a specific release tag (default: latest release)
@@ -55,8 +55,9 @@ while [ $# -gt 0 ]; do
 done
 
 case "$(uname -s)" in
-  Linux) ;;
-  *) die "Pigeon currently ships Linux binaries only (detected $(uname -s)); build from source: go install github.com/${REPO}/cmd/pigeon@latest" ;;
+  Linux) GOOS=linux ;;
+  Darwin) GOOS=darwin ;;
+  *) die "unsupported OS $(uname -s) — download a binary from https://github.com/${REPO}/releases or build from source: go install github.com/${REPO}/cmd/pigeon@latest" ;;
 esac
 case "$(uname -m)" in
   x86_64 | amd64) ARCH=amd64 ;;
@@ -80,7 +81,7 @@ if [ -z "$VERSION" ]; then
     die "could not determine the latest release; pass --version vX.Y.Z, or build from source: go install github.com/${REPO}/cmd/pigeon@latest"
 fi
 
-ASSET="${BIN}-${VERSION}-linux-${ARCH}"
+ASSET="${BIN}-${VERSION}-${GOOS}-${ARCH}"
 URL="https://github.com/${REPO}/releases/download/${VERSION}/${ASSET}"
 
 TMP="$(mktemp -d)"
