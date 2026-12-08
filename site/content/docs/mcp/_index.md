@@ -61,7 +61,16 @@ export NO_PROXY=127.0.0.1,localhost
 ```
 
 In Claude Code, set this permanently in the `env` block of
-`~/.claude/settings.json`.
+`~/.claude/settings.json`:
+
+```json
+{
+  "env": {
+    "NO_PROXY": "127.0.0.1,localhost,::1",
+    "no_proxy": "127.0.0.1,localhost,::1"
+  }
+}
+```
 
 ## Connecting from Codex
 

@@ -56,7 +56,16 @@ claude mcp add --transport http pigeon http://127.0.0.1:8787/mcp
 export NO_PROXY=127.0.0.1,localhost
 ```
 
-Claude Code 可把它写进 `~/.claude/settings.json` 的 `env` 块持久生效。
+Claude Code 可把它写进 `~/.claude/settings.json` 的 `env` 块持久生效：
+
+```json
+{
+  "env": {
+    "NO_PROXY": "127.0.0.1,localhost,::1",
+    "no_proxy": "127.0.0.1,localhost,::1"
+  }
+}
+```
 
 ## 在 Codex 中配置
 
