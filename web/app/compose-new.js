@@ -66,9 +66,9 @@ function openNewCompose({ draft = null, forward = null, files = [], inlineForwar
           <div class="modal-foot">
             <input type="file" id="compose-files" multiple hidden>
             <button type="button" class="text-btn compose-attach-btn" id="compose-attach" title="${esc(t('compose.attach'))}" aria-label="${esc(t('compose.attach'))}">${icon('paperclip', 15)}<span>${esc(t('compose.attach'))}</span></button>
-            <button type="button" class="text-btn" id="compose-save-draft">${esc(t('compose.saveDraft'))}</button>
+            <button type="button" class="text-btn" id="compose-save-draft" title="${COMPOSE_MOD}+S">${esc(t('compose.saveDraft'))}</button>
             <button type="button" class="text-btn" id="compose-cancel">${esc(t('common.cancel'))}</button>
-            <button type="submit" class="primary-btn" id="compose-send">${esc(t('compose.send'))}</button>
+            <button type="submit" class="primary-btn" id="compose-send" title="${COMPOSE_MOD}+Enter">${esc(t('compose.send'))}</button>
           </div>
         </form>
       </div>
@@ -104,6 +104,7 @@ function openNewCompose({ draft = null, forward = null, files = [], inlineForwar
   const bccListBox = $('compose-bcc-list');
   const bccAddBtn = $('compose-bcc-add');
   const modal = root.querySelector('.modal');
+  bindComposeShortcuts(modal, { formId: 'compose-form', sendId: 'compose-send', saveDraftId: 'compose-save-draft' });
 
   function appendAddressRow(listBox, inputClass, placeholder, removeLabel) {
     if ($('compose-send')?.disabled) return;

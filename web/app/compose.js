@@ -172,7 +172,7 @@ function attachAutocomplete(input) {
       ev.preventDefault();
       active = (active - 1 + items.length) % items.length;
       renderMenu();
-    } else if (ev.key === 'Enter' || ev.key === 'Tab') {
+    } else if ((ev.key === 'Enter' || ev.key === 'Tab') && !ev.ctrlKey && !ev.metaKey) {
       ev.preventDefault();
       choose(items[active]);
     } else if (ev.key === 'Escape') {
@@ -309,6 +309,24 @@ function sanitizeHtml(html) {
   return doc.body.innerHTML;
 }
 
+const COMPOSE_MOD = /Mac|iPad|iPhone/.test(navigator.platform || '') ? '⌘' : 'Ctrl';
+
+// Compose keyboard shortcuts: the modifier+Enter / modifier+S chords trigger
+// the same submit and click paths as the footer buttons, so field validation
+// and busy-state guards keep working unchanged.
+function bindComposeShortcuts(modal, { formId, sendId, saveDraftId }) {
+  modal.addEventListener('keydown', (ev) => {
+    if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || ev.shiftKey) return;
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      if (!$(sendId).disabled) $(formId).requestSubmit();
+    } else if (ev.key === 's' || ev.key === 'S') {
+      ev.preventDefault();
+      if (!$(saveDraftId).disabled) $(saveDraftId).click();
+    }
+  });
+}
+
 function composeEditorMarkup(id, placeholder) {
   const btn = (cmd, label, title, cls) =>
     `<button type="button" class="tb-btn" data-cmd="${cmd}" title="${esc(title)}" aria-label="${esc(title)}"><span class="${cls}">${esc(label)}</span></button>`;
@@ -443,9 +461,9 @@ function openReplyCompose(msg, { all = false } = {}) {
           <div class="modal-foot">
             <input type="file" id="reply-files" multiple hidden>
             <button type="button" class="text-btn compose-attach-btn" id="reply-attach" title="${esc(t('compose.attach'))}" aria-label="${esc(t('compose.attach'))}">${icon('paperclip', 15)}<span>${esc(t('compose.attach'))}</span></button>
-            <button type="button" class="text-btn" id="reply-save-draft">${esc(t('compose.saveDraft'))}</button>
+            <button type="button" class="text-btn" id="reply-save-draft" title="${COMPOSE_MOD}+S">${esc(t('compose.saveDraft'))}</button>
             <button type="button" class="text-btn" id="reply-cancel">${esc(t('common.cancel'))}</button>
-            <button type="submit" class="primary-btn" id="reply-send">${esc(t('compose.send'))}</button>
+            <button type="submit" class="primary-btn" id="reply-send" title="${COMPOSE_MOD}+Enter">${esc(t('compose.send'))}</button>
           </div>
         </form>
       </div>
@@ -481,6 +499,7 @@ function openReplyCompose(msg, { all = false } = {}) {
     if (!btn || btn.disabled) return;
     btn.closest('.cc-extra-row')?.remove();
   });
+  bindComposeShortcuts(modal, { formId: 'reply-form', sendId: 'reply-send', saveDraftId: 'reply-save-draft' });
 
   function renderAttachments() {
     if (!attachments.length) {
