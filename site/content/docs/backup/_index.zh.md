@@ -33,6 +33,23 @@ pigeon backup -o /backup/pigeon.tar.gz
 快照使用 SQLite 的 `VACUUM INTO` 生成，因此备份期间服务器可以继续运行。邮箱
 较大时建议在低峰执行——长时间快照会推迟 WAL checkpoint。
 
+## 注意事项
+
+**不要手动复制 `pigeon.db` 当备份（`cp`、`rsync`、`scp`、只对单文件打快照等
+都不行）。** Pigeon 的 SQLite 运行在 WAL 模式，最近的写入可能还在
+`pigeon.db-wal` 里：只拷 `pigeon.db` 会丢数据；在服务器持续写入时逐个拷
+`.db`/`-wal`/`-shm` 还可能拿到读写交错的不一致快照，`integrity_check` 都可能
+直接失败。备份一律使用 `pigeon backup`——`VACUUM INTO` 产出的是事务一致的
+快照，服务器运行中也可以执行。
+
+如果确实只能做文件级复制，请先停掉 `pigeon serve` / `pigeon mcp`，再复制整个
+数据目录（至少要把 `pigeon.db` 和当时存在的 `pigeon.db-wal`、`pigeon.db-shm`
+一起复制）。
+
+快照会写在输出文件所在的文件系统上，因此该处需要约等于数据库大小的可用空间。
+在线备份对服务几乎没有影响：快照本身只读，`pigeon backup` 只在打开数据库时
+持有毫秒级的写锁。
+
 ## 参数
 
 | 参数 | 默认值 | 说明 |

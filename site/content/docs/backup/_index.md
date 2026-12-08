@@ -35,6 +35,25 @@ The snapshot uses SQLite's `VACUUM INTO`, so the server can keep running during
 the backup. Prefer quiet periods for large mailboxes — a long snapshot delays
 WAL checkpoints.
 
+## Caveats
+
+**Never back up by copying `pigeon.db` by hand (`cp`, `rsync`, `scp`, a
+snapshot of just that file, …).** Pigeon runs SQLite in WAL mode, so recent
+commits may still live in `pigeon.db-wal`: a copy of `pigeon.db` alone silently
+loses them, and copying the `.db`/`-wal`/`-shm` files one after another while
+the server keeps writing can produce a torn, inconsistent snapshot that may
+fail `integrity_check`. Always use `pigeon backup` — `VACUUM INTO` yields a
+transactionally consistent snapshot that can be taken while the server runs.
+
+If you must do a file-level copy anyway, stop `pigeon serve` / `pigeon mcp`
+first, then copy the whole data directory (or at least `pigeon.db` together
+with any `pigeon.db-wal` and `pigeon.db-shm` present at that moment).
+
+The snapshot is written next to the output file, so the output filesystem
+needs free space of roughly the database size. Online backups barely disturb
+the server: the snapshot itself is read-only, and `pigeon backup` only holds a
+brief write lock while it opens the database.
+
 ## Flags
 
 | Flag | Default | Description |
