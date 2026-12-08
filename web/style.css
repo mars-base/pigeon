@@ -1213,6 +1213,17 @@ html[data-theme="dark"] .group-row.selected.unread {
   transition: background var(--dur);
 }
 .gmsg:hover { background: var(--hover); }
+.gmsg:focus { outline: none; }
+/* Keyboard focus inside the open group uses the same accent bar as the
+   middle-column selection so both columns read as one focus path. */
+.gmsg:focus-visible {
+  background: var(--sel-bg);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+html[data-theme="dark"] .gmsg:focus-visible {
+  background: rgba(99, 102, 241, 0.32);
+  box-shadow: inset 3px 0 0 #818cf8, inset 0 0 0 1px rgba(129, 140, 248, 0.55);
+}
 .gmsg.open { background: var(--sel-bg); }
 .gmsg.open .msg-subject { color: var(--sel-text); }
 .gmsg.checked { background: var(--accent-soft); }

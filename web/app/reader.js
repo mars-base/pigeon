@@ -292,6 +292,41 @@ async function moveSelection(delta) {
   if (next) openMessage(next.id);
 }
 
+// ArrowRight from the sender-group column lands on the open group's message
+// list, preferring the message already expanded in place.
+function focusOpenGroupMsg() {
+  const list = $('reader-view').querySelector('.group-view .gmsg-list');
+  if (!list) return;
+  const rows = list.querySelectorAll('.gmsg');
+  if (!rows.length) return;
+  const current = state.openMsgId
+    ? list.querySelector(`.gmsg[data-gmid="${state.openMsgId}"]`)
+    : null;
+  const target = current || rows[0];
+  target.focus();
+  target.scrollIntoView({ block: 'nearest' });
+}
+
+// ArrowUp/ArrowDown inside the focused group's message list: the focused row
+// is opened in place, mirroring how the arrows drive the middle column.
+let groupFocusSeq = 0;
+async function moveGroupMsgFocus(delta) {
+  const rows = [...document.querySelectorAll('#reader-view .gmsg-list > .gmsg')];
+  if (!rows.length) return;
+  const focusEl = document.activeElement && document.activeElement.closest
+    ? document.activeElement.closest('.gmsg')
+    : null;
+  let idx = focusEl ? rows.indexOf(focusEl) : -1;
+  if (idx < 0) idx = delta > 0 ? -1 : rows.length;
+  const next = rows[idx + delta];
+  if (!next) return;
+  const id = Number(next.dataset.gmid);
+  const seq = ++groupFocusSeq;
+  await toggleGroupMsg(id);
+  if (seq !== groupFocusSeq) return;
+  document.querySelector(`#reader-view .gmsg[data-gmid="${id}"]`)?.focus();
+}
+
 function markSeen(msg) {
   api(`/api/messages/${msg.id}/flags`, { method: 'POST', body: { seen: true } })
     .then(() => {

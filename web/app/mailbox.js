@@ -231,8 +231,11 @@ function updateSearchClear() {
   const filled = isSearching()
     || ['search-input', 'search-from', 'search-subject', 'search-since', 'search-until'].some((id) => trimInput($(id).value) !== '')
     || $('search-body').checked;
+  const focused = document.activeElement === $('search-input');
   $('search-clear').hidden = !filled;
-  $('search-enter-hint').hidden = filled;
+  // Idle box advertises the "/" shortcut, a focused one the Enter key.
+  $('search-enter-hint').hidden = filled || !focused;
+  $('search-key-hint').hidden = filled || focused;
 }
 
 function readSearchForm() {

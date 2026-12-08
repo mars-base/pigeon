@@ -309,6 +309,10 @@ function applyLang() {
   $('settings-refresh').value = String(state.refreshMs);
   renderPwToggle();
   renderSettingsPwToggle();
+  for (const id of ['btn-compose', 'btn-compose-mobile']) {
+    const btn = $(id);
+    if (btn) btn.title = `${t('sidebar.compose')} (W)`;
+  }
   if (!$('setup-submit').disabled) $('setup-submit').textContent = t('setup.submit');
   renderSidebar();
   renderVersionInfo();

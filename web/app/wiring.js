@@ -110,7 +110,10 @@ function bindStatic() {
   for (const id of ['search-input', 'search-from', 'search-subject', 'search-since', 'search-until', 'search-body']) {
     $(id).addEventListener('input', updateSearchClear);
   }
+  $('search-input').addEventListener('focus', updateSearchClear);
+  $('search-input').addEventListener('blur', updateSearchClear);
   $('search-clear').innerHTML = icon('x', 16);
+  updateSearchClear();
 
   $('accounts').addEventListener('click', (ev) => {
     const starredEntry = ev.target.closest('[data-starred]');
@@ -213,7 +216,47 @@ function bindStatic() {
     const el = document.activeElement;
     if (el && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')) return;
     ev.preventDefault();
+    if (el && el.closest && el.closest('#reader-view .gmsg-list')) {
+      moveGroupMsgFocus(ev.key === 'ArrowDown' ? 1 : -1);
+      return;
+    }
     moveSelection(ev.key === 'ArrowDown' ? 1 : -1);
+  });
+
+  // Left/Right hop between the sender-group column and the open group's
+  // message list on the right.
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+    if (ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+    if (!state.currentGroup || state.currentThread) return;
+    if (!$('setup-overlay').hidden || !$('settings-overlay').hidden || !$('auth-overlay').hidden || !$('modal-root').hidden || $('app').hidden) return;
+    const el = document.activeElement;
+    if (el && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')) return;
+    if (ev.key === 'ArrowLeft') {
+      if (!el || !el.closest || !el.closest('#reader-view .gmsg-list')) return;
+      ev.preventDefault();
+      const row = document.querySelector(`.group-row[data-gkey="${CSS.escape(state.currentGroup)}"]`);
+      if (row) {
+        row.focus();
+        row.scrollIntoView({ block: 'nearest' });
+      }
+      return;
+    }
+    ev.preventDefault();
+    focusOpenGroupMsg();
+  });
+
+  document.addEventListener('keydown', async (ev) => {
+    if (ev.key !== 'Enter' && ev.key !== ' ') return;
+    if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
+    if (!$('setup-overlay').hidden || !$('settings-overlay').hidden || !$('auth-overlay').hidden || !$('modal-root').hidden) return;
+    const el = document.activeElement;
+    if (!el || !el.classList || !el.classList.contains('gmsg')) return;
+    ev.preventDefault();
+    const id = Number(el.dataset.gmid);
+    if (state.groupSelectMode) toggleGroupMsgSelected(id);
+    else await toggleGroupMsg(id);
+    document.querySelector(`#reader-view .gmsg[data-gmid="${id}"]`)?.focus();
   });
 
   document.addEventListener('keydown', (ev) => {
