@@ -45,9 +45,21 @@ command:
 claude mcp add --transport http pigeon http://127.0.0.1:8787/mcp
 ```
 
-For a shared project configuration, add the same server object shown above to
-`.mcp.json` at the repository root (or pass `--scope project`). `claude mcp
-list` health-checks the connection, and the ten tools load when a session
+The registration defaults to **local scope**: it is stored in
+`~/.claude.json` under the current project path and only applies when Claude
+Code runs in that directory. Other scopes:
+
+```bash
+# available in every project on this machine
+claude mcp add --scope user --transport http pigeon http://127.0.0.1:8787/mcp
+
+# shared with the repository through .mcp.json
+claude mcp add --scope project --transport http pigeon http://127.0.0.1:8787/mcp
+```
+
+The server name (`pigeon` above) becomes the tool namespace, so the tools
+appear as `mcp__pigeon__mail_list_messages` and so on. `claude mcp list`
+health-checks the connection, and the ten tools load when a session
 starts. Claude Desktop and other clients with custom Streamable HTTP
 connectors take the same URL.
 

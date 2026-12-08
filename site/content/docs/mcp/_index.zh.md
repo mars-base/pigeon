@@ -42,10 +42,21 @@ Claude Code 用一条命令注册端点：
 claude mcp add --transport http pigeon http://127.0.0.1:8787/mcp
 ```
 
-项目级共享配置则在仓库根目录的 `.mcp.json` 中加入上面同样的 server 对象
-（或使用 `--scope project`）。`claude mcp list` 可做连接健康检查，会话启动时
-加载 10 个工具。Claude Desktop 等支持自定义 Streamable HTTP connector 的
-客户端填同一个 URL 即可。
+默认是 **local scope**：配置写入 `~/.claude.json` 的当前项目路径下，只在
+该目录启动 Claude Code 时生效。其它 scope：
+
+```bash
+# 本机所有项目可用
+claude mcp add --scope user --transport http pigeon http://127.0.0.1:8787/mcp
+
+# 通过仓库根的 .mcp.json 共享给项目
+claude mcp add --scope project --transport http pigeon http://127.0.0.1:8787/mcp
+```
+
+server 名（上面例子中的 `pigeon`）会成为工具命名空间，工具全名为
+`mcp__pigeon__mail_list_messages` 这样的形式。`claude mcp list` 可做连接
+健康检查，会话启动时加载 10 个工具。Claude Desktop 等支持自定义
+Streamable HTTP connector 的客户端填同一个 URL 即可。
 
 环境导出了 `HTTP_PROXY`/`HTTPS_PROXY`（企业代理常见）时，客户端发往 pigeon
 的请求可能被代理劫走，Claude Code 会报类似
