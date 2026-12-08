@@ -8,6 +8,7 @@ function bindStatic() {
   });
   $('btn-add-account').addEventListener('click', () => showSetup({ first: false }));
   $('btn-settings').addEventListener('click', openSettings);
+  $('btn-feedback').addEventListener('click', openFeedback);
   $('settings-close').addEventListener('click', doneSettings);
   $('btn-signout').addEventListener('click', signOutBrowser);
   for (const btn of document.querySelectorAll('[data-settings-tab]')) {

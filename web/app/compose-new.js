@@ -1,6 +1,6 @@
 'use strict';
 
-function openNewCompose({ draft = null, forward = null, files = [], inlineForward = true } = {}) {
+function openNewCompose({ draft = null, forward = null, files = [], inlineForward = true, to = '', subject = '', bodyHtml = '' } = {}) {
   if (!state.accounts.length) {
     toast(t('newMail.noAccount'), 'error');
     showSetup({ first: false });
@@ -91,7 +91,14 @@ function openNewCompose({ draft = null, forward = null, files = [], inlineForwar
   } else {
     const sigMarkup = sigMarkupForAccount(activeId);
     editor.innerHTML = sigMarkup ? EMPTY_EDITABLE_LINE + sigMarkup : '';
-    $('compose-to').focus();
+    if (bodyHtml) {
+      editor.insertAdjacentHTML('afterbegin', bodyHtml + EMPTY_EDITABLE_LINE);
+      focusEditorStart(editor);
+    } else {
+      $('compose-to').focus();
+    }
+    if (to) $('compose-to').value = to;
+    if (subject) $('compose-subject').value = subject;
   }
 
   const attBox = $('compose-attachments');
@@ -358,5 +365,47 @@ async function submitNewCompose(attachments, ev, setBusy, draftMsg = null) {
     toast(t('compose.sendFailed', { error: err.message }), 'error');
     setBusy(false);
   }
+}
+
+const FEEDBACK_EMAIL = 'dw_wang126@126.com';
+const FEEDBACK_ISSUES_URL = 'https://github.com/mars-base/pigeon/issues/new/choose';
+
+function openFeedback() {
+  const root = $('modal-root');
+  root.innerHTML = `
+    <div class="modal-overlay">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="feedback-title">
+        <div class="modal-head">
+          <h2 id="feedback-title">${esc(t('feedback.title'))}</h2>
+          <button type="button" class="icon-btn" id="feedback-close" title="${esc(t('common.cancel'))}" aria-label="${esc(t('common.cancel'))}">${icon('x', 16)}</button>
+        </div>
+        <div class="modal-body">
+          <p class="hint">${esc(t('feedback.intro'))}</p>
+          <div class="feedback-actions">
+            <button type="button" class="primary-btn" id="feedback-github">${esc(t('feedback.github'))}</button>
+            <button type="button" class="ghost-btn" id="feedback-mail">${esc(t('feedback.mail'))}</button>
+          </div>
+        </div>
+      </div>
+    </div>`;
+  root.hidden = false;
+  const overlay = root.querySelector('.modal-overlay');
+  overlay.addEventListener('click', (ev) => {
+    if (ev.target === overlay) closeModal();
+  });
+  $('feedback-close').addEventListener('click', closeModal);
+  $('feedback-github').addEventListener('click', () => {
+    closeModal();
+    window.open(FEEDBACK_ISSUES_URL, '_blank', 'noopener');
+  });
+  $('feedback-mail').addEventListener('click', () => {
+    closeModal();
+    openNewCompose({
+      to: FEEDBACK_EMAIL,
+      subject: t('feedback.mailSubject'),
+      bodyHtml: textToHtml(`----\nPigeon ${state.version}\nBrowser: ${navigator.userAgent}`),
+    });
+  });
+  $('feedback-github').focus();
 }
 

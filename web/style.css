@@ -409,14 +409,10 @@ code {
 
 .side-action {
   flex: 1;
-  display: block;
   padding: 9px 10px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
-  font-family: inherit;
   font-size: 13px;
-  text-align: center;
-  text-decoration: none;
   color: var(--muted);
   transition: all var(--dur);
   background: transparent;
@@ -1345,6 +1341,13 @@ html[data-theme="dark"] .gmsg:focus-visible {
   background: #065f46;
   box-shadow: 0 8px 20px rgba(4, 120, 87, 0.45);
 }
+.feedback-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+.feedback-actions > button { width: 100%; }
 .progress-modal { width: min(380px, 100%); }
 .progress-modal .modal-body { padding-bottom: 22px; }
 .progress-track {
