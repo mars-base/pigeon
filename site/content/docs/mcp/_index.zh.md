@@ -62,7 +62,7 @@ pigeon token create --name claude
 复制打印出的 token（只显示一次）。在客户端：
 
 ```bash
-claude mcp add --scope user --transport http pigeon https://mail.example.com/mcp \
+claude mcp add --scope user --transport http pigeon http://192.168.1.10:8787/mcp \
   -H "Authorization: Bearer <token>"
 ```
 
@@ -127,7 +127,7 @@ export PIGEON_TOKEN=<token>
 
 ```toml
 [mcp_servers.pigeon]
-url = "https://mail.example.com/mcp"
+url = "http://192.168.1.10:8787/mcp"
 bearer_token_env_var = "PIGEON_TOKEN"
 ```
 
