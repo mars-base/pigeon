@@ -53,6 +53,18 @@ claude mcp add --scope user --transport http pigeon http://127.0.0.1:8787/mcp
 claude mcp add --scope project --transport http pigeon http://127.0.0.1:8787/mcp
 ```
 
+端点不在回环地址时需要携带 Bearer Token。`pigeon token create` 会把 token
+单独输出到 stdout（只显示一次）：
+
+```bash
+TOKEN=$(pigeon token create --name claude)
+claude mcp add --scope user --transport http pigeon-mail https://mail.example.com/mcp \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+token 会以明文写入客户端配置。共享的 `.mcp.json` 应改为引用环境变量，
+写成 `Bearer ${PIGEON_TOKEN}`。
+
 server 名（上面例子中的 `pigeon`）会成为工具命名空间，工具全名为
 `mcp__pigeon__mail_list_messages` 这样的形式。`claude mcp list` 可做连接
 健康检查，会话启动时加载 10 个工具。Claude Desktop 等支持自定义

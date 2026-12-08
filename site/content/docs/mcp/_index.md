@@ -57,6 +57,19 @@ claude mcp add --scope user --transport http pigeon http://127.0.0.1:8787/mcp
 claude mcp add --scope project --transport http pigeon http://127.0.0.1:8787/mcp
 ```
 
+When the endpoint is not on loopback, pass a bearer token in a header.
+`pigeon token create` prints the token to stdout once:
+
+```bash
+TOKEN=$(pigeon token create --name claude)
+claude mcp add --scope user --transport http pigeon-mail https://mail.example.com/mcp \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+The token is written to the client config in plain text. For a shared
+`.mcp.json`, keep it in an environment variable instead and reference it as
+`Bearer ${PIGEON_TOKEN}`.
+
 The server name (`pigeon` above) becomes the tool namespace, so the tools
 appear as `mcp__pigeon__mail_list_messages` and so on. `claude mcp list`
 health-checks the connection, and the ten tools load when a session
