@@ -68,10 +68,14 @@ MCP for AI agents. Everything below ships in one binary.
   mail.
 - **Bilingual and themed.** English and Chinese UI, light and dark themes and
   a mobile-friendly layout.
-- **Keyboard navigation.** Browse with the arrow keys instead of the mouse:
-  ↑/↓ move through the message list (or sender groups when grouping is on)
-  and the reader follows; Enter/Space opens a focused sender group; Esc
-  closes the settings and add-account dialogs or exits search.
+- **Keyboard control.** Most actions work without the mouse: `W` opens a
+  compose window and `/` focuses the search box. ↑/↓ move through the
+  message list (or sender groups when grouping is on) with the reader
+  following, Enter/Space opens a focused group or message, and `Delete`
+  removes the open message (or the checked ones in select mode). `Esc`
+  unwinds one layer at a time — dialogs and the move-to dropdown first,
+  then select mode or search. Inside compose and reply: `Ctrl/⌘+Enter`
+  sends, `Ctrl/⌘+S` saves a draft and `Esc` closes the window.
 - **Shared settings.** Language, sync interval, image policy and sender
   grouping are stored server-side and shared by every browser.
 
