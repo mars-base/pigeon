@@ -67,7 +67,7 @@ pigeon token create --name claude
 Copy the printed token — it is shown only once. On the client:
 
 ```bash
-claude mcp add --scope user --transport http pigeon-mail https://mail.example.com/mcp \
+claude mcp add --scope user --transport http pigeon https://mail.example.com/mcp \
   -H "Authorization: Bearer <token>"
 ```
 
@@ -104,7 +104,8 @@ In Claude Code, set this permanently in the `env` block of
 
 ## Connecting from Codex
 
-Codex CLI registers the endpoint with `codex mcp add`:
+Codex CLI registers the endpoint with `codex mcp add`; the entry lands in the
+user-level `~/.codex/config.toml`:
 
 ```bash
 codex mcp add pigeon --url http://127.0.0.1:8787/mcp
@@ -117,8 +118,21 @@ The equivalent entry in `~/.codex/config.toml` is:
 url = "http://127.0.0.1:8787/mcp"
 ```
 
-`codex mcp list` shows configured servers and health. For a non-loopback
-endpoint, keep the token in an environment variable and reference it:
+`codex mcp list` shows configured servers and health, and
+`codex mcp remove pigeon` unregisters the server. For a non-loopback endpoint
+the token is created on the server host and used on the client host. On the
+server:
+
+```bash
+pigeon token create --name codex
+```
+
+Copy the printed token — it is shown only once. On the client, export it in
+your shell profile and reference the variable from `config.toml`:
+
+```bash
+export PIGEON_TOKEN=<token>
+```
 
 ```toml
 [mcp_servers.pigeon]

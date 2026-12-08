@@ -62,7 +62,7 @@ pigeon token create --name claude
 复制打印出的 token（只显示一次）。在客户端：
 
 ```bash
-claude mcp add --scope user --transport http pigeon-mail https://mail.example.com/mcp \
+claude mcp add --scope user --transport http pigeon https://mail.example.com/mcp \
   -H "Authorization: Bearer <token>"
 ```
 
@@ -96,7 +96,8 @@ Claude Code 可把它写进 `~/.claude/settings.json` 的 `env` 块持久生效�
 
 ## 在 Codex 中配置
 
-Codex CLI 用 `codex mcp add` 注册端点：
+Codex CLI 用 `codex mcp add` 注册端点，条目写入用户级
+`~/.codex/config.toml`：
 
 ```bash
 codex mcp add pigeon --url http://127.0.0.1:8787/mcp
@@ -109,8 +110,20 @@ codex mcp add pigeon --url http://127.0.0.1:8787/mcp
 url = "http://127.0.0.1:8787/mcp"
 ```
 
-`codex mcp list` 查看已配置的 server 与连接状态。端点不在回环地址时，
-把 token 放进环境变量再引用：
+`codex mcp list` 查看已配置的 server 与连接状态，`codex mcp remove pigeon`
+注销 server。端点不在回环地址时，token 需要在服务端主机创建、在客户端主机
+使用。在服务端：
+
+```bash
+pigeon token create --name codex
+```
+
+复制打印出的 token（只显示一次）。在客户端把环境变量写进 shell 配置文件，
+并在 `config.toml` 中引用：
+
+```bash
+export PIGEON_TOKEN=<token>
+```
 
 ```toml
 [mcp_servers.pigeon]
