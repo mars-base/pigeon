@@ -20,7 +20,6 @@ function accountLabel(acc) {
 }
 
 function renderSidebar() {
-  updateDocumentTitle();
   const nav = $('accounts');
   if (!state.accounts.length) {
     nav.innerHTML = '';

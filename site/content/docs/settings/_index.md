@@ -126,9 +126,7 @@ Notifications come from the page itself: Pigeon uses no service worker and no
 push service, so **the page must stay open** (minimized or in a background tab
 is fine — with notifications on, the auto-sync keeps running while the tab is
 hidden). Each notification shows the account and the number of new messages,
-and clicking it focuses the Pigeon tab. Independently of this setting, the tab
-title shows an unread badge — `(12) Pigeon` — that sums every account's inbox
-unread count and updates after each sync.
+and clicking it focuses the Pigeon tab.
 
 Browsers expose notifications only in a secure context: `http://127.0.0.1` and
 `http://localhost` qualify, so the default loopback setup works as-is. When you

@@ -119,10 +119,6 @@ function inboxTotals() {
   return { total, unread };
 }
 
-function updateDocumentTitle() {
-  const { unread } = inboxTotals();
-  document.title = unread > 0 ? `(${unread}) Pigeon` : 'Pigeon';
-}
 
 function accountFor(accountId) {
   return state.accounts.find((a) => a.id === accountId) || null;
