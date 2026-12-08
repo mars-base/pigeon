@@ -129,3 +129,9 @@ hidden). Each notification shows the account and the number of new messages,
 and clicking it focuses the Pigeon tab. Independently of this setting, the tab
 title shows an unread badge — `(12) Pigeon` — that sums every account's inbox
 unread count and updates after each sync.
+
+Browsers expose notifications only in a secure context: `http://127.0.0.1` and
+`http://localhost` qualify, so the default loopback setup works as-is. When you
+reach Pigeon over plain HTTP from another machine, put it behind HTTPS (see
+[Security & Deployment](../security/)); without a secure context Firefox and
+Chrome do not deliver notifications.
