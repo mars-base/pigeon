@@ -3,5 +3,5 @@ package web
 
 import "embed"
 
-//go:embed index.html app.js style.css favicon.svg
+//go:embed index.html style.css favicon.svg app
 var FS embed.FS
