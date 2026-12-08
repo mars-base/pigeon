@@ -71,6 +71,8 @@ claude mcp add --scope user --transport http pigeon http://192.168.1.10:8787/mcp
   -H "Authorization: Bearer <token>"
 ```
 
+A direct IP is usually all you need; a domain name is optional.
+
 The token is written to the client config in plain text. For a shared
 `.mcp.json`, keep it in an environment variable instead and reference it as
 `Bearer ${PIGEON_TOKEN}`.

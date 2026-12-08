@@ -66,6 +66,8 @@ claude mcp add --scope user --transport http pigeon http://192.168.1.10:8787/mcp
   -H "Authorization: Bearer <token>"
 ```
 
+通常直接用服务器 IP 即可，不需要域名。
+
 token 会以明文写入客户端配置。共享的 `.mcp.json` 应改为引用环境变量，
 写成 `Bearer ${PIGEON_TOKEN}`。
 
