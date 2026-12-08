@@ -35,6 +35,13 @@ send a bearer token.
 }
 ```
 
+Instead of the CLI, you can edit `~/.claude.json` directly: put this object
+under the top-level `mcpServers` to make it available to every project, or
+under `projects → "<project path>" → mcpServers` for a single project. Adding
+a new key such as `pigeon-mail` only appends one entry — other MCP servers
+already configured are untouched. The key name becomes the tool namespace.
+Run `claude mcp list` to verify the entry.
+
 ## Connecting from Claude Code
 
 The MCP setup is client-side; it is the same whichever Claude model the

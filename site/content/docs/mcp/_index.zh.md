@@ -33,6 +33,12 @@ Pigeon 内置 MCP Server，提供 10 个邮件工具。推荐使用 `pigeon serv
 }
 ```
 
+也可以不经 CLI，直接编辑 `~/.claude.json`：放进顶层 `mcpServers` 即对本机
+所有项目生效；只对某个项目生效则放进
+`projects → "<项目绝对路径>" → mcpServers`。追加一个新的键（如
+`pigeon-mail`）只是新增一个条目，不影响已有的其它 MCP server；该键名会成为
+工具命名空间。改完用 `claude mcp list` 验证。
+
 ## 在 Claude Code 中配置
 
 MCP 配置在客户端侧完成，与所选 Claude 模型（Opus、Sonnet 等）无关。
