@@ -154,7 +154,7 @@ function openNewCompose({ draft = null, forward = null, files = [], inlineForwar
     const total = attachments.reduce((sum, f) => sum + f.size, 0);
     attBox.hidden = false;
     attBox.innerHTML = `
-      <div class="compose-att-summary">${esc(t('compose.attachSummary', { n: attachments.length, size: fmtSize(total) }))}</div>
+      <div class="compose-att-summary">${esc(t('compose.attachSummary', { n: attachments.length, size: fmtSize(total), limit: fmtSize(MAX_ATTACH_BYTES) }))}</div>
       <div class="att-list">
         ${attachments.map((f, i) => `
           <span class="compose-att" title="${esc(f.name)}">
@@ -178,7 +178,7 @@ function openNewCompose({ draft = null, forward = null, files = [], inlineForwar
       attachments.push(file);
       total += file.size;
     }
-    if (overflow) toast(t('compose.attachTooLarge'), 'error');
+    if (overflow) toast(t('compose.attachTooLarge', { limit: fmtSize(MAX_ATTACH_BYTES) }), 'error');
     renderAttachments();
   }
 

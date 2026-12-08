@@ -19,7 +19,7 @@ INSTALL_BIN  := $(LOCAL_BIN)
 INSTALL_SUDO :=
 endif
 
-.PHONY: build install run dev restart test vet tidy fmt docs docs-build i18n-build i18n-check
+.PHONY: build install run dev restart test vet tidy fmt docs docs-build i18n-build i18n-check i18n-test
 
 build:
 	go build -trimpath -ldflags '$(LDFLAGS)' -o pigeon ./cmd/pigeon
@@ -64,6 +64,10 @@ i18n-build:
 # Validate the translation sources: key parity, placeholders, failed fy runs.
 i18n-check:
 	node scripts/i18n-check.js
+
+# Exercise the generated t(): plural categories, fallbacks, no bare keys.
+i18n-test:
+	node scripts/i18n-test.js
 
 docs:
 	cd site && hugo server

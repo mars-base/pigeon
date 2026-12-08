@@ -45,7 +45,7 @@ function renderSidebar() {
     const list = (state.mailboxes.get(acc.id) || []).filter((m) => !isNoselect(m));
     const sorted = [...list].sort((a, b) => (isInbox(b) - isInbox(a)));
     const hue = (acc.id * 47) % 360;
-    const initial = String(acc.name || acc.email || '?').trim().charAt(0).toUpperCase();
+    const initial = initialOf(acc.name || acc.email || '?');
     const syncing = state.syncingAccounts.has(acc.id);
     const at = accountLastSync(acc.id);
     const expanded = state.expandedAccounts.has(acc.id);
@@ -135,7 +135,7 @@ function updateMailboxSub() {
     return;
   }
   const counts = isUnifiedSel() ? inboxTotals() : state.sel.mailbox;
-  $('mailbox-sub').textContent = t('list.counts', { total: counts.total || 0, unread: counts.unread || 0 });
+  $('mailbox-sub').textContent = t('list.counts', { total: counts.total || 0, unread: counts.unread || 0 }, 'total');
 }
 
 function accountLastSync(accountId) {
@@ -619,7 +619,7 @@ function acctChip(accountId) {
 function msgRow(m) {
   const from = (m.from && m.from[0]) || {};
   const name = from.name || from.address || t('msg.noSender');
-  const initial = name.trim().charAt(0).toUpperCase();
+  const initial = initialOf(name);
   const hue = (m.id * 53) % 360;
   const active = state.current && state.current.id === m.id;
   const checking = state.selectMode;

@@ -83,6 +83,21 @@ const present = fs.readdirSync(SRC_DIR)
   .filter((f) => f.endsWith('.json'))
   .map((f) => f.slice(0, -5));
 
+// Plural variants live at key.one/.few/.many and are optional: a language that
+// has no such category, or whose wording does not change, simply omits them.
+const PLURAL_SUFFIX_RE = /\.(one|few|many)$/;
+const baseKey = (k) => k.replace(PLURAL_SUFFIX_RE, '');
+
+// Every language must define the bare keys. English's plural variants are the
+// reference; a translation may add its own but never for a key English lacks.
+const enBaseKeys = enKeys.filter((k) => !PLURAL_SUFFIX_RE.test(k));
+const enPluralKeys = enKeys.filter((k) => PLURAL_SUFFIX_RE.test(k));
+for (const k of enPluralKeys) {
+  if (!enBaseKeys.includes(baseKey(k))) {
+    err('en', k, 'plural variant has no bare key');
+  }
+}
+
 for (const lang of present) {
   if (!codes.includes(lang)) {
     err(lang, '*', 'source file exists but the code is not in internal/i18n.Supported');
@@ -94,7 +109,14 @@ for (const lang of present) {
   for (const key of Object.keys(dict)) {
     if (!(key in en)) err(lang, key, 'key does not exist in en.json');
   }
-  for (const key of enKeys) {
+  // A plural variant without a bare key would leave t() with nothing for
+  // every other category.
+  for (const key of Object.keys(dict)) {
+    if (PLURAL_SUFFIX_RE.test(key) && !(baseKey(key) in dict)) {
+      err(lang, key, `plural variant without the bare key "${baseKey(key)}"`);
+    }
+  }
+  for (const key of enBaseKeys) {
     if (!(key in dict)) {
       err(lang, key, 'key is missing');
       continue;
@@ -128,12 +150,23 @@ for (const lang of present) {
       }
     }
   }
+  // Plural variants must carry the same placeholders as their bare key.
+  for (const key of Object.keys(dict)) {
+    if (!PLURAL_SUFFIX_RE.test(key)) continue;
+    const base = baseKey(key);
+    if (!(base in dict)) continue;
+    if (!sameSet(placeholders(dict[base]), placeholders(dict[key]))) {
+      err(lang, key,
+        `placeholder set differs from "${base}": [${placeholders(dict[base])}] vs [${placeholders(dict[key])}]`);
+    }
+  }
 }
 
 const missing = codes.filter((c) => !present.includes(c));
 console.log(`languages: ${codes.length} registered, ${present.length} translated` +
   (missing.length ? ` (pending: ${missing.join(', ')})` : ''));
-console.log(`en keys: ${enKeys.length}`);
+console.log(`en keys: ${enBaseKeys.length}` +
+  (enPluralKeys.length ? ` (+${enPluralKeys.length} plural variants)` : ''));
 for (const line of report) console.log(line);
 console.log(`${errors} error(s), ${warnings} warning(s)`);
 

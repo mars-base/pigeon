@@ -510,7 +510,7 @@ function openReplyCompose(msg, { all = false } = {}) {
     const total = attachments.reduce((sum, f) => sum + f.size, 0);
     attBox.hidden = false;
     attBox.innerHTML = `
-      <div class="compose-att-summary">${esc(t('compose.attachSummary', { n: attachments.length, size: fmtSize(total) }))}</div>
+      <div class="compose-att-summary">${esc(t('compose.attachSummary', { n: attachments.length, size: fmtSize(total), limit: fmtSize(MAX_ATTACH_BYTES) }))}</div>
       <div class="att-list">
         ${attachments.map((f, i) => `
           <span class="compose-att" title="${esc(f.name)}">
@@ -534,7 +534,7 @@ function openReplyCompose(msg, { all = false } = {}) {
       attachments.push(file);
       total += file.size;
     }
-    if (overflow) toast(t('compose.attachTooLarge'), 'error');
+    if (overflow) toast(t('compose.attachTooLarge', { limit: fmtSize(MAX_ATTACH_BYTES) }), 'error');
     renderAttachments();
   }
 
@@ -847,7 +847,7 @@ async function openForwardAsAttachment(msg) {
   }
   const blob = await res.blob();
   if (blob.size > MAX_ATTACH_BYTES) {
-    toast(t('compose.attachTooLarge'), 'error');
+    toast(t('compose.attachTooLarge', { limit: fmtSize(MAX_ATTACH_BYTES) }), 'error');
     return;
   }
   const name = filenameFromDisposition(res.headers.get('Content-Disposition'))

@@ -35,6 +35,7 @@ const I18N = {
     'list.loadMore': 'Load more',
     'list.fetchingOlder': 'Fetching older mail…',
     'list.loadedOlder': 'Loaded {n} older messages',
+    'list.loadedOlder.one': 'Loaded {n} older message',
     'list.noOlderLeft': 'No older mail found',
     'list.olderStale': 'Mailbox cache was rebuilt — click Load more again.',
     'list.emptyTitle': 'No messages',
@@ -42,7 +43,9 @@ const I18N = {
     'list.failed': 'Failed to load',
     'list.moreFailed': 'Failed to load more: {error}',
     'list.counts': '{total} messages · {unread} unread',
+    'list.counts.one': '{total} message · {unread} unread',
     'list.starredCount': '{n} starred messages',
+    'list.starredCount.one': '{n} starred message',
     'list.noStarred': 'No starred messages',
     'list.noStarredHint': 'Star any message and it will show up here.',
     'search.placeholder': 'Search all mail /',
@@ -59,6 +62,7 @@ const I18N = {
     'search.enterHint': 'Enter',
     'search.title': 'Search results',
     'search.count': '{n} results loaded',
+    'search.count.one': '{n} result loaded',
     'search.emptyTitle': 'No matches',
     'search.emptyHint': 'Try other keywords, or enable body search in advanced search.',
     'search.needQuery': 'Enter a keyword or set a filter',
@@ -97,17 +101,25 @@ const I18N = {
     'bulk.progressTitle': 'Deleting messages',
     'bulk.progressTitlePermanent': 'Permanently deleting messages',
     'bulk.confirmTitle': 'Delete {n} messages?',
+    'bulk.confirmTitle.one': 'Delete {n} message?',
     'bulk.confirmTrash': 'The {n} selected messages will be moved to Trash.',
+    'bulk.confirmTrash.one': 'The {n} selected message will be moved to Trash.',
     'bulk.confirmPermanent': 'The {n} selected messages will be permanently deleted on the server. This cannot be undone.',
+    'bulk.confirmPermanent.one': 'The {n} selected message will be permanently deleted on the server. This cannot be undone.',
     'bulk.confirmMixed': '{permanent} of the {n} selected messages are in Trash and will be permanently deleted; the other {rest} will be moved to Trash.',
     'bulk.deleted': 'Deleted {n} messages',
+    'bulk.deleted.one': 'Deleted {n} message',
     'bulk.deletedPermanent': 'Permanently deleted {n} messages',
+    'bulk.deletedPermanent.one': 'Permanently deleted {n} message',
     'bulk.failed': '{n} messages could not be deleted: {error}',
+    'bulk.failed.one': '{n} message could not be deleted: {error}',
     'bulk.archive': 'Archive {n}',
     'bulk.archiveProgress': 'Archiving {done}/{total}…',
     'bulk.archiveTitle': 'Archiving messages',
     'bulk.archived': 'Archived {n} messages',
+    'bulk.archived.one': 'Archived {n} message',
     'bulk.archiveFailed': '{n} messages could not be archived: {error}',
+    'bulk.archiveFailed.one': '{n} message could not be archived: {error}',
     'reader.emptyTitle': 'Select a message',
     'reader.emptyHint': 'Open a message from the list to read it.',
     'reader.keysHint': '↑/↓ browse the list · Del deletes · Esc closes dialogs',
@@ -172,8 +184,8 @@ const I18N = {
     'compose.linkPrompt': 'Link URL',
     'compose.attach': 'Attach',
     'compose.removeAttach': 'Remove attachment',
-    'compose.attachSummary': '{n} attached · {size} / 25 MB',
-    'compose.attachTooLarge': 'Attachments cannot exceed 25 MB total',
+    'compose.attachSummary': '{n} attached · {size} / {limit}',
+    'compose.attachTooLarge': 'Attachments cannot exceed {limit} total',
     'compose.attachReadFailed': 'Failed to read attachment: {name}',
     'newMail.title': 'New message',
     'newMail.from': 'From',
@@ -201,7 +213,9 @@ const I18N = {
     'toast.syncDone': 'Synced{detail}',
     'toast.syncFailed': 'Sync failed: {error}',
     'toast.newMail': 'Received {n} new messages',
+    'toast.newMail.one': 'Received {n} new message',
     'toast.newMailAccount': 'Received {n} new messages — {account}',
+    'toast.newMailAccount.one': 'Received {n} new message — {account}',
     'toast.refreshFailed': 'Failed to refresh mailboxes: {error}',
     'toast.starFailed': 'Action failed: {error}',
     'toast.deleted': 'Moved to Trash',
@@ -214,7 +228,9 @@ const I18N = {
     'toast.loggedIn': 'Signed in as {email}',
     'toast.listLoadFailed': 'Failed to load messages: {error}',
     'parts.mailboxes': '{n} mailboxes',
+    'parts.mailboxes.one': '{n} mailbox',
     'parts.newMessages': '{n} new messages',
+    'parts.newMessages.one': '{n} new message',
     'parts.total': '{n} total',
     'error.network': 'Cannot reach the Pigeon service',
     'error.authRequired': 'A valid API token is required',
@@ -300,6 +316,7 @@ const I18N = {
     'settings.notifyDenied': 'Notification permission is unavailable or denied. Allow notifications for this site in the browser settings first.',
     'notify.title': 'New mail',
     'notify.body': '{account}: {n} new messages',
+    'notify.body.one': '{account}: {n} new message',
     'settings.imagesBanner': 'Load remote images automatically',
     'settings.imagesHint': 'When on, remote images load automatically when a message opens. When off, they are blocked and a banner with a Show images button appears above the message.',
     'settings.groupBySender': 'Group messages by sender',
@@ -331,7 +348,9 @@ const I18N = {
     'settings.signOut': 'Sign out this browser',
     'settings.signOutHint': 'Clears the sign-in cookie for this browser only.',
     'group.count': '{n} messages',
+    'group.count.one': '{n} message',
     'group.countUnread': '{n} messages · {unread} unread',
+    'group.countUnread.one': '{n} message · {unread} unread',
     'group.back': 'Back',
   },
 };
@@ -386,8 +405,33 @@ function loadLang(lang) {
   return p;
 }
 
-function t(key, vars) {
-  let s = (I18N[state.lang] && I18N[state.lang][key]) || I18N.en[key] || key;
+// Plural-aware lookup. A bare key holds the "other" form; suffixed keys
+// (.one/.few/.many) override it for the CLDR category of the count in vars.
+// Passing a third argument names the placeholder to count when it is not {n}.
+const PLURAL_RULES_CACHE = new Map();
+
+function pluralCategory(n, locale) {
+  let rules = PLURAL_RULES_CACHE.get(locale);
+  if (!rules) {
+    rules = new Intl.PluralRules(locale);
+    PLURAL_RULES_CACHE.set(locale, rules);
+  }
+  return rules.select(n);
+}
+
+function t(key, vars, pluralVar) {
+  const name = pluralVar || (vars && 'n' in vars ? 'n' : null);
+  const dict = I18N[state.lang] || {};
+  let s = dict[key] || I18N.en[key] || key;
+  if (name) {
+    const n = Number(vars[name]);
+    if (Number.isFinite(n)) {
+      const cat = pluralCategory(n, langInfo(state.lang).locale);
+      if (cat !== 'other') {
+        s = dict[key + '.' + cat] || I18N.en[key + '.' + cat] || s;
+      }
+    }
+  }
   if (vars) {
     for (const k of Object.keys(vars)) s = s.split(`{${k}}`).join(String(vars[k]));
   }

@@ -47,7 +47,7 @@ function readerMarkup(msg, { embedded = false } = {}) {
   const restoreBox = messageInTrash(msg) ? (boxes.find(isInbox) || null) : null;
   const moveTargets = boxes.filter((m) => m.id !== msg.mailboxId && !isNoselect(m));
   const hue = (msg.id * 53) % 360;
-  const initial = fromName.trim().charAt(0).toUpperCase();
+  const initial = initialOf(fromName);
   const delTitle = messageInTrash(msg) ? t('msg.deletePermanent') : t('msg.delete');
   const hasHtml = !!msg.bodyHtml;
   const imagesBlocked = hasHtml && !state.allowImages && !state.autoLoadImages;

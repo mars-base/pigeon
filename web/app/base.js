@@ -147,17 +147,30 @@ function fmtSize(n) {
   return n + ' B';
 }
 
+// Cached per locale: Intl.DateTimeFormat construction is expensive and the
+// list re-renders every row on every scroll.
+const MONTH_DAY_CACHE = new Map();
+
+function fmtMonthDay(d) {
+  const locale = langInfo(state.lang).locale;
+  let fmt = MONTH_DAY_CACHE.get(locale);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' });
+    MONTH_DAY_CACHE.set(locale, fmt);
+  }
+  return fmt.format(d);
+}
+
 function fmtDate(ts) {
   const d = new Date(ts * 1000);
   const now = new Date();
+  // Today's mail shows a bare clock time and older years a bare YYYY/M/D:
+  // both stay numeric because a locale-formatted "5/7" is ambiguous between
+  // month-first and day-first readers.
   if (d.toDateString() === now.toDateString()) {
     return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
   }
-  if (d.getFullYear() === now.getFullYear()) {
-    return state.lang === 'zh'
-      ? `${d.getMonth() + 1}月${d.getDate()}日`
-      : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  }
+  if (d.getFullYear() === now.getFullYear()) return fmtMonthDay(d);
   return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
 }
 
@@ -165,6 +178,19 @@ function fmtFull(ts) {
   const d = new Date(ts * 1000);
   const p = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+// Avatar letter for a display name. charAt(0) would take half of a combining
+// sequence, so take a whole grapheme cluster. toUpperCase() is already a no-op
+// for scripts without case (Hangul, Devanagari, CJK, emoji).
+const SEGMENTER = typeof Intl !== 'undefined' && Intl.Segmenter
+  ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+  : null;
+
+function initialOf(name) {
+  const s = String(name ?? '').trim();
+  if (!s) return '?';
+  return (SEGMENTER ? [...SEGMENTER.segment(s)][0].segment : s[0]).toUpperCase();
 }
 
 function fmtAgo(ts) {

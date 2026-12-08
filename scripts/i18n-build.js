@@ -121,8 +121,33 @@ function loadLang(lang) {
   return p;
 }
 
-function t(key, vars) {
-  let s = (I18N[state.lang] && I18N[state.lang][key]) || I18N.en[key] || key;
+// Plural-aware lookup. A bare key holds the "other" form; suffixed keys
+// (.one/.few/.many) override it for the CLDR category of the count in vars.
+// Passing a third argument names the placeholder to count when it is not {n}.
+const PLURAL_RULES_CACHE = new Map();
+
+function pluralCategory(n, locale) {
+  let rules = PLURAL_RULES_CACHE.get(locale);
+  if (!rules) {
+    rules = new Intl.PluralRules(locale);
+    PLURAL_RULES_CACHE.set(locale, rules);
+  }
+  return rules.select(n);
+}
+
+function t(key, vars, pluralVar) {
+  const name = pluralVar || (vars && 'n' in vars ? 'n' : null);
+  const dict = I18N[state.lang] || {};
+  let s = dict[key] || I18N.en[key] || key;
+  if (name) {
+    const n = Number(vars[name]);
+    if (Number.isFinite(n)) {
+      const cat = pluralCategory(n, langInfo(state.lang).locale);
+      if (cat !== 'other') {
+        s = dict[key + '.' + cat] || I18N.en[key + '.' + cat] || s;
+      }
+    }
+  }
   if (vars) {
     for (const k of Object.keys(vars)) s = s.split(\`{\${k}}\`).join(String(vars[k]));
   }

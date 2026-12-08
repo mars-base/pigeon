@@ -57,6 +57,7 @@ jobs:
             exit 1
           fi
       - run: node scripts/i18n-check.js
+      - run: node scripts/i18n-test.js
 
   docs:
     name: Docs build

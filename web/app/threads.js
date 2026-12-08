@@ -35,7 +35,7 @@ function groupMessages() {
 
 function groupRow(g) {
   const name = g.name || g.address || t('msg.noSender');
-  const initial = name.trim().charAt(0).toUpperCase();
+  const initial = initialOf(name);
   const active = state.currentGroup === g.key;
   const checking = state.selectMode;
   let checked = false;
@@ -116,7 +116,7 @@ function renderGroupView({ preserve = false } = {}) {
     ? (view.querySelector('.gmsg-list')?.scrollTop || 0)
     : 0;
   const name = g.name || g.address || t('msg.noSender');
-  const initial = name.trim().charAt(0).toUpperCase();
+  const initial = initialOf(name);
   const checking = state.groupSelectMode;
   view.innerHTML = `
     <div class="group-view">
@@ -280,7 +280,7 @@ function threadParticipants(th) {
 function threadRow(th) {
   const latest = th.messages[th.messages.length - 1] || {};
   const from = (latest.from && latest.from[0]) || {};
-  const initial = (from.name || from.address || '?').trim().charAt(0).toUpperCase();
+  const initial = initialOf(from.name || from.address || '?');
   const open = !!state.currentThread && state.currentThread.threadKey === th.threadKey;
   const names = threadParticipants(th);
   return `<div class="msg thread-row${th.unread ? ' unread' : ''}${open ? ' selected' : ''}" data-tkey="${esc(th.threadKey)}" role="listitem" tabindex="0">
