@@ -66,7 +66,9 @@ claude mcp add --scope user --transport http pigeon http://192.168.1.10:8787/mcp
   -H "Authorization: Bearer <token>"
 ```
 
-通常直接用服务器 IP 即可，不需要域名。
+常见部署是 pigeon 服务端在一台主机上，客户端跑在同局域网的个人电脑或
+虚拟机里，直接通过 IP 访问，不需要域名。先让服务端监听局域网可达的地址，
+例如 `PIGEON_ADDR=0.0.0.0:8787 pigeon serve`。
 
 token 会以明文写入客户端配置。共享的 `.mcp.json` 应改为引用环境变量，
 写成 `Bearer ${PIGEON_TOKEN}`。
