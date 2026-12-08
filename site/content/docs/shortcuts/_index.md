@@ -42,7 +42,7 @@ With “Group messages by sender” on and a sender open in the reader pane:
 
 | Key | Action |
 | --- | --- |
-| `→` | Enter the group's message list from the group column |
+| `→` | Enter the group's message list from the group column, expanding the first message when none is open |
 | `↑` / `↓` | Walk the messages in the group, expanding each as you go |
 | `Enter` / `Space` | Expand or collapse the focused message |
 | `←` | Return to the group column |

@@ -71,7 +71,8 @@ MCP for AI agents. Everything below ships in one binary.
 - **Keyboard control.** Most actions work without the mouse: `w` opens a
   compose window and `/` focuses the search box. ↑/↓ move through the
   message list (or sender groups when grouping is on) with the reader
-  following; in grouped view → enters the open group's message list and ←
+  following; in grouped view → enters the open group's message list,
+  expanding the first message when none is open, and ←
   returns to the group column, where ↑/↓ walk the messages and expand each
   one and Enter/Space toggles it. `Delete` removes the open message (or the
   checked ones in select mode), and `Esc` unwinds one layer at a time —
