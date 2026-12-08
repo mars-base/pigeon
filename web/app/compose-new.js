@@ -86,7 +86,7 @@ function openNewCompose({ draft = null, forward = null, files = [], inlineForwar
     focusEditorStart(editor);
   } else if (forward) {
     $('compose-subject').value = fwdSubject(forward.subject);
-    if (inlineForward) editor.innerHTML = textToHtml(buildForwardBody(forward));
+    if (inlineForward) editor.innerHTML = buildForwardBody(forward);
     $('compose-to').focus();
   } else {
     const sigMarkup = sigMarkupForAccount(activeId);

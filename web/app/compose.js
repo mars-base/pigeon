@@ -223,20 +223,47 @@ function replySubject(subject) {
 
 // ---------- rich-text compose editor ----------
 
-const SANITIZE_TAGS = new Set(['P', 'BR', 'DIV', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'A', 'UL', 'OL', 'LI', 'BLOCKQUOTE', 'H1', 'H2', 'H3']);
+// Tags that are dropped along with their content: scripts and stylesheets
+// would leak into the page, and inactive form/embed elements carry no mail body.
+const SANITIZE_DROP = new Set(['SCRIPT', 'STYLE', 'HEAD', 'TITLE', 'META', 'LINK', 'BASE', 'IFRAME', 'OBJECT', 'EMBED', 'FORM', 'INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'VIDEO', 'AUDIO', 'SOURCE', 'SVG', 'MATH', 'TEMPLATE', 'NOSCRIPT', 'CANVAS']);
+
+// Layout tags survive so a forwarded newsletter keeps its pictures and grid;
+// everything else is unwrapped to its children.
+const SANITIZE_TAGS = new Set(['P', 'BR', 'DIV', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'A', 'UL', 'OL', 'LI', 'BLOCKQUOTE', 'H1', 'H2', 'H3', 'IMG', 'TABLE', 'THEAD', 'TBODY', 'TFOOT', 'TR', 'TD', 'TH', 'CAPTION', 'COLGROUP', 'COL', 'SPAN', 'FONT', 'CENTER', 'HR', 'PRE', 'CODE', 'SMALL', 'SUP', 'SUB', 'DL', 'DT', 'DD', 'FIGURE', 'FIGCAPTION', 'ADDRESS']);
+
+const SANITIZE_ATTRS = {
+  A: new Set(['href', 'title']),
+  IMG: new Set(['src', 'alt', 'width', 'height', 'title']),
+  TABLE: new Set(['width', 'border', 'cellpadding', 'cellspacing', 'align', 'bgcolor']),
+  TD: new Set(['width', 'height', 'colspan', 'rowspan', 'align', 'valign', 'bgcolor']),
+  TH: new Set(['width', 'height', 'colspan', 'rowspan', 'align', 'valign', 'bgcolor']),
+  TR: new Set(['height', 'align', 'valign', 'bgcolor']),
+  COL: new Set(['width', 'span']),
+  COLGROUP: new Set(['width', 'span']),
+  FONT: new Set(['color', 'face', 'size']),
+};
+const SANITIZE_NO_ATTRS = new Set();
 
 function textToHtml(text) {
   return esc(String(text ?? '')).replace(/\r\n?/g, '\n').replace(/\n/g, '<br>');
 }
 
-// External HTML (drafts, pasted markup) is reduced to a small whitelist so
-// nothing executable or style-breaking reaches the send path.
+// External HTML (drafts, forwarded mail, pasted markup) is reduced to a small
+// whitelist so nothing executable or page-breaking reaches the send path.
 function sanitizeHtml(html) {
   const doc = new DOMParser().parseFromString(String(html ?? ''), 'text/html');
+  const cleanStyle = (value) => value
+    .replace(/position\s*:[^;]*;?/gi, '')
+    .replace(/(?:behavior|expression)\s*:[^;]*;?/gi, '')
+    .trim();
   const walk = (node) => {
     for (const child of [...node.childNodes]) {
       if (child.nodeType === Node.TEXT_NODE) continue;
       if (child.nodeType !== Node.ELEMENT_NODE) {
+        child.remove();
+        continue;
+      }
+      if (SANITIZE_DROP.has(child.tagName)) {
         child.remove();
         continue;
       }
@@ -245,14 +272,36 @@ function sanitizeHtml(html) {
         child.replaceWith(...child.childNodes);
         continue;
       }
+      if (child.tagName === 'IMG') {
+        let src = (child.getAttribute('src') || '').trim();
+        if (src.startsWith('//')) src = 'https:' + src;
+        // cid: pictures live in the original message's MIME parts and cannot
+        // follow the HTML, so the alt text is the most we can keep.
+        if (!/^(https?:|data:image\/)/i.test(src)) {
+          child.replaceWith(child.getAttribute('alt') || '');
+          continue;
+        }
+        child.setAttribute('src', src);
+      }
+      const allowed = SANITIZE_ATTRS[child.tagName] || SANITIZE_NO_ATTRS;
       for (const attr of [...child.attributes]) {
         const name = attr.name.toLowerCase();
+        if (name === 'style') {
+          const style = cleanStyle(attr.value);
+          if (style) child.setAttribute('style', style);
+          else child.removeAttribute('style');
+          continue;
+        }
         const keep =
-          (child.tagName === 'A' && name === 'href' && /^(https?:|mailto:)/i.test(attr.value)) ||
+          allowed.has(name) ||
           (child.tagName === 'DIV' && name === 'class' && attr.value === 'compose-sig') ||
           (child.tagName === 'DIV' && name === 'contenteditable' && attr.value === 'false') ||
           (child.tagName === 'BLOCKQUOTE' && name === 'class' && attr.value === 'compose-quote');
         if (!keep) child.removeAttribute(attr.name);
+      }
+      if (child.tagName === 'A') {
+        const href = (child.getAttribute('href') || '').trim();
+        if (!/^(https?:|mailto:)/i.test(href)) child.removeAttribute('href');
       }
     }
   };
@@ -722,6 +771,9 @@ function fwdSubject(subject) {
   return `Fwd: ${s}`.trim();
 }
 
+// buildForwardBody returns the quoted-forward HTML block. The original HTML
+// body is kept (sanitized) so pictures and layout survive the forward; only
+// messages without an HTML part fall back to their plain text.
 function buildForwardBody(msg) {
   const from = (msg.from && msg.from[0]) || {};
   const fromLabel = from.name && from.address ? `${from.name} <${from.address}>` : (from.address || from.name || '');
@@ -733,7 +785,8 @@ function buildForwardBody(msg) {
     `${t('compose.subject')}: ${msg.subject || ''}`,
     `${t('compose.to')}: ${to}`,
   ];
-  return `${lines.join('\n')}\n\n${msg.bodyText || ''}`;
+  const quoted = msg.bodyHtml ? sanitizeHtml(msg.bodyHtml) : textToHtml(msg.bodyText || '');
+  return `<blockquote class="compose-quote">${textToHtml(lines.join('\n'))}<br><br>${quoted}</blockquote>`;
 }
 
 function openForwardCompose(msg) {
