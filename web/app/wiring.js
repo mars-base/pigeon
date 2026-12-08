@@ -195,6 +195,12 @@ function bindStatic() {
       exitGroupSelectMode();
       return;
     }
+    if ($('search-form').contains(document.activeElement)) {
+      ev.preventDefault();
+      if (isSearching()) exitSearch();
+      document.activeElement.blur();
+      return;
+    }
     if (isSearching()) exitSearch();
   });
 

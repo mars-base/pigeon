@@ -76,6 +76,7 @@ MCP for AI agents. Everything below ships in one binary.
   one and Enter/Space toggles it. `Delete` removes the open message (or the
   checked ones in select mode), and `Esc` unwinds one layer at a time —
   dialogs and the move-to dropdown first, then select mode or search.
+  `Esc` inside the search box leaves it, dropping an active search.
   Inside compose and reply: `Ctrl/⌘+Enter` sends, `Ctrl/⌘+S` saves a draft
   and `Esc` closes the window.
 - **Shared settings.** Language, sync interval, image policy and sender
