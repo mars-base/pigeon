@@ -261,6 +261,9 @@ const state = {
   webmailOpenedFor: '',
   webmailFor: '',
   loopback: false, // served to the machine running Pigeon; controls lock settings
+  version: '',       // running app version, eg "0.2.0-dirty-20261208-1030"
+  latestVersion: '', // newer release reported by /api/update, '' = none
+  updateUrl: '',
   selectMode: false,
   selected: new Set(), // message ids checked in select mode
   bulkRunning: false,
@@ -308,7 +311,7 @@ function applyLang() {
   renderSettingsPwToggle();
   if (!$('setup-submit').disabled) $('setup-submit').textContent = t('setup.submit');
   renderSidebar();
-  if (state.sel && !isSearching()) $('mailbox-title').textContent = listTitle();
+  renderVersionInfo();
   updateSyncTooltip();
   updateMailboxSub();
   updateAccountSyncInfo();

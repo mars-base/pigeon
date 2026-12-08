@@ -19,6 +19,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -42,6 +43,12 @@ type Server struct {
 	Version string
 	Web     fs.FS
 	dev     *devReloader
+
+	updateMu         sync.Mutex
+	updateAt         time.Time
+	updateTag        string
+	updateURL        string
+	updateRefreshing bool
 }
 
 func New(st *store.Store, m *mailer.Service, log *slog.Logger, version string, web fs.FS) *Server {
@@ -60,6 +67,7 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("GET /api/health", s.handleHealth)
 	mux.HandleFunc("GET /api/meta", s.auth(s.handleMeta))
+	mux.HandleFunc("GET /api/update", s.auth(s.handleCheckUpdate))
 
 	mux.HandleFunc("POST /api/session", s.handleCreateSession)
 	mux.HandleFunc("DELETE /api/session", s.handleDeleteSession)

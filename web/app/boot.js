@@ -29,12 +29,54 @@ async function enterApp() {
   await loadMailboxes();
   $('app').hidden = false;
   renderSidebar();
+  state.version = meta.version || '';
+  renderVersionInfo();
+  checkForUpdate();
   if (state.unifiedInbox && inboxEntries().length) {
     await selectUnified();
     return;
   }
   const target = findInbox();
   if (target) await selectMailbox(target.accountId, target.mailbox);
+}
+
+function coreVersion(v) {
+  const m = /^v?(\d+\.\d+\.\d+)/i.exec(String(v || ''));
+  return m ? m[1] : String(v || '');
+}
+
+function renderVersionInfo() {
+  if (!state.version) return;
+  $('version-current').textContent = 'v' + coreVersion(state.version);
+  $('side-version').title = state.version;
+  $('side-version').hidden = false;
+  const link = $('version-update');
+  link.hidden = !state.latestVersion;
+  if (state.latestVersion) {
+    link.textContent = t('sidebar.updateAvailable', { version: 'v' + coreVersion(state.latestVersion) });
+    if (state.updateUrl) link.href = state.updateUrl;
+  }
+}
+
+// The server answers from its cache and checks GitHub in the background, so
+// poll a few times instead of waiting on the network here.
+async function checkForUpdate() {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    let info;
+    try {
+      info = await api('/api/update');
+    } catch {
+      return;
+    }
+    if (info.latest && info.updateAvailable) {
+      state.latestVersion = info.latest;
+      state.updateUrl = info.url || '';
+      renderVersionInfo();
+      return;
+    }
+    if (!info.checking) return;
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
 }
 
 async function loadMailboxes() {
