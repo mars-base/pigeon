@@ -311,7 +311,7 @@ function applyLang() {
   renderSettingsPwToggle();
   for (const id of ['btn-compose', 'btn-compose-mobile']) {
     const btn = $(id);
-    if (btn) btn.title = `${t('sidebar.compose')} (W)`;
+    if (btn) btn.title = `${t('sidebar.compose')} (w)`;
   }
   if (!$('setup-submit').disabled) $('setup-submit').textContent = t('setup.submit');
   renderSidebar();

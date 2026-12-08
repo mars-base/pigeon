@@ -68,7 +68,7 @@ MCP for AI agents. Everything below ships in one binary.
   mail.
 - **Bilingual and themed.** English and Chinese UI, light and dark themes and
   a mobile-friendly layout.
-- **Keyboard control.** Most actions work without the mouse: `W` opens a
+- **Keyboard control.** Most actions work without the mouse: `w` opens a
   compose window and `/` focuses the search box. ↑/↓ move through the
   message list (or sender groups when grouping is on) with the reader
   following; in grouped view → enters the open group's message list and ←
