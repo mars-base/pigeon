@@ -31,7 +31,7 @@ REST API、MCP Server 和命令行摘要对外提供能力。
 - [删除邮件](delete/) — 把邮件移入回收站或永久删除
 - [搜索](search/) — 跨账号搜索本地缓存
 - [发信](send/) — SMTP 发信并存档到已发送
-- [MCP Server](mcp/) — 通过 stdio 或 HTTP 接入 AI 客户端
+- [MCP Server](mcp/) — 通过 HTTP 接入 AI 客户端（兼容 stdio）
 - [安全与部署](security/) — 加密、Token 与远程运行
 - [架构](architecture/) — 组件、数据流与存储结构
 {.cards}

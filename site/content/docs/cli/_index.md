@@ -16,7 +16,7 @@ The `pigeon` binary is both the server and a small mail client.
 
 ```bash
 pigeon serve [--addr ADDR] [--data DIR]   # Web UI + REST API + MCP HTTP
-pigeon mcp [--data DIR]                   # MCP server over stdio
+pigeon mcp [--data DIR]                   # MCP server over stdio (prefer /mcp)
 pigeon digest [flags]                     # print a mail summary
 pigeon backup [-o FILE | --to-dir DIR]    # back up the database and secret key
 pigeon restore [-f FILE]                  # restore the database and secret key from a backup

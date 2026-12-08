@@ -12,10 +12,35 @@ menus:
       icon: fa-solid fa-robot
 ---
 
-Pigeon ships an MCP server exposing ten mail tools. Run it over stdio for
-local clients, or use the `/mcp` HTTP endpoint of `pigeon serve`.
+Pigeon ships an MCP server exposing ten mail tools. The recommended setup is
+the `/mcp` HTTP endpoint of a running `pigeon serve`; stdio is only meant for
+clients that can launch MCP servers exclusively as local subprocesses.
 
-## stdio
+## Streamable HTTP (recommended)
+
+`pigeon serve` mounts the MCP endpoint at `/mcp`. It is stateless and replies
+with JSON (`application/json`, not SSE). Authentication is the same as the REST
+API: loopback clients connect without credentials, non-loopback clients must
+send a bearer token.
+
+```json
+{
+  "mcpServers": {
+    "pigeon": {
+      "type": "http",
+      "url": "http://127.0.0.1:8787/mcp",
+      "headers": { "Authorization": "Bearer pigeon_xxx" }
+    }
+  }
+}
+```
+
+## stdio (not recommended)
+
+`pigeon mcp` is only for clients that cannot speak HTTP MCP. Each client spawns
+its own process, which opens the same data directory directly and bypasses the
+HTTP token layer — the OS user running the process is the only access boundary.
+Every client also needs its own configuration. Prefer the HTTP endpoint above.
 
 ```json
 {
@@ -31,24 +56,6 @@ local clients, or use the `/mcp` HTTP endpoint of `pigeon serve`.
 The process reads MCP JSON-RPC on stdin/stdout and logs to stderr. It opens the
 same data directory as `pigeon serve` (`~/.pigeon` by default); pass
 `--data DIR` in `args` if you use a custom location.
-
-## Streamable HTTP
-
-`pigeon serve` mounts the MCP endpoint at `/mcp`. It is stateless and replies
-with JSON (`application/json`, not SSE). Authenticate exactly like the REST
-API — bearer token required for non-loopback clients:
-
-```json
-{
-  "mcpServers": {
-    "pigeon": {
-      "type": "http",
-      "url": "http://127.0.0.1:8787/mcp",
-      "headers": { "Authorization": "Bearer pigeon_xxx" }
-    }
-  }
-}
-```
 
 ## Tools
 

@@ -33,7 +33,7 @@ The REST API guides are split by business area.
 - [Deleting Mail](delete/) — Move messages to Trash or delete them permanently
 - [Search](search/) — Search the local cache across accounts
 - [Sending Mail](send/) — Send over SMTP and archive to the Sent mailbox
-- [MCP Server](mcp/) — Connect AI clients over stdio or HTTP
+- [MCP Server](mcp/) — Connect AI clients over HTTP (stdio available)
 - [Security & Deployment](security/) — Encryption, tokens and running remotely
 - [Architecture](architecture/) — Components, data flow and storage layout
 {.cards}

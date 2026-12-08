@@ -19,7 +19,7 @@
 - **自动配置邮箱** — 输入邮箱地址即可自动识别服务商（Gmail / Outlook / QQ / 163 …），
   由 Thunderbird ISPDB 预设 + MX 记录探测 + 常见命名猜测三级兜底。
 - **REST API** — JSON 接口，curl 友好，适合 AI Agent 或脚本调用。
-- **MCP Server** — 同时支持 stdio 和 Streamable HTTP，内置 9 个邮件工具，可直接接入
+- **MCP Server** — 推荐 Streamable HTTP（兼容 stdio），内置 10 个邮件工具，可直接接入
   Claude Code / Claude Desktop 等 MCP 客户端。
 - **CLI 邮件汇总** — `pigeon digest` 一条命令查看未读邮件摘要，支持 JSON 输出。
 - **文档站点** — 中英双语文档（Hugo + OINK），含按业务功能划分的 REST API 参考，
@@ -144,22 +144,10 @@ curl -H "Authorization: Bearer $TOKEN" http://server:8787/api/accounts
 
 ## MCP（AI Agent 接入）
 
-### stdio（本地进程）
+### Streamable HTTP（推荐）
 
-```json
-{
-  "mcpServers": {
-    "pigeon": {
-      "command": "pigeon",
-      "args": ["mcp"]
-    }
-  }
-}
-```
-
-### Streamable HTTP
-
-`pigeon serve` 同时在 `http://127.0.0.1:8787/mcp` 暴露 MCP 端点（需 Bearer Token）：
+`pigeon serve` 同时在 `http://127.0.0.1:8787/mcp` 暴露 MCP 端点；回环客户端
+无需凭据，远程客户端需 Bearer Token：
 
 ```json
 {
@@ -168,6 +156,23 @@ curl -H "Authorization: Bearer $TOKEN" http://server:8787/api/accounts
       "type": "http",
       "url": "http://127.0.0.1:8787/mcp",
       "headers": { "Authorization": "Bearer pigeon_xxx" }
+    }
+  }
+}
+```
+
+### stdio（不推荐）
+
+`pigeon mcp` 只为只能以本地子进程接入 MCP 的客户端保留：每个客户端都会单独
+启动进程并直接打开数据目录，绕过 HTTP 的 Token 鉴权，配置也需各自维护。能用
+HTTP 时优先用上面的方式。
+
+```json
+{
+  "mcpServers": {
+    "pigeon": {
+      "command": "pigeon",
+      "args": ["mcp"]
     }
   }
 }

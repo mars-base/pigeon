@@ -12,10 +12,32 @@ menus:
       icon: fa-solid fa-robot
 ---
 
-Pigeon 内置 MCP Server，提供 10 个邮件工具。本地客户端可用 stdio 运行，也可以
-直接使用 `pigeon serve` 暴露的 `/mcp` HTTP 端点。
+Pigeon 内置 MCP Server，提供 10 个邮件工具。推荐使用 `pigeon serve` 暴露的
+`/mcp` HTTP 端点；stdio 仅用于只能以本地子进程方式接入 MCP 的客户端。
 
-## stdio
+## Streamable HTTP（推荐）
+
+`pigeon serve` 把 MCP 端点挂载在 `/mcp`，无状态运行并使用 JSON 响应
+（`application/json`，不是 SSE）。鉴权与 REST API 相同：回环客户端无需凭据，
+非回环客户端必须携带 Bearer Token：
+
+```json
+{
+  "mcpServers": {
+    "pigeon": {
+      "type": "http",
+      "url": "http://127.0.0.1:8787/mcp",
+      "headers": { "Authorization": "Bearer pigeon_xxx" }
+    }
+  }
+}
+```
+
+## stdio（不推荐）
+
+`pigeon mcp` 只适合无法连接 HTTP MCP 的客户端：每个客户端都会单独启动一个
+进程，直接打开同一数据目录，绕过 HTTP 的 Token 鉴权（进程所属的 OS 用户就是
+唯一权限边界），且需要为每个客户端单独维护配置。建议优先使用上面的 HTTP 端点。
 
 ```json
 {
@@ -31,24 +53,6 @@ Pigeon 内置 MCP Server，提供 10 个邮件工具。本地客户端可用 std
 该进程从 stdin/stdout 收发 MCP JSON-RPC，日志写入 stderr。它打开与
 `pigeon serve` 相同的数据目录（默认 `~/.pigeon`）；自定义目录时在
 `args` 中加 `--data DIR`。
-
-## Streamable HTTP
-
-`pigeon serve` 把 MCP 端点挂载在 `/mcp`，无状态运行并使用 JSON 响应
-（`application/json`，不是 SSE）。鉴权与 REST API 相同——非回环客户端必须携带
-Bearer Token：
-
-```json
-{
-  "mcpServers": {
-    "pigeon": {
-      "type": "http",
-      "url": "http://127.0.0.1:8787/mcp",
-      "headers": { "Authorization": "Bearer pigeon_xxx" }
-    }
-  }
-}
-```
 
 ## 工具列表
 
