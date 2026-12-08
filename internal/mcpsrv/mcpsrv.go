@@ -23,6 +23,8 @@ configured IMAP/SMTP accounts.
 Guidance:
 - Start with list_accounts and list_mailboxes. If a mailbox looks empty, call sync_mailbox to pull fresh mail.
 - Read tools never mark messages as read; use set_message_flags when the user wants that.
+- For text search use search_messages: it matches subject and sender/recipient metadata, and body=true
+  also matches cached snippets and bodies. list_messages only lists one mailbox newest-first.
 - Message bodies are fetched from the IMAP server on first access and may take a second.
 - send_email delivers immediately over SMTP. Only call it when the user clearly asked to send a message,
   and confirm recipients and content before sending.
@@ -81,7 +83,8 @@ func registerTools(server *mcp.Server, st *store.Store, m *mailer.Service) {
 	})
 
 	mcp.AddTool(server, tool("list_messages",
-		"List messages in a mailbox, newest first, with sender, subject, date and snippet.",
+		"List messages in one mailbox, newest first, with sender, subject, date and snippet."+
+			" This does not search; use search_messages for text queries.",
 		readOnly), func(ctx context.Context, _ *mcp.CallToolRequest, in listMessagesInput) (*mcp.CallToolResult, messagesOutput, error) {
 		acct, mb, err := resolveMailbox(st, in.Account, in.Mailbox)
 		if err != nil {
@@ -90,7 +93,6 @@ func registerTools(server *mcp.Server, st *store.Store, m *mailer.Service) {
 		limit := clampLimit(in.Limit)
 		messages, err := st.ListMessages(mb.ID, store.ListOptions{
 			Limit:      limit,
-			Query:      in.Query,
 			UnseenOnly: in.UnseenOnly,
 		})
 		if err != nil {
@@ -139,7 +141,9 @@ func registerTools(server *mcp.Server, st *store.Store, m *mailer.Service) {
 	})
 
 	mcp.AddTool(server, tool("search_messages",
-		"Search cached mail across accounts. Matches subject and sender/recipient metadata by default; set body=true to also match message bodies. Omit account to search all accounts.",
+		"Search cached mail across mailboxes and accounts — the same search the web UI performs. The"+
+			" free-text query matches subject and sender/recipient metadata (not snippets); set body=true"+
+			" to also match cached snippets and bodies.",
 		readOnly), func(ctx context.Context, _ *mcp.CallToolRequest, in searchInput) (*mcp.CallToolResult, searchOutput, error) {
 		if strings.TrimSpace(in.Query) == "" && strings.TrimSpace(in.From) == "" &&
 			strings.TrimSpace(in.Subject) == "" && in.Since == "" && in.Until == "" {
@@ -309,7 +313,6 @@ type listMessagesInput struct {
 	Account    string `json:"account,omitempty" jsonschema:"account ID, email address or name; optional when exactly one account is configured"`
 	Mailbox    string `json:"mailbox,omitempty" jsonschema:"mailbox path or display name (e.g. INBOX, Sent, Archive); defaults to INBOX"`
 	Limit      int    `json:"limit,omitempty" jsonschema:"maximum number of messages to return (default 20, max 100)"`
-	Query      string `json:"query,omitempty" jsonschema:"only messages whose subject, snippet or body contains this text"`
 	UnseenOnly bool   `json:"unseenOnly,omitempty" jsonschema:"only return unread messages"`
 }
 
