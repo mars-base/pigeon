@@ -196,12 +196,14 @@ function bindStatic() {
   });
 
   document.addEventListener('keydown', (ev) => {
-    if (ev.key !== '/' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (ev.key !== '/' && ev.key !== 'w' && ev.key !== 'W') return;
     if (!$('modal-root').hidden || !$('settings-overlay').hidden || !$('setup-overlay').hidden || !$('auth-overlay').hidden || $('app').hidden) return;
     const el = document.activeElement;
     if (el && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')) return;
     ev.preventDefault();
-    $('search-input').focus();
+    if (ev.key === '/') $('search-input').focus();
+    else openNewCompose();
   });
 
   document.addEventListener('keydown', (ev) => {
