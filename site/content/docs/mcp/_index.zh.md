@@ -33,6 +33,31 @@ Pigeon 内置 MCP Server，提供 10 个邮件工具。推荐使用 `pigeon serv
 }
 ```
 
+## 在 Claude Code 中配置
+
+MCP 配置在客户端侧完成，与所选 Claude 模型（Opus、Sonnet 等）无关。
+Claude Code 用一条命令注册端点：
+
+```bash
+claude mcp add --transport http pigeon http://127.0.0.1:8787/mcp
+```
+
+项目级共享配置则在仓库根目录的 `.mcp.json` 中加入上面同样的 server 对象
+（或使用 `--scope project`）。`claude mcp list` 可做连接健康检查，会话启动时
+加载 10 个工具。Claude Desktop 等支持自定义 Streamable HTTP connector 的
+客户端填同一个 URL 即可。
+
+环境导出了 `HTTP_PROXY`/`HTTPS_PROXY`（企业代理常见）时，客户端发往 pigeon
+的请求可能被代理劫走，Claude Code 会报类似
+`Failed to connect — HTTP 502 trying to load OAuth metadata` 的错误。
+需要把回环地址排除在代理之外，让请求直连：
+
+```bash
+export NO_PROXY=127.0.0.1,localhost
+```
+
+Claude Code 可把它写进 `~/.claude/settings.json` 的 `env` 块持久生效。
+
 ## stdio（不推荐）
 
 `pigeon mcp` 只适合无法连接 HTTP MCP 的客户端：每个客户端都会单独启动一个

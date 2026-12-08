@@ -35,6 +35,34 @@ send a bearer token.
 }
 ```
 
+## Connecting from Claude Code
+
+The MCP setup is client-side; it is the same whichever Claude model the
+client runs (Opus, Sonnet, …). Claude Code registers the endpoint in one
+command:
+
+```bash
+claude mcp add --transport http pigeon http://127.0.0.1:8787/mcp
+```
+
+For a shared project configuration, add the same server object shown above to
+`.mcp.json` at the repository root (or pass `--scope project`). `claude mcp
+list` health-checks the connection, and the ten tools load when a session
+starts. Claude Desktop and other clients with custom Streamable HTTP
+connectors take the same URL.
+
+When `HTTP_PROXY`/`HTTPS_PROXY` are exported (corporate proxies), client
+requests to pigeon may go through the proxy instead of connecting directly,
+and Claude Code reports e.g. `Failed to connect — HTTP 502 trying to load
+OAuth metadata`. Exclude loopback so requests reach pigeon directly:
+
+```bash
+export NO_PROXY=127.0.0.1,localhost
+```
+
+In Claude Code, set this permanently in the `env` block of
+`~/.claude/settings.json`.
+
 ## stdio (not recommended)
 
 `pigeon mcp` is only for clients that cannot speak HTTP MCP. Each client spawns
