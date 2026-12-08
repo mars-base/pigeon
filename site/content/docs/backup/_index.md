@@ -69,6 +69,62 @@ can never be decrypted again. The output file is created with `0600`
 permissions, an existing file is never overwritten, and a failed run removes
 its partial output.
 
+## Examples
+
+### Keep backups in one directory
+
+```bash
+pigeon backup --to-dir /backup/pigeon
+# → /backup/pigeon/pigeon-backup-20261208-103241.tar.gz
+```
+
+`--to-dir` creates the directory with `0700` when missing and reuses the
+timestamped name, so no `-o` is needed.
+
+### Back up a server data directory
+
+```bash
+sudo -u pigeon pigeon backup --data /srv/pigeon --to-dir /backup/pigeon
+# same thing via the environment variable:
+PIGEON_DATA=/srv/pigeon pigeon backup --to-dir /backup/pigeon
+```
+
+Run it as the user that owns the data directory; `--data` (or `PIGEON_DATA`)
+keeps the command independent of the working directory.
+
+### Run a daily backup from cron
+
+```cron
+# /etc/cron.d/pigeon-backup — daily at 03:17, prune after 30 days
+17 3 * * * pigeon /usr/local/bin/pigeon backup --data /srv/pigeon --to-dir /backup/pigeon
+30 3 * * * pigeon find /backup/pigeon -name 'pigeon-backup-*.tar.gz' -mtime +30 -delete
+```
+
+Use absolute paths: cron's `PATH` is minimal, and explicit `--data`/`--to-dir`
+avoid depending on the working directory. Pick an off-peak minute when the
+mail volume is high (see the caveats above).
+
+### Encrypt an archive before storing it off-site
+
+```bash
+age -r age1ql3z7hjy54pw3hyww5a… \
+  -o /backup/pigeon/pigeon-backup-20261208-103241.tar.gz.age \
+  /backup/pigeon/pigeon-backup-20261208-103241.tar.gz
+```
+
+The archive contains `secret.key`; encrypt it (or use `gpg`) before it leaves
+the host.
+
+### Inspect an archive without restoring
+
+```bash
+tar tzf pigeon-backup-20261208-103241.tar.gz            # pigeon.db, secret.key, manifest.json
+mkdir /tmp/pigeon-check
+tar xzf pigeon-backup-20261208-103241.tar.gz -C /tmp/pigeon-check
+cd /tmp/pigeon-check && sha256sum pigeon.db secret.key   # compare with manifest.json
+rm -rf /tmp/pigeon-check                                 # the key was just unpacked here
+```
+
 ## Security
 
 **The archive contains the key that decrypts your mail passwords — treat it
@@ -115,3 +171,14 @@ A typical restore over an existing instance:
 The archive keeps each file's `0600` mode; run the restore as the same user
 that runs Pigeon. If you prefer, the archive is a plain tar.gz and can still
 be unpacked by hand.
+
+### Restore into a parallel instance
+
+```bash
+pigeon restore --data /srv/pigeon-test -f /backup/pigeon/pigeon-backup-20261208-103241.tar.gz
+PIGEON_DATA=/srv/pigeon-test pigeon serve --addr 127.0.0.1:8788
+```
+
+Restore into a fresh path to eyeball the old mail without touching the live
+instance. The target must be free of `pigeon.db`, `secret.key` and stale
+`-wal`/`-shm` files. Stop the test server and remove the directory when done.

@@ -63,6 +63,59 @@ pigeon backup --to-dir /backup/pigeon   # 时间戳归档写入该目录
 产出一个永远无法解密旧密码的归档。输出文件权限为 `0600`，绝不覆盖已有文件，
 失败时会删除半成品。
 
+## 示例
+
+### 集中保存备份
+
+```bash
+pigeon backup --to-dir /backup/pigeon
+# → /backup/pigeon/pigeon-backup-20261208-103241.tar.gz
+```
+
+`--to-dir` 在目录不存在时以 `0700` 创建，并沿用时间戳文件名，无需再给 `-o`。
+
+### 备份服务器上的数据目录
+
+```bash
+sudo -u pigeon pigeon backup --data /srv/pigeon --to-dir /backup/pigeon
+# 等价的写法：用环境变量指定数据目录
+PIGEON_DATA=/srv/pigeon pigeon backup --to-dir /backup/pigeon
+```
+
+请用拥有数据目录的用户执行；显式 `--data`（或 `PIGEON_DATA`）让命令不再依赖
+当前工作目录。
+
+### 用 cron 每天备份
+
+```cron
+# /etc/cron.d/pigeon-backup — 每天 03:17 备份，30 天后清理
+17 3 * * * pigeon /usr/local/bin/pigeon backup --data /srv/pigeon --to-dir /backup/pigeon
+30 3 * * * pigeon find /backup/pigeon -name 'pigeon-backup-*.tar.gz' -mtime +30 -delete
+```
+
+cron 的 `PATH` 很精简，请写绝对路径；显式 `--data`/`--to-dir` 可避免依赖工作
+目录。邮件量大的实例请错开高峰（见上文注意事项）。
+
+### 异地保存前加密归档
+
+```bash
+age -r age1ql3z7hjy54pw3hyww5a… \
+  -o /backup/pigeon/pigeon-backup-20261208-103241.tar.gz.age \
+  /backup/pigeon/pigeon-backup-20261208-103241.tar.gz
+```
+
+归档里含 `secret.key`，离开本机前请先加密（也可用 `gpg`）。
+
+### 不恢复也能检查归档
+
+```bash
+tar tzf pigeon-backup-20261208-103241.tar.gz            # pigeon.db、secret.key、manifest.json
+mkdir /tmp/pigeon-check
+tar xzf pigeon-backup-20261208-103241.tar.gz -C /tmp/pigeon-check
+cd /tmp/pigeon-check && sha256sum pigeon.db secret.key   # 与 manifest.json 对照
+rm -rf /tmp/pigeon-check                                 # 密钥刚被解包到这里，用完即删
+```
+
 ## 安全提示
 
 **归档里包含解密邮件密码的密钥，请像对待密码一样对待它。** 异地保存前建议再
@@ -105,3 +158,14 @@ pigeon restore --data /srv/pigeon -f /backup/pigeon.tar.gz
 
 归档保留每个文件的 `0600` 权限；请用运行 Pigeon 的同一用户执行恢复。归档
 本身就是普通 tar.gz，也可以手动解包。
+
+### 恢复到并行实例
+
+```bash
+pigeon restore --data /srv/pigeon-test -f /backup/pigeon/pigeon-backup-20261208-103241.tar.gz
+PIGEON_DATA=/srv/pigeon-test pigeon serve --addr 127.0.0.1:8788
+```
+
+恢复到新路径即可在不碰线上实例的前提下翻看旧邮件。目标目录不能已有
+`pigeon.db`、`secret.key` 或残留的 `-wal`/`-shm` 文件。看完后停掉测试服务器
+并删除该目录。
