@@ -19,7 +19,7 @@ INSTALL_BIN  := $(LOCAL_BIN)
 INSTALL_SUDO :=
 endif
 
-.PHONY: build install run dev restart test vet tidy fmt docs docs-build
+.PHONY: build install run dev restart test vet tidy fmt docs docs-build i18n-build i18n-check
 
 build:
 	go build -trimpath -ldflags '$(LDFLAGS)' -o pigeon ./cmd/pigeon
@@ -55,6 +55,15 @@ tidy:
 
 fmt:
 	gofmt -w cmd internal web
+
+# Regenerate web/app/i18n.js and web/app/i18n/<lang>.js from the JSON sources
+# and the Go language registry. Run after editing any of them.
+i18n-build:
+	node scripts/i18n-build.js
+
+# Validate the translation sources: key parity, placeholders, failed fy runs.
+i18n-check:
+	node scripts/i18n-check.js
 
 docs:
 	cd site && hugo server

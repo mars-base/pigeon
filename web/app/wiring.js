@@ -174,8 +174,7 @@ function bindStatic() {
       return;
     }
     if (!$('settings-overlay').hidden) {
-      revertSettingsDraft();
-      closeSettings();
+      revertSettingsDraft().finally(closeSettings);
       return;
     }
     if (!$('setup-overlay').hidden && !state.setupFirstRun) {

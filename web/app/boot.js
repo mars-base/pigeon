@@ -4,6 +4,8 @@
 
 async function boot() {
   initTheme();
+  if (!isSupportedLang(state.lang)) state.lang = 'en';
+  await loadLang(state.lang);
   applyLang();
   bindStatic();
   await migrateStoredToken();

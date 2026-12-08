@@ -2,7 +2,9 @@ name: CI
 
 on:
   push:
+    branches: [main, dev]
     tags: ['v*']
+  pull_request:
 
 permissions:
   contents: read
@@ -32,6 +34,29 @@ jobs:
       - run: go vet ./...
       - run: go test ./...
       - run: CGO_ENABLED=0 go build -trimpath -o /tmp/pigeon ./cmd/pigeon
+
+  web:
+    name: Web assets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: syntax check
+        run: |
+          for f in web/app/*.js web/app/i18n/*.js scripts/i18n-*.js; do
+            node --check "$f"
+          done
+      - name: generated files are up to date
+        run: |
+          node scripts/i18n-build.js
+          if ! git diff --quiet -- web/app/i18n.js web/app/i18n; then
+            echo "Generated i18n files are stale — run 'make i18n-build' and commit:"
+            git diff --stat -- web/app/i18n.js web/app/i18n
+            exit 1
+          fi
+      - run: node scripts/i18n-check.js
 
   docs:
     name: Docs build

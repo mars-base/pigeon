@@ -181,10 +181,12 @@ async function persistSettingsDraft() {
   }
 }
 
-function revertSettingsDraft() {
+// Async so every path returns a promise: the caller chains closeSettings()
+// onto it, and a plain `return` would break that chain.
+async function revertSettingsDraft() {
   const draft = settingsDraft;
   if (!draft) return;
-  if (state.lang !== draft.lang) changeLang(draft.lang);
+  if (state.lang !== draft.lang) return changeLang(draft.lang);
   if (state.refreshMs !== draft.refreshMs) {
     state.refreshMs = draft.refreshMs;
     localStorage.setItem('pigeon.refresh', String(state.refreshMs));
@@ -247,11 +249,13 @@ function closeSettings() {
   $('settings-overlay').hidden = true;
 }
 
-function changeLang(lang) {
+async function changeLang(lang) {
+  if (!isSupportedLang(lang)) lang = 'en';
   if (!$('modal-root').hidden) closeModal();
   if (state.selectMode) exitSelectMode();
   if (state.groupSelectMode) exitGroupSelectMode();
-  state.lang = lang === 'zh' ? 'zh' : 'en';
+  await loadLang(lang);
+  state.lang = lang;
   localStorage.setItem('pigeon.lang', state.lang);
   applyLang();
 }
@@ -269,7 +273,7 @@ async function loadSettings() {
     // First run after upgrading: carry the browser-local preferences over
     // into the database, which becomes the shared source of truth.
     const savedLang = localStorage.getItem('pigeon.lang');
-    if (savedLang === 'en' || savedLang === 'zh') patch.lang = savedLang;
+    if (isSupportedLang(savedLang)) patch.lang = savedLang;
     const savedRefresh = localStorage.getItem('pigeon.refresh');
     if (savedRefresh !== null && REFRESH_OPTIONS.includes(Number(savedRefresh))) {
       patch.refreshIntervalMs = Number(savedRefresh);
@@ -284,7 +288,7 @@ async function loadSettings() {
     return; // offline or unauthorized: keep the browser-local settings
   }
   localStorage.setItem('pigeon.settingsSync', '1');
-  if (settings.lang === 'en' || settings.lang === 'zh') changeLang(settings.lang);
+  if (isSupportedLang(settings.lang)) await changeLang(settings.lang);
   if (REFRESH_OPTIONS.includes(settings.refreshIntervalMs) && settings.refreshIntervalMs !== state.refreshMs) {
     state.refreshMs = settings.refreshIntervalMs;
     localStorage.setItem('pigeon.refresh', String(settings.refreshIntervalMs));

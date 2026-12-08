@@ -449,11 +449,11 @@ func digestCmd(args []string) {
 
 	name := mb.Name
 	if strings.EqualFold(mb.Path, "INBOX") {
-		name = "收件箱"
+		name = "Inbox"
 	}
-	fmt.Printf("%s · %s · %d 未读 / %d 封\n\n", name, acct.Email, mb.Unread, mb.Total)
+	fmt.Printf("%s · %s · %d unread / %d total\n\n", name, acct.Email, mb.Unread, mb.Total)
 	if len(messages) == 0 {
-		fmt.Println("（暂无邮件）")
+		fmt.Println("(no messages)")
 		return
 	}
 	w := tabwriter.NewWriter(os.Stdout, 2, 0, 2, ' ', 0)

@@ -1,6 +1,6 @@
 # Pigeon documentation site — OINK theme
 title: &siteTitle pigeon
-baseURL: https://pigeon.pages.dev/
+baseURL: https://mail-pigeon.pages.dev/
 defaultContentLanguage: en
 enableGitInfo: true
 enableRobotsTXT: true

@@ -2,6 +2,9 @@
 /pigeon
 /dist/
 
+# `pigeon backup` archives — they contain the local database and secret.key
+pigeon-backup-*.tar.gz
+
 # local reference checkouts and scratch work
 /tmp/
 

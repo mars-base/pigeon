@@ -14,6 +14,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/mars-base/pigeon/internal/i18n"
 	"github.com/mars-base/pigeon/internal/mailer"
 	"github.com/mars-base/pigeon/internal/store"
 )
@@ -739,7 +740,7 @@ func TestSettingsAPI(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("PUT invalid server sync interval status = %d, want 400", rec.Code)
 	}
-	rec = request(t, h, http.MethodPut, "/api/settings", map[string]any{"lang": "fr"}, loopbackAddr, "")
+	rec = request(t, h, http.MethodPut, "/api/settings", map[string]any{"lang": "klingon"}, loopbackAddr, "")
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("PUT invalid lang status = %d, want 400", rec.Code)
 	}
@@ -749,6 +750,37 @@ func TestSettingsAPI(t *testing.T) {
 	got = decode[map[string]any](t, rec)
 	if got["lang"] != "zh" || got["refreshIntervalMs"] != float64(0) || got["imagesBanner"] != true || got["groupBySender"] != true || got["unifiedInbox"] != true || got["serverSyncIntervalMs"] != float64(900000) || got["notifyNewMail"] != true {
 		t.Fatalf("settings after partial updates = %v", got)
+	}
+}
+
+func TestSettingsLangWhitelist(t *testing.T) {
+	_, h := newTestHandler(t)
+	for _, l := range i18n.Supported {
+		rec := request(t, h, http.MethodPut, "/api/settings", map[string]any{"lang": l.Code}, loopbackAddr, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("PUT lang=%s status = %d, want 200: %s", l.Code, rec.Code, rec.Body)
+		}
+		if got := decode[map[string]any](t, rec); got["lang"] != l.Code {
+			t.Fatalf("PUT lang=%s read back %v", l.Code, got["lang"])
+		}
+	}
+	// Codes that Intl or a browser would accept but the registry does not:
+	// accepting them would leave the UI with no translation file.
+	for _, bad := range []string{"xx", "klingon", "", "EN", "en-US", "zh_CN", "../etc"} {
+		rec := request(t, h, http.MethodPut, "/api/settings", map[string]any{"lang": bad}, loopbackAddr, "")
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("PUT lang=%q status = %d, want 400", bad, rec.Code)
+		}
+	}
+	// A stale value in the database degrades to the default instead of
+	// leaking an unsupported code to the client.
+	s, h2 := newTestHandler(t)
+	if err := s.Store.UpdateSettings(map[string]string{"lang": "klingon"}); err != nil {
+		t.Fatalf("UpdateSettings: %v", err)
+	}
+	rec := request(t, h2, http.MethodGet, "/api/settings", nil, loopbackAddr, "")
+	if got := decode[map[string]any](t, rec); got["lang"] != i18n.Default {
+		t.Fatalf("stale lang read back %v, want %q", got["lang"], i18n.Default)
 	}
 }
 

@@ -26,6 +26,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/mars-base/pigeon/internal/detect"
+	"github.com/mars-base/pigeon/internal/i18n"
 	"github.com/mars-base/pigeon/internal/mailer"
 	"github.com/mars-base/pigeon/internal/mcpsrv"
 	"github.com/mars-base/pigeon/internal/store"
@@ -322,6 +323,7 @@ func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 		"version":   s.Version,
 		"loopback":  isLoopback(r),
 		"connected": true,
+		"langs":     i18n.Supported,
 	})
 }
 
@@ -369,9 +371,9 @@ type settingsPayload struct {
 }
 
 func settingsPayloadFrom(m map[string]string) settingsPayload {
-	out := settingsPayload{Lang: "en", RefreshIntervalMs: 60000}
-	if m["lang"] == "zh" {
-		out.Lang = "zh"
+	out := settingsPayload{Lang: i18n.Default, RefreshIntervalMs: 60000}
+	if i18n.Valid(m["lang"]) {
+		out.Lang = m["lang"]
 	}
 	if n, err := strconv.ParseInt(m["refreshIntervalMs"], 10, 64); err == nil && refreshIntervals[n] {
 		out.RefreshIntervalMs = n
@@ -412,8 +414,8 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	patch := make(map[string]string, 4)
 	if req.Lang != nil {
-		if *req.Lang != "en" && *req.Lang != "zh" {
-			writeError(w, http.StatusBadRequest, `lang must be "en" or "zh"`)
+		if !i18n.Valid(*req.Lang) {
+			writeError(w, http.StatusBadRequest, "lang must be one of: "+i18n.CodesCSV())
 			return
 		}
 		patch["lang"] = *req.Lang

@@ -14,7 +14,8 @@ function setupGmailError(raw) {
   const el = $('setup-error');
   const appPw = 'https://myaccount.google.com/apppasswords';
   const twofaUrl = 'https://myaccount.google.com/signinoptions/two-step-verification';
-  const docs = `${state.lang === 'zh' ? 'https://pigeon.pages.dev/zh' : 'https://pigeon.pages.dev'}/docs/providers/#gmail`;
+  const info = langInfo(state.lang);
+  const docs = `https://mail-pigeon.pages.dev${info.docs ? '/' + info.docs : ''}/docs/providers/#gmail`;
   const twofa = `<a href="${twofaUrl}" target="_blank" rel="noopener">${esc(t('setup.gmail2faLink'))}</a>`;
   const link = `<a href="${appPw}" target="_blank" rel="noopener">${esc(t('setup.gmailLink'))}</a>`;
   const authish = /login|auth|credential|password/i.test(raw);

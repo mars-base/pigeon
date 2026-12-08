@@ -222,7 +222,8 @@ function storedRefreshMs() {
 }
 
 const state = {
-  lang: localStorage.getItem('pigeon.lang') === 'zh' ? 'zh' : 'en',
+  // Validated against LANGS in boot(), once i18n.js has loaded.
+  lang: localStorage.getItem('pigeon.lang') || 'en',
   refreshMs: storedRefreshMs(),
   accounts: [],
   mailboxes: new Map(), // accountId -> Mailbox[]
@@ -298,13 +299,27 @@ function toast(message, type = '') {
 
 // ---------- i18n application ----------
 
+// Options come from LANGS so the picker stays in sync with the registry, minus
+// any language that has no translation file yet. Labels are native names and
+// must not be translated — a Japanese user has to find 日本語 while the UI is
+// in Japanese.
+function renderLangOptions() {
+  const sel = $('settings-lang');
+  if (!sel || sel.options.length === LANGS_READY.length) return;
+  sel.innerHTML = LANGS.filter((l) => LANGS_READY.includes(l.code))
+    .map((l) => `<option value="${esc(l.code)}">${esc(l.label)}</option>`).join('');
+}
+
 function applyLang() {
-  document.documentElement.lang = state.lang === 'zh' ? 'zh-CN' : 'en';
+  const info = langInfo(state.lang);
+  document.documentElement.lang = info.locale;
+  document.documentElement.dir = info.rtl ? 'rtl' : 'ltr';
   for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
   for (const el of document.querySelectorAll('[data-i18n-html]')) el.innerHTML = t(el.dataset.i18nHtml);
   for (const el of document.querySelectorAll('[data-i18n-ph]')) el.placeholder = t(el.dataset.i18nPh);
   for (const el of document.querySelectorAll('[data-i18n-title]')) el.title = t(el.dataset.i18nTitle);
   for (const el of document.querySelectorAll('[data-i18n-aria]')) el.setAttribute('aria-label', t(el.dataset.i18nAria));
+  renderLangOptions();
   $('settings-lang').value = state.lang;
   $('settings-refresh').value = String(state.refreshMs);
   renderPwToggle();
