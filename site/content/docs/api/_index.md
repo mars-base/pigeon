@@ -105,7 +105,7 @@ non-loopback requests.
 | Accounts | `GET/POST /api/accounts`, `PUT/PATCH/DELETE /api/accounts/{id}` | [Accounts](../accounts/) |
 | Provider detection | `GET /api/detect?email=` | [Accounts](../accounts/) |
 | Mailboxes & sync | `GET /api/accounts/{id}/mailboxes`, `POST /api/accounts/{id}/sync`, `POST /api/mailboxes/{id}/fetch-older` | [Mailboxes & Sync](../mailboxes/) |
-| Messages | `GET /api/mailboxes/{id}/messages`, `GET /api/messages/{id}`, `GET /api/messages/{id}/raw`, `POST /api/messages/{id}/flags`, `POST /api/messages/{id}/move`, `DELETE /api/messages/{id}`, `GET /api/attachments/{id}` | [Messages & Flags](../messages/) |
+| Messages | `GET /api/mailboxes/{id}/messages`, `GET /api/mailboxes/{id}/threads`, `GET /api/messages/{id}`, `GET /api/messages/{id}/raw`, `POST /api/messages/{id}/flags`, `POST /api/messages/{id}/move`, `DELETE /api/messages/{id}`, `GET /api/attachments/{id}` | [Messages & Flags](../messages/) |
 | Search | `GET /api/search?q=` (also `from`, `subject`, `since`, `until`, `body`, `account`, `limit`, `offset`) | [Search](../search/) |
 | Sending | `POST /api/accounts/{id}/send`, `POST /api/accounts/{id}/draft`, `GET /api/contacts?q=` | [Sending Mail](../send/) |
 | Tokens | `GET/POST /api/tokens`, `DELETE /api/tokens/{id}` | [Tokens & Auth](../tokens/) |
