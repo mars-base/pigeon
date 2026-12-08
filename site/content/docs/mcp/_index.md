@@ -57,13 +57,18 @@ claude mcp add --scope user --transport http pigeon http://127.0.0.1:8787/mcp
 claude mcp add --scope project --transport http pigeon http://127.0.0.1:8787/mcp
 ```
 
-When the endpoint is not on loopback, pass a bearer token in a header.
-`pigeon token create` prints the token to stdout once:
+When the endpoint is not on loopback, the token is created on the server host
+and used on the client host. On the server:
 
 ```bash
-TOKEN=$(pigeon token create --name claude)
+pigeon token create --name claude
+```
+
+Copy the printed token — it is shown only once. On the client:
+
+```bash
 claude mcp add --scope user --transport http pigeon-mail https://mail.example.com/mcp \
-  -H "Authorization: Bearer $TOKEN"
+  -H "Authorization: Bearer <token>"
 ```
 
 The token is written to the client config in plain text. For a shared

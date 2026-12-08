@@ -53,13 +53,17 @@ claude mcp add --scope user --transport http pigeon http://127.0.0.1:8787/mcp
 claude mcp add --scope project --transport http pigeon http://127.0.0.1:8787/mcp
 ```
 
-端点不在回环地址时需要携带 Bearer Token。`pigeon token create` 会把 token
-单独输出到 stdout（只显示一次）：
+端点不在回环地址时，token 需要在服务端主机创建、在客户端主机使用。在服务端：
 
 ```bash
-TOKEN=$(pigeon token create --name claude)
+pigeon token create --name claude
+```
+
+复制打印出的 token（只显示一次）。在客户端：
+
+```bash
 claude mcp add --scope user --transport http pigeon-mail https://mail.example.com/mcp \
-  -H "Authorization: Bearer $TOKEN"
+  -H "Authorization: Bearer <token>"
 ```
 
 token 会以明文写入客户端配置。共享的 `.mcp.json` 应改为引用环境变量，
