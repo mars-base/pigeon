@@ -22,6 +22,7 @@ Start with the quick start, then jump to the guide for the feature you need.
 The REST API guides are split by business area.
 
 - [Quick Start](quickstart/) — Install, run and add your first account
+- [Keyboard Shortcuts](shortcuts/) — Every shortcut for mouse-free use
 - [Tokens & Auth](tokens/) — Manage API tokens for remote access
 - [CLI](cli/) — `pigeon digest` and other commands
 - [Backup & Restore](backup/) — Back up the database and secret key, and restore safely

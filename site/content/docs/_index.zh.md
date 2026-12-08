@@ -20,6 +20,7 @@ REST API、MCP Server 和命令行摘要对外提供能力。
 建议先看快速开始，然后按需跳转到对应功能的文档。REST API 部分按业务功能划分。
 
 - [快速开始](quickstart/) — 安装、运行并添加第一个账号
+- [键盘快捷键](shortcuts/) — 脱离鼠标操作的全部快捷键
 - [Token 与鉴权](tokens/) — 管理远程访问用的 API Token
 - [CLI](cli/) — `pigeon digest` 等命令
 - [数据备份](backup/) — 备份数据库与 secret.key，并安全恢复

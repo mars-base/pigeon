@@ -78,7 +78,8 @@ MCP for AI agents. Everything below ships in one binary.
   dialogs and the move-to dropdown first, then select mode or search.
   `Esc` inside the search box leaves it, dropping an active search.
   Inside compose and reply: `Ctrl/⌘+Enter` sends, `Ctrl/⌘+S` saves a draft
-  and `Esc` closes the window.
+  and `Esc` closes the window. See [Keyboard Shortcuts](../shortcuts/) for
+  the full table.
 - **Shared settings.** Language, sync interval, image policy and sender
   grouping are stored server-side and shared by every browser.
 
