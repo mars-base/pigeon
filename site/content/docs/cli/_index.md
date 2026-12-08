@@ -18,7 +18,7 @@ The `pigeon` binary is both the server and a small mail client.
 pigeon serve [--addr ADDR] [--data DIR]   # Web UI + REST API + MCP HTTP
 pigeon mcp [--data DIR]                   # MCP server over stdio
 pigeon digest [flags]                     # print a mail summary
-pigeon backup [-o FILE]                   # back up the database and secret key
+pigeon backup [-o FILE | --to-dir DIR]    # back up the database and secret key
 pigeon restore [-f FILE]                  # restore the database and secret key from a backup
 pigeon token create|list|delete ...       # manage API tokens
 pigeon account list|lock|unlock ...       # inspect and lock mail accounts

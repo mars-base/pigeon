@@ -18,7 +18,7 @@ menus:
 pigeon serve [--addr ADDR] [--data DIR]   # Web UI + REST API + MCP HTTP
 pigeon mcp [--data DIR]                   # stdio 方式的 MCP Server
 pigeon digest [flags]                     # 打印邮件摘要
-pigeon backup [-o FILE]                   # 备份数据库与 secret.key
+pigeon backup [-o FILE | --to-dir DIR]    # 备份数据库与 secret.key
 pigeon restore [-f FILE]                  # 从备份恢复数据库与 secret.key
 pigeon token create|list|delete ...       # 管理 API Token
 pigeon account list|lock|unlock ...       # 查看与锁定邮箱账号

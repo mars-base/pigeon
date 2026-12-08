@@ -205,6 +205,7 @@ pigeon token delete <id>         # 吊销 Token
 pigeon account list              # 查看账号与锁定状态
 pigeon account lock <id|email>   # 锁定账号（锁定后删除接口返回 409，需先解锁）
 pigeon backup                    # 备份数据库与 secret.key 为 tar.gz
+pigeon backup --to-dir DIR       # 备份到指定目录（自动生成时间戳文件名）
 pigeon restore -f FILE           # 从 tar.gz 备份恢复数据库与 secret.key
 ```
 
