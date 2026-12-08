@@ -58,6 +58,35 @@ export NO_PROXY=127.0.0.1,localhost
 
 Claude Code 可把它写进 `~/.claude/settings.json` 的 `env` 块持久生效。
 
+## 在 Codex 中配置
+
+Codex CLI 用 `codex mcp add` 注册端点：
+
+```bash
+codex mcp add pigeon --url http://127.0.0.1:8787/mcp
+```
+
+等价的 `~/.codex/config.toml` 配置为：
+
+```toml
+[mcp_servers.pigeon]
+url = "http://127.0.0.1:8787/mcp"
+```
+
+`codex mcp list` 查看已配置的 server 与连接状态。端点不在回环地址时，
+把 token 放进环境变量再引用：
+
+```toml
+[mcp_servers.pigeon]
+url = "https://mail.example.com/mcp"
+bearer_token_env_var = "PIGEON_TOKEN"
+```
+
+`enabled = false` 可在不删除配置的情况下停用 server；`required = true` 会让
+`codex exec` 在 server 无法启动时直接报错退出。Codex 同样遵循 `NO_PROXY`，
+所以配置了 `HTTP_PROXY`/`HTTPS_PROXY` 时要像 Claude Code 一样加上
+`NO_PROXY=127.0.0.1,localhost`。
+
 ## stdio（不推荐）
 
 `pigeon mcp` 只适合无法连接 HTTP MCP 的客户端：每个客户端都会单独启动一个

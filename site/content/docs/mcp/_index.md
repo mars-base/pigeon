@@ -63,6 +63,35 @@ export NO_PROXY=127.0.0.1,localhost
 In Claude Code, set this permanently in the `env` block of
 `~/.claude/settings.json`.
 
+## Connecting from Codex
+
+Codex CLI registers the endpoint with `codex mcp add`:
+
+```bash
+codex mcp add pigeon --url http://127.0.0.1:8787/mcp
+```
+
+The equivalent entry in `~/.codex/config.toml` is:
+
+```toml
+[mcp_servers.pigeon]
+url = "http://127.0.0.1:8787/mcp"
+```
+
+`codex mcp list` shows configured servers and health. For a non-loopback
+endpoint, keep the token in an environment variable and reference it:
+
+```toml
+[mcp_servers.pigeon]
+url = "https://mail.example.com/mcp"
+bearer_token_env_var = "PIGEON_TOKEN"
+```
+
+`enabled = false` skips a server without deleting its config, and
+`required = true` makes `codex exec` fail when the server cannot start.
+Codex honours `NO_PROXY`, so when `HTTP_PROXY`/`HTTPS_PROXY` are set, add
+`NO_PROXY=127.0.0.1,localhost` just like for Claude Code.
+
 ## stdio (not recommended)
 
 `pigeon mcp` is only for clients that cannot speak HTTP MCP. Each client spawns
