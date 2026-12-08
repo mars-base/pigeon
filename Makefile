@@ -19,7 +19,7 @@ INSTALL_BIN  := $(LOCAL_BIN)
 INSTALL_SUDO :=
 endif
 
-.PHONY: build install run dev restart test vet tidy fmt docs docs-build i18n-build i18n-check i18n-test
+.PHONY: build install run dev restart test vet tidy fmt docs docs-build i18n-build i18n-check i18n-test i18n-translate
 
 build:
 	go build -trimpath -ldflags '$(LDFLAGS)' -o pigeon ./cmd/pigeon
@@ -68,6 +68,11 @@ i18n-check:
 # Exercise the generated t(): plural categories, fallbacks, no bare keys.
 i18n-test:
 	node scripts/i18n-test.js
+
+# Machine-translate en.json into every other registered language. Requires the
+# `fy` binary, and OpenCC for zh-TW (OPENCC_PYTHON overrides its interpreter).
+i18n-translate:
+	node scripts/i18n-translate.js
 
 docs:
 	cd site && hugo server

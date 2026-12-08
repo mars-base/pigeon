@@ -374,7 +374,7 @@ const LANGS = [
 ];
 
 // The subset of LANGS that has a translation file to load.
-const LANGS_READY = ['en', 'zh'];
+const LANGS_READY = ['en', 'zh', 'zh-TW', 'es', 'hi', 'pt', 'ru', 'ja', 'de', 'fr', 'tr', 'ko', 'it', 'id'];
 
 // The active language must be loaded before applyLang() runs; t() stays
 // synchronous and falls back to English for any key that is missing.
@@ -428,7 +428,10 @@ function t(key, vars, pluralVar) {
     if (Number.isFinite(n)) {
       const cat = pluralCategory(n, langInfo(state.lang).locale);
       if (cat !== 'other') {
-        s = dict[key + '.' + cat] || I18N.en[key + '.' + cat] || s;
+        // A language that defines some categories but not others falls back to
+        // its own generic form, never to the English variant: showing Russian
+        // "5 сообщений" for n=1 beats showing "1 message".
+        s = dict[key + '.' + cat] || dict[key] || I18N.en[key + '.' + cat] || s;
       }
     }
   }

@@ -122,11 +122,14 @@ for (const l of langs) {
   if (BARE_KEY_RE.test(out)) fail(`ru fallback group.count: bare key "${out}"`);
 }
 
-// 4. A missing language file degrades to English, never to a bare key.
+// 4. A language with no dictionary degrades to English, never to a bare key,
+//    and never throws on the plural lookup for its (unknown) locale.
 {
-  const { t } = loadRuntime('ja');
+  const { t } = loadRuntime('xx');   // registered nowhere, so no file loads
   const out = t('sidebar.compose', {});
-  if (out !== 'Compose') fail(`ja fallback sidebar.compose: got "${out}", want "Compose"`);
+  if (out !== 'Compose') fail(`unknown-lang fallback sidebar.compose: got "${out}", want "Compose"`);
+  const counted = t('group.count', { n: 1 });
+  if (BARE_KEY_RE.test(counted)) fail(`unknown-lang fallback group.count: bare key "${counted}"`);
 }
 
 // 5. A key that does not exist anywhere returns itself, so a typo is visible

@@ -124,6 +124,25 @@ const FOLDER_NAME_KEYS = {
   '订阅邮件': 'folder.subscriptions',
   '病毒邮件': 'folder.virus',
   '病毒文件夹': 'folder.virusFolder',
+  // Taiwan and Hong Kong servers answer in Traditional Chinese, which shares no
+  // characters with the Simplified names above for most folders.
+  '收件匣': 'folder.inbox',
+  '寄件備份': 'folder.sent',
+  '寄件匣': 'folder.sent',
+  '已寄郵件': 'folder.sent',
+  '草稿匣': 'folder.drafts',
+  '刪除的郵件': 'folder.trash',
+  '垃圾郵件': 'folder.junk',
+  '封存': 'folder.archive',
+  '所有郵件': 'folder.all',
+  '全部郵件': 'folder.all',
+  '星號郵件': 'folder.starred',
+  '重要郵件': 'folder.important',
+  '廣告郵件': 'folder.ads',
+  '促銷郵件': 'folder.promotions',
+  '訂閱郵件': 'folder.subscriptions',
+  '病毒郵件': 'folder.virus',
+  '病毒資料夾': 'folder.virusFolder',
 };
 
 function folderKey(mb) {

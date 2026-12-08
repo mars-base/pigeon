@@ -107,6 +107,13 @@ for (const lang of present) {
   const dict = JSON.parse(fs.readFileSync(path.join(SRC_DIR, `${lang}.json`), 'utf8'));
 
   for (const key of Object.keys(dict)) {
+    // A plural variant is allowed when English has one for that base key, or
+    // when the language needs a category English does not: Russian and Polish
+    // distinguish "few" and "many", which English never writes.
+    if (PLURAL_SUFFIX_RE.test(key)) {
+      if (!(baseKey(key) in en)) err(lang, key, `plural variant for "${baseKey(key)}", which does not exist in en.json`);
+      continue;
+    }
     if (!(key in en)) err(lang, key, 'key does not exist in en.json');
   }
   // A plural variant without a bare key would leave t() with nothing for
