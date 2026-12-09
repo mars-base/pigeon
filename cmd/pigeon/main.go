@@ -193,8 +193,10 @@ func serveCmd(args []string) {
 	ln, err := net.Listen("tcp", *addr)
 	if err != nil {
 		log.Error("http server", "addr", *addr, "error", err)
-		messageBox("Pigeon", "Could not start Pigeon on "+*addr+": "+err.Error()+
-			"\n\nAnother copy may already be running.")
+		messageBox("Pigeon", "Could not start Pigeon on "+*addr+".\n\n"+
+			err.Error()+"\n\n"+
+			"Another copy may already be running.\n"+
+			"Open "+urlFor(*addr)+" in your browser to use it.")
 		os.Exit(1)
 	}
 
