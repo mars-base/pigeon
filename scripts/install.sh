@@ -86,8 +86,18 @@ api_get() {
 
 if [ -z "$VERSION" ]; then
   info "looking up the latest release"
-  RESP="$(api_get "https://api.github.com/repos/${REPO}/releases/latest" 2>/dev/null || true)"
-  VERSION="$(printf '%s\n' "$RESP" | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n1)"
+  # The API is rate-limited per IP, and the unauthenticated quota is easy to
+  # exhaust on a shared or corporate network. github.com/releases/latest
+  # redirects to the newest tag and is not rate-limited, so try it first and
+  # keep the API as the fallback. The result must look like a tag before it is
+  # used: a proxy or captive portal can answer 200 with an unrelated page.
+  VERSION="$(curl -fsSLI -o /dev/null -w '%{url_effective}' \
+    "https://github.com/${REPO}/releases/latest" 2>/dev/null |
+    sed -n 's|.*/releases/tag/\(v[0-9][^/]*\)$|\1|p' | head -n1)"
+  if [ -z "$VERSION" ]; then
+    RESP="$(api_get "https://api.github.com/repos/${REPO}/releases/latest" 2>/dev/null || true)"
+    VERSION="$(printf '%s\n' "$RESP" | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n1)"
+  fi
   [ -n "$VERSION" ] ||
     die "could not determine the latest release; pass --version vX.Y.Z, or build from source: go install github.com/${REPO}/cmd/pigeon@latest"
 fi

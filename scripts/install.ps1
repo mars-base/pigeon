@@ -93,15 +93,43 @@ if ($Arch -eq 'arm64' -and $env:PROCESSOR_ARCHITECTURE -eq 'AMD64') {
 
 if (-not $Version) {
   Info 'looking up the latest release'
+  # The API is rate-limited per IP and the unauthenticated quota is easy to
+  # exhaust on a shared or corporate network. github.com/releases/latest
+  # redirects to the newest tag and is not rate-limited, so try it first and
+  # keep the API as the fallback. Neither path is trusted blindly: a proxy or
+  # captive portal can answer 200 with an unrelated page, so the result must
+  # look like a tag before it is used.
+  $tag = ''
   try {
-    $headers = @{ 'User-Agent' = 'pigeon-install' }
-    if ($env:GITHUB_TOKEN) { $headers['Authorization'] = "Bearer $($env:GITHUB_TOKEN)" }
-    $resp = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers $headers
-    $Version = $resp.tag_name
+    $resp = Invoke-WebRequest -Uri "https://github.com/$Repo/releases/latest" -MaximumRedirection 5 -UseBasicParsing -Headers @{ 'User-Agent' = 'pigeon-install' }
+    # The final URL is .../releases/tag/vX.Y.Z. Windows PowerShell exposes it
+    # as BaseResponse.ResponseUri; PowerShell 7 renamed it to
+    # BaseResponse.RequestMessage.RequestUri.
+    $final = $null
+    if ($resp.BaseResponse) {
+      if ($resp.BaseResponse.PSObject.Properties['ResponseUri']) {
+        $final = $resp.BaseResponse.ResponseUri
+      } elseif ($resp.BaseResponse.RequestMessage) {
+        $final = $resp.BaseResponse.RequestMessage.RequestUri
+      }
+    }
+    if ($final -and "$final" -match '/releases/tag/(v[0-9][^/]*)$') { $tag = $Matches[1] }
   } catch {
-    $Version = ''
+    $tag = ''
   }
-  if (-not $Version) {
+  if (-not $tag) {
+    try {
+      $headers = @{ 'User-Agent' = 'pigeon-install' }
+      if ($env:GITHUB_TOKEN) { $headers['Authorization'] = "Bearer $($env:GITHUB_TOKEN)" }
+      $resp = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers $headers
+      if ($resp.tag_name -match '^v[0-9]') { $tag = $resp.tag_name }
+    } catch {
+      Write-Host "  (release lookup failed: $($_.Exception.Message))" -ForegroundColor DarkGray
+    }
+  }
+  if ($tag) {
+    $Version = $tag
+  } else {
     Die ("could not determine the latest release; pass -Version vX.Y.Z, or build from source: " +
       "go install github.com/$Repo/cmd/pigeon@latest")
   }
