@@ -84,9 +84,6 @@
     "newMail.bcc": "Bcc",
     "newMail.showBcc": "Bcc",
     "reader.to": "To:",
-    "reader.cc": "Cc:",
-    "settings.removeAccount": "Heading of the control that removes a mail account from Pigeon",
-    "settings.removeAccountBtn": "Button label that removes a mail account from Pigeon",
-    "settings.removeServerLabel": "Checkbox label: also delete every message on the IMAP server"
+    "reader.cc": "Cc:"
   }
 }
