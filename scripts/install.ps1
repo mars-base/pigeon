@@ -138,6 +138,11 @@ if (-not $Version) {
 $Asset = "$Bin-$Version-windows-$Arch.exe"
 $Url   = "https://github.com/$Repo/releases/download/$Version/$Asset"
 
+# The icon ships with the installer script rather than the release: it is one
+# file for every version, and putting it in the repo keeps the release assets
+# limited to the binaries themselves.
+$IconUrl = "https://raw.githubusercontent.com/$Repo/main/scripts/pigeon.ico"
+
 # ---------------------------------------------------------------------------
 # Download and verify
 # ---------------------------------------------------------------------------
@@ -199,6 +204,18 @@ try {
   }
   Unblock-File -Path $Target -ErrorAction SilentlyContinue
 
+  # The Pigeon icon, next to the binary so the shortcuts can point at a file
+  # that moves with the install. Best effort: a missing icon only costs the
+  # shortcuts their picture, which the shell32 fallback below covers.
+  $Icon = Join-Path $Dir 'pigeon.ico'
+  try {
+    Invoke-WebRequest -Uri $IconUrl -OutFile $Icon -UseBasicParsing -Headers @{ 'User-Agent' = 'pigeon-install' }
+    Unblock-File -Path $Icon -ErrorAction SilentlyContinue
+  } catch {
+    Warn "could not download the icon; falling back to a Windows built-in one"
+    $Icon = ''
+  }
+
   # -------------------------------------------------------------------------
   # PATH
   # -------------------------------------------------------------------------
@@ -224,10 +241,9 @@ try {
   # Start Menu shortcut
   # -------------------------------------------------------------------------
 
-  # pigeon.exe carries no icon resource, so both shortcuts borrow the envelope
-  # icon from shell32.dll. Windows ships that file on every install, and
-  # IconLocation is per-shortcut, so the exe itself needs no icon.
-  $IconLocation = 'shell32.dll,19'
+  # Shortcuts prefer the downloaded pigeon.ico; shell32.dll,19 is the envelope
+  # icon every Windows install ships, and stands in when the download failed.
+  $IconLocation = if ($Icon) { "$Icon,0" } else { 'shell32.dll,19' }
 
   if (-not $NoShortcut) {
     try {
