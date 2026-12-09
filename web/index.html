@@ -195,6 +195,7 @@
         <button type="button" class="settings-tab" data-settings-tab="reading" data-i18n="settings.tabReading">Reading</button>
         <button type="button" class="settings-tab" data-settings-tab="accounts" data-i18n="settings.tabAccounts">Accounts</button>
         <button type="button" class="settings-tab" data-settings-tab="lock" data-i18n="settings.tabLock">Lock</button>
+        <button type="button" class="settings-tab" data-settings-tab="remove" data-i18n="settings.removeAccount">Remove account</button>
         <button type="button" class="settings-tab" data-settings-tab="security" data-i18n="settings.tabSecurity">Security</button>
       </nav>
       <div class="settings-panes">
@@ -270,6 +271,10 @@
         <section class="settings-pane" data-pane="lock" hidden>
           <p class="hint" data-i18n="settings.lockHint">Locked accounts cannot delete messages, and the account itself cannot be removed. Changes are saved when you click Done.</p>
           <div class="form" id="settings-lock"></div>
+        </section>
+        <section class="settings-pane" data-pane="remove" hidden>
+          <p class="hint" data-i18n="settings.removeAccountHint">Removes the account from Pigeon and deletes its locally cached mail. Mail on your email provider is kept unless you choose otherwise.</p>
+          <div class="form" id="settings-remove"></div>
         </section>
         <section class="settings-pane" data-pane="security" hidden>
           <p class="hint" data-i18n="settings.passwordHint">Enter the new app password for the selected account, then press Done to save it. A sync runs right after saving to verify it.</p>

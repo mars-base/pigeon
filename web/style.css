@@ -2160,7 +2160,6 @@ details.advanced .form { gap: 11px; }
 #settings-accounts textarea { min-height: 72px; resize: vertical; }
 .acct-block { display: flex; flex-direction: column; gap: 10px; }
 .acct-block + .acct-block { margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--border); }
-.acct-remove { margin-bottom: 0; }
 
 @media (max-width: 640px) {
   .settings-body { flex-direction: column; gap: 12px; min-height: 0; max-height: min(64vh, 520px); }

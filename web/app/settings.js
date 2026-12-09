@@ -19,13 +19,16 @@ function renderSettingsAccounts() {
         <input value="${esc(acc.name)}" data-acct-name="${acc.id}" spellcheck="false" autocomplete="off">
         <textarea rows="3" data-acct-signature="${acc.id}" placeholder="${esc(t('settings.signaturePlaceholder'))}" spellcheck="false">${esc(acc.signature || '')}</textarea>
       </label>
-      <div class="settings-row acct-remove">
-        <div class="grow">
-          <strong>${esc(t('settings.removeAccount'))}</strong>
-          <small>${esc(t('settings.removeAccountHint'))}</small>
-        </div>
-        <button type="button" class="mini danger" data-acct-remove="${acc.id}">${esc(t('settings.removeAccountBtn'))}</button>
+    </div>`).join('');
+}
+
+function renderSettingsRemove() {
+  $('settings-remove').innerHTML = state.accounts.map((acc) => `
+    <div class="settings-row acct-remove">
+      <div class="grow">
+        <strong>${esc(acc.email)}</strong>
       </div>
+      <button type="button" class="mini danger" data-acct-remove="${acc.id}">${esc(t('settings.removeAccountBtn'))}</button>
     </div>`).join('');
 }
 
@@ -249,6 +252,7 @@ function openSettings() {
   $('settings-unified-inbox').checked = state.unifiedInbox;
   renderSettingsAccounts();
   renderSettingsLock();
+  renderSettingsRemove();
   renderSettingsPassword();
   $('settings-overlay').hidden = false;
 }
@@ -541,6 +545,7 @@ async function afterAccountRemoved(id) {
 
   renderSettingsAccounts();
   renderSettingsLock();
+  renderSettingsRemove();
   renderSettingsPassword();
   // Re-fetching everything is cheaper than reconciling the sidebar, the list
   // and the reader against a hand-patched selection.

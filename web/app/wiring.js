@@ -21,7 +21,7 @@ function bindStatic() {
   $('settings-lock').addEventListener('change', (ev) => {
     if (ev.target.matches('[data-acct-lock]')) toggleAccountLock(ev.target);
   });
-  $('settings-accounts').addEventListener('click', (ev) => {
+  $('settings-remove').addEventListener('click', (ev) => {
     const btn = ev.target.closest('[data-acct-remove]');
     if (btn) requestRemoveAccount(Number(btn.dataset.acctRemove));
   });

@@ -379,6 +379,14 @@ function applyLang() {
   updateSyncTooltip();
   updateMailboxSub();
   updateAccountSyncInfo();
+  // These panes are rendered from state and carry no data-i18n attributes, so
+  // the loop above leaves them in the previous language. renderSettingsPassword
+  // is deliberately absent: it clears a password that is still being typed.
+  if (!$('settings-overlay').hidden) {
+    renderSettingsAccounts();
+    renderSettingsLock();
+    renderSettingsRemove();
+  }
   if (state.sel && !state.loading) renderMessages();
   if (state.current && state.current.subject !== undefined) renderReader(state.current);
   else if (state.currentGroup) renderGroupView();
