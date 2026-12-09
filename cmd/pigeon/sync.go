@@ -59,7 +59,7 @@ func syncAllAccounts(ctx context.Context, st *store.Store, m *mailer.Service, lo
 		res, err := m.TrySyncAccount(acct.ID, "INBOX")
 		switch {
 		case errors.Is(err, mailer.ErrSyncBusy):
-			log.Debug("background sync skipped, mailer busy", "account", acct.Email)
+			log.Info("background sync skipped, mailer busy", "account", acct.Email)
 		case err != nil:
 			log.Warn("background sync failed", "account", acct.Email, "error", err)
 		default:
