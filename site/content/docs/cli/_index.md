@@ -124,9 +124,10 @@ deleted — the delete API returns `409` until the lock is cleared.
 Flags take precedence over environment variables, which take precedence over
 defaults.
 
-`serve`, `mcp` and `digest --sync` also write their logs to
-`<data-dir>/logs/pigeon-YYYY-MM-DD.log` — one file per local date, alongside
-stderr output.
+`serve`, `mcp` and `digest --sync` write their logs to
+`<data-dir>/logs/pigeon-YYYY-MM-DD.log` — one file per local date, and nowhere
+else: nothing goes to stdout or stderr, so a double-clicked Windows launch
+leaves no console output behind. `serve` prints only the URL it listens on.
 
 To run a second instance alongside the default one, override the address (and
 optionally the data directory):

@@ -68,7 +68,7 @@ detect ──► ISPDB / DNS MX
 | --- | --- |
 | `pigeon.db`（及 `-wal`、`-shm`） | WAL 模式的 SQLite 数据库 |
 | `secret.key` | AES-256-GCM 密码密钥，权限 `0600` |
-| `logs/pigeon-YYYY-MM-DD.log` | 按本地日期分文件的运行日志；同时输出到终端 |
+| `logs/pigeon-YYYY-MM-DD.log` | 按本地日期分文件的运行日志；日志只写这里，不输出到 stderr |
 
 | 表 | 内容 |
 | --- | --- |

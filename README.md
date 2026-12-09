@@ -20,7 +20,19 @@ curl -fsSL https://raw.githubusercontent.com/mars-base/pigeon/main/scripts/insta
 pigeon serve      # then open http://127.0.0.1:8787
 ```
 
-Sign in with your email address and password — Gmail needs an app password, QQ / 163 an authorization code. The same one-liner works on macOS; on Windows download a binary from [Releases](https://github.com/mars-base/pigeon/releases).
+```powershell
+irm https://raw.githubusercontent.com/mars-base/pigeon/main/scripts/install.ps1 | iex
+```
+
+Sign in with your email address and password — Gmail needs an app password, QQ / 163 an authorization code. The bash one-liner covers Linux and macOS; the PowerShell one installs per-user on Windows and leaves a **Pigeon-Mail** icon on the Desktop — double-click it and Pigeon starts and opens your browser, with no console window to keep open.
+
+To keep Pigeon running after the terminal closes (Linux and macOS):
+
+```bash
+nohup pigeon serve >/dev/null 2>&1 &
+```
+
+Logs land in `~/.pigeon/logs/`, so redirecting the output loses nothing. Stop it with `pkill -x pigeon`.
 
 ## Documentation
 

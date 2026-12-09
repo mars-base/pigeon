@@ -20,7 +20,19 @@ curl -fsSL https://raw.githubusercontent.com/mars-base/pigeon/main/scripts/insta
 pigeon serve      # 浏览器打开 http://127.0.0.1:8787
 ```
 
-输入邮箱与密码即可使用；Gmail 需应用专用密码，QQ / 163 需授权码。macOS 同样一条命令搞定，Windows 可从 [Releases](https://github.com/mars-base/pigeon/releases) 下载二进制。
+```powershell
+irm https://raw.githubusercontent.com/mars-base/pigeon/main/scripts/install.ps1 | iex
+```
+
+输入邮箱与密码即可使用；Gmail 需应用专用密码，QQ / 163 需授权码。bash 那条命令覆盖 Linux 与 macOS；PowerShell 那条在 Windows 上按当前用户安装，并在桌面留一个 **Pigeon-Mail** 图标——双击即可启动并自动打开浏览器，没有需要一直开着的命令行窗口。
+
+要让 Pigeon 在终端关闭后继续运行（Linux 与 macOS）：
+
+```bash
+nohup pigeon serve >/dev/null 2>&1 &
+```
+
+日志本来就写入 `~/.pigeon/logs/`，所以重定向掉输出不会丢任何东西。用 `pkill -x pigeon` 停止。
 
 ## 文档
 
