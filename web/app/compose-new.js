@@ -369,6 +369,7 @@ async function submitNewCompose(attachments, ev, setBusy, draftMsg = null) {
 
 const FEEDBACK_EMAIL = 'dw_wang126@126.com';
 const FEEDBACK_ISSUES_URL = 'https://github.com/mars-base/pigeon/issues/new/choose';
+const FEEDBACK_SITE_URL = 'https://mail-pigeon.pages.dev/';
 
 function openFeedback() {
   const root = $('modal-root');
@@ -382,8 +383,18 @@ function openFeedback() {
         <div class="modal-body">
           <p class="hint">${esc(t('feedback.intro'))}</p>
           <div class="feedback-actions">
-            <button type="button" class="primary-btn" id="feedback-github">${esc(t('feedback.github'))}</button>
-            <button type="button" class="ghost-btn" id="feedback-mail">${esc(t('feedback.mail'))}</button>
+            <a class="feedback-link" id="feedback-github" href="${FEEDBACK_ISSUES_URL}" target="_blank" rel="noopener">
+              <span class="feedback-link-label">${esc(t('feedback.github'))}</span>
+              <span class="feedback-link-url">${esc(FEEDBACK_ISSUES_URL)}</span>
+            </a>
+            <button type="button" class="feedback-link" id="feedback-mail">
+              <span class="feedback-link-label">${esc(t('feedback.mail'))}</span>
+              <span class="feedback-link-url">${esc(FEEDBACK_EMAIL)}</span>
+            </button>
+            <a class="feedback-link" id="feedback-docs" href="${FEEDBACK_SITE_URL}" target="_blank" rel="noopener">
+              <span class="feedback-link-label">${esc(t('feedback.docs'))}</span>
+              <span class="feedback-link-url">${esc(FEEDBACK_SITE_URL)}</span>
+            </a>
           </div>
         </div>
       </div>
@@ -394,10 +405,6 @@ function openFeedback() {
     if (ev.target === overlay) closeModal();
   });
   $('feedback-close').addEventListener('click', closeModal);
-  $('feedback-github').addEventListener('click', () => {
-    closeModal();
-    window.open(FEEDBACK_ISSUES_URL, '_blank', 'noopener');
-  });
   $('feedback-mail').addEventListener('click', () => {
     closeModal();
     openNewCompose({
