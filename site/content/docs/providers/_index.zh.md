@@ -18,7 +18,7 @@ ISPDB 数据库 + MX 记录识别）：
 | 服务商 | 示例域名 |
 | --- | --- |
 | Gmail | `gmail.com`、`googlemail.com` |
-| Outlook.com / Microsoft 365 | `outlook.com`、`hotmail.com`、`live.com`、`msn.com` |
+| Outlook.com / Microsoft 365 | `outlook.com`、`hotmail.com`、`live.com`、`msn.com`（消费级账号无法登录，见下文） |
 | Yahoo 邮箱 | `yahoo.com`、`ymail.com`、`rocketmail.com` |
 | iCloud 邮箱 | `icloud.com`、`me.com`、`mac.com` |
 | AOL 邮箱 | `aol.com` |
@@ -74,43 +74,24 @@ Google 已不再允许用账号登录密码直连 IMAP/SMTP，需要改用**应�
 
 ## Outlook.com（outlook.com、hotmail.com、live.com、msn.com）
 
-Outlook.com **默认关闭 IMAP**，密码再对也连不上，必须先手动开启；并且它要求
-使用应用密码或 OAuth2——Pigeon 走的是应用密码这条路。
+Pigeon **无法**登录 Outlook.com。微软已关闭 Outlook.com 账号在 IMAP、POP 和 SMTP
+上的密码登录，只接受 OAuth2，而 Pigeon 目前还不支持。所有 Outlook.com 邮箱都是
+如此，包括 `hotmail.com`、`live.com` 和 `msn.com`。
 
-1. 登录 [Outlook 网页版](https://outlook.live.com/mail/)。
-2. 进入「设置 → 邮件 → 转发和 IMAP」。
-3. 在「POP 和 IMAP」下把「允许设备和应用使用 IMAP」开关打开，点击「保存」。
-4. 在 Pigeon 中用**微软账号的登录密码**登录即可。
+没有可以修改的设置，也没有能填进去让登录成功的密码：
 
-到这里就够了——除非账号已开启两步验证。此时微软会拒绝普通密码，必须改用
-**应用密码**：
+- **账号密码**会在登录这一步被拒绝，返回 `Basic authentication is disabled`。
+- **应用密码**同样被拒绝。应用密码本身也是基本认证的一种，已被微软一并禁用。
 
-1. 打开
-   [account.live.com/proofs/AppPassword](https://account.live.com/proofs/AppPassword)。
-2. 在「Two-step verification」下点「Turn on」并完成验证。**App passwords
-   区域在开启两步验证之前不会出现**——没开启时页面上根本没有可创建的东西。
-3. 该区域出现后，点「Create a new app password」，复制生成的密码。
-4. 把它粘贴到 Pigeon 的密码框。
+暂时请在 Pigeon 里使用其他邮箱。服务器地址仍会自动识别（IMAP
+`outlook.office365.com:993` SSL/TLS，SMTP `smtp-mail.outlook.com:587` STARTTLS），
+以备将来支持 OAuth2 后直接可用。
 
-微软建议开启两步验证前先绑好**三个**安全信息：丢失验证方式可能意味着要等
-30 天才能找回账号，甚至永久失去访问权限。另外，**不要**为需要 IMAP 收信的
-邮箱开启「Passwordless account」——它会移除 IMAP 所依赖的密码。
-
-微软官方说明见
-[POP、IMAP、SMTP settings for Outlook.com](https://support.microsoft.com/en-us/outlook/pop-imap-and-smtp-settings-for-outlook-com)
-和
-[How to get and use app passwords](https://support.microsoft.com/en-us/accounts-billing/manage/how-to-get-and-use-app-passwords)。
-服务器地址会自动识别：IMAP `outlook.office365.com:993`（SSL/TLS）、SMTP
-`smtp-mail.outlook.com:587`（STARTTLS）。
-
-开启 IMAP 后仍然登录失败的话，打开
-[account.live.com/activity](https://account.live.com/activity)，展开与报错时间
-对应的那条会话，点「这是我本人」（This was me）——微软会把未确认的 IMAP 登录
-拦在这里。
-
-使用自有域名的企业版 Microsoft 365 账号情况不同：IMAP 开关由管理员控制，
-而且整个租户可能已经禁用基本认证。遇到这种情况请直接联系管理员，背景见
+使用自有域名的企业版 Microsoft 365 账号情况不同：由管理员管理，可能仍然允许密码
+登录。请直接联系管理员，背景见
 [Exchange Online 基本认证弃用说明](https://learn.microsoft.com/en-us/exchange/clients-and-mobile-in-exchange-online/deprecation-of-basic-authentication-exchange-online)。
+消费级账号的官方说明见
+[POP、IMAP、SMTP settings for Outlook.com](https://support.microsoft.com/en-us/outlook/pop-imap-and-smtp-settings-for-outlook-com)。
 
 ## 其他邮箱
 

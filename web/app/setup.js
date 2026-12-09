@@ -30,31 +30,27 @@ function setupGmailError(raw) {
   el.hidden = false;
 }
 
-const OUTLOOK_WEBMAIL_URL = 'https://outlook.live.com/mail/';
-const OUTLOOK_APP_PW_URL = 'https://account.live.com/proofs/AppPassword';
 const OUTLOOK_DOCS_URL = 'https://support.microsoft.com/en-us/outlook/pop-imap-and-smtp-settings-for-outlook-com';
 
 function outlookLinks() {
   return {
-    link: `<a href="${OUTLOOK_WEBMAIL_URL}" target="_blank" rel="noopener">${esc(t('setup.outlookLink'))}</a>`,
-    appPw: `<a href="${OUTLOOK_APP_PW_URL}" target="_blank" rel="noopener">${esc(t('setup.outlookAppPwLink'))}</a>`,
     docs: `<a href="${OUTLOOK_DOCS_URL}" target="_blank" rel="noopener">${esc(t('setup.outlookDocsLink'))}</a>`,
   };
 }
 
-// Outlook.com has two failure modes that look identical in the raw IMAP error
-// and both are configuration, not a wrong address: IMAP is off until the user
-// turns it on in webmail, and once two-step verification is on the account
-// password is rejected in favour of an app password.
+// Microsoft turned off password sign-in for IMAP, POP and SMTP on Outlook.com
+// and accepts only OAuth2, which Pigeon does not implement. Neither the account
+// password nor an app password gets past LOGIN, so every Outlook.com address
+// fails the same way and the only useful thing to say is why.
 function setupOutlookError(raw) {
   const el = $('setup-error');
   const info = langInfo(state.lang);
   const docs = `https://mail-pigeon.pages.dev${info.docs ? '/' + info.docs : ''}/docs/providers/#outlook`;
   const links = outlookLinks();
   el.innerHTML = `<strong>${esc(t('setup.outlookFailTitle'))}</strong>` +
-    `<ol><li>${t('setup.outlookFailImap', { link: links.link })}</li>` +
-    `<li>${t('setup.outlookFailAppPw', { appPw: links.appPw })}</li>` +
-    `<li>${esc(t('setup.outlookFailUse'))}</li></ol>` +
+    `<p>${esc(t('setup.outlookFailBasic'))}</p>` +
+    `<p>${esc(t('setup.outlookFailOauth'))}</p>` +
+    `<p>${esc(t('setup.outlookFailUse'))}</p>` +
     `<p>${t('setup.outlookFailMore', { docs: `<a href="${docs}" target="_blank" rel="noopener">${esc(t('setup.outlookFailDocs'))}</a>` })}</p>` +
     `<p class="setup-error-detail">${esc(t('setup.gmailFailDetail', { error: raw }))}</p>`;
   el.hidden = false;
@@ -136,7 +132,10 @@ async function runDetect(email) {
         provider: res.provider ? t('setup.providerParen', { provider: res.provider }) : '',
       }));
     }
-    if (res.helpUrl) {
+    // Outlook's help URL is the same Microsoft settings page the hint below
+    // already links with an accurate label; the generic "get an authorization
+    // code" wording here would promise a code that no longer exists.
+    if (res.helpUrl && !isOutlookDomain(emailDomain(email))) {
       text += ` · <a href="${esc(res.helpUrl)}" target="_blank" rel="noopener">${esc(t('setup.helpLink'))}</a>`;
     }
     setDetectHint(text);
