@@ -44,6 +44,7 @@ type Server struct {
 	Version string
 	Web     fs.FS
 	dev     *devReloader
+	purge   *purgeManager
 
 	updateMu         sync.Mutex
 	updateAt         time.Time
@@ -53,7 +54,7 @@ type Server struct {
 }
 
 func New(st *store.Store, m *mailer.Service, log *slog.Logger, version string, web fs.FS) *Server {
-	return &Server{Store: st, Mailer: m, Log: log, Version: version, Web: web}
+	return &Server{Store: st, Mailer: m, Log: log, Version: version, Web: web, purge: &purgeManager{}}
 }
 
 // EnableDevReload serves the web UI with caching disabled and reloads
@@ -81,6 +82,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/accounts/{id}", s.auth(s.handleUpdateAccount))
 	mux.HandleFunc("PATCH /api/accounts/{id}", s.auth(s.handlePatchAccount))
 	mux.HandleFunc("DELETE /api/accounts/{id}", s.auth(s.handleDeleteAccount))
+	mux.HandleFunc("POST /api/accounts/{id}/purge", s.auth(s.handleStartPurge))
+	mux.HandleFunc("GET /api/accounts/{id}/purge", s.auth(s.handleGetPurge))
+	mux.HandleFunc("DELETE /api/accounts/{id}/purge", s.auth(s.handleCancelPurge))
 	mux.HandleFunc("POST /api/accounts/{id}/sync", s.auth(s.handleSync))
 	mux.HandleFunc("GET /api/accounts/{id}/mailboxes", s.auth(s.handleListMailboxes))
 	mux.HandleFunc("POST /api/accounts/{id}/send", s.auth(s.handleSend))

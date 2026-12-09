@@ -21,6 +21,10 @@ function bindStatic() {
   $('settings-lock').addEventListener('change', (ev) => {
     if (ev.target.matches('[data-acct-lock]')) toggleAccountLock(ev.target);
   });
+  $('settings-accounts').addEventListener('click', (ev) => {
+    const btn = ev.target.closest('[data-acct-remove]');
+    if (btn) requestRemoveAccount(Number(btn.dataset.acctRemove));
+  });
   $('btn-toggle-settings-password').addEventListener('click', () => {
     const input = $('settings-password');
     input.type = input.type === 'password' ? 'text' : 'password';

@@ -85,6 +85,21 @@ type Service struct {
 	// syncMu serializes sync and backfill runs so a UIDVALIDITY reset never
 	// races with rows written from the previous UID generation.
 	syncMu sync.Mutex
+
+	// purgeMu serializes PurgeAccount. It is deliberately separate from
+	// syncMu: a purge can run for minutes, and holding syncMu that long would
+	// stall every sync, backfill, delete and move the user triggers.
+	purgeMu sync.Mutex
+}
+
+// WithSyncLock runs fn while holding syncMu, so callers outside this package can
+// exclude a sync that is mid-write. Pigeon uses it to delete an account row
+// only once no sync is between fetching from IMAP and committing to SQLite,
+// which would otherwise fail on the foreign key.
+func (s *Service) WithSyncLock(fn func() error) error {
+	s.syncMu.Lock()
+	defer s.syncMu.Unlock()
+	return fn()
 }
 
 func New(st *store.Store, log *slog.Logger) *Service {

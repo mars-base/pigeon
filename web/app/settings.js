@@ -13,11 +13,20 @@ function switchSettingsTab(tab) {
 
 function renderSettingsAccounts() {
   $('settings-accounts').innerHTML = state.accounts.map((acc) => `
-    <label>
-      <span class="acct-email">${esc(acc.email)}</span>
-      <input value="${esc(acc.name)}" data-acct-name="${acc.id}" spellcheck="false" autocomplete="off">
-      <textarea rows="3" data-acct-signature="${acc.id}" placeholder="${esc(t('settings.signaturePlaceholder'))}" spellcheck="false">${esc(acc.signature || '')}</textarea>
-    </label>`).join('');
+    <div class="acct-block">
+      <label>
+        <span class="acct-email">${esc(acc.email)}</span>
+        <input value="${esc(acc.name)}" data-acct-name="${acc.id}" spellcheck="false" autocomplete="off">
+        <textarea rows="3" data-acct-signature="${acc.id}" placeholder="${esc(t('settings.signaturePlaceholder'))}" spellcheck="false">${esc(acc.signature || '')}</textarea>
+      </label>
+      <div class="settings-row acct-remove">
+        <div class="grow">
+          <strong>${esc(t('settings.removeAccount'))}</strong>
+          <small>${esc(t('settings.removeAccountHint'))}</small>
+        </div>
+        <button type="button" class="mini danger" data-acct-remove="${acc.id}">${esc(t('settings.removeAccountBtn'))}</button>
+      </div>
+    </div>`).join('');
 }
 
 // Names, locks and the other tabs commit together when Done is pressed;
@@ -314,5 +323,227 @@ async function loadSettings() {
   // is already mounted.
   if (state.sel && !state.loading) renderMessages();
   if (state.currentGroup) renderGroupView();
+}
+
+// ---------- remove account ----------
+
+// Removal is destructive and irreversible, so the button stays clickable and
+// reports the lock instead of being disabled: a disabled control would look
+// like a bug, and the user could not tell why it cannot be used.
+function requestRemoveAccount(id) {
+  const acc = accountFor(id);
+  if (!acc) return;
+  if (acc.locked) {
+    toast(t('toast.accountLockedRemove'), 'error');
+    return;
+  }
+  removeAccountModal(acc, (purgeServer) => runRemoveAccount(acc, purgeServer));
+}
+
+// Written separately from confirmModal() on purpose: that helper escapes its
+// body as plain text and runs onConfirm synchronously, neither of which suits
+// a checkbox whose value decides whether the server is emptied.
+function removeAccountModal(acc, onConfirm) {
+  const root = $('modal-root');
+  root.innerHTML = `
+    <div class="modal-overlay">
+      <div class="modal confirm" role="alertdialog" aria-modal="true" aria-labelledby="remove-title">
+        <div class="modal-head">
+          <h2 id="remove-title">${esc(t('settings.removeConfirmTitle', { email: acc.email }))}</h2>
+          <button type="button" class="icon-btn" id="confirm-close" title="${esc(t('common.cancel'))}" aria-label="${esc(t('common.cancel'))}">${icon('x', 16)}</button>
+        </div>
+        <div class="modal-body">
+          <p class="confirm-text">${esc(t('settings.removeConfirmBody'))}</p>
+          <label class="check remove-server">
+            <input type="checkbox" id="remove-server">
+            <span>${esc(t('settings.removeServerLabel'))}</span>
+          </label>
+          <p class="confirm-text remove-server-hint" id="remove-server-hint" hidden>${esc(t('settings.removeServerHint'))}</p>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="text-btn" id="confirm-cancel">${esc(t('common.cancel'))}</button>
+          <button type="button" class="primary-btn danger" id="confirm-ok">${esc(t('settings.removeAccountBtn'))}</button>
+        </div>
+      </div>
+    </div>`;
+  root.hidden = false;
+  const overlay = root.querySelector('.modal-overlay');
+  const box = $('remove-server');
+  const hint = $('remove-server-hint');
+  box.addEventListener('change', () => { hint.hidden = !box.checked; });
+  overlay.addEventListener('click', (ev) => {
+    if (ev.target === overlay) closeModal();
+  });
+  $('confirm-close').addEventListener('click', closeModal);
+  $('confirm-cancel').addEventListener('click', closeModal);
+  $('confirm-ok').addEventListener('click', () => {
+    const purgeServer = box.checked;
+    closeModal();
+    onConfirm(purgeServer);
+  });
+  $('confirm-cancel').focus();
+}
+
+// Not progressModal(): that one has no footer and only takes a count. This job
+// also has to name the mailbox it is emptying and offer a way out.
+function purgeProgressModal(onCancel) {
+  const root = $('modal-root');
+  root.innerHTML = `
+    <div class="modal-overlay">
+      <div class="modal confirm progress-modal" role="alertdialog" aria-modal="true" aria-labelledby="purge-title">
+        <div class="modal-head"><h2 id="purge-title">${esc(t('settings.removeProgressTitle'))}</h2></div>
+        <div class="modal-body">
+          <p class="confirm-text" id="purge-mailbox"></p>
+          <p class="confirm-text" id="purge-count"></p>
+          <div class="progress-track"><div class="progress-fill" id="purge-fill"></div></div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="text-btn" id="purge-cancel">${esc(t('common.cancel'))}</button>
+        </div>
+      </div>
+    </div>`;
+  root.hidden = false;
+  const mailbox = $('purge-mailbox');
+  const count = $('purge-count');
+  const fill = $('purge-fill');
+  const btn = $('purge-cancel');
+  btn.addEventListener('click', () => {
+    btn.disabled = true;
+    btn.textContent = t('settings.removeCancelling');
+    onCancel();
+  });
+  return {
+    set(snap) {
+      mailbox.textContent = snap.mailbox
+        ? t('settings.removeProgressMailbox', {
+          name: snap.mailbox, index: snap.mailboxIndex, total: snap.mailboxTotal,
+        })
+        : '';
+      count.textContent = t('settings.removeProgressCount', { done: snap.done, total: snap.total });
+      fill.style.width = (snap.total ? Math.round((snap.done / snap.total) * 100) : 0) + '%';
+    },
+    close: closeModal,
+  };
+}
+
+const PURGE_POLL_MS = 500;
+
+async function runRemoveAccount(acc, purgeServer) {
+  if (!purgeServer) {
+    try {
+      await api(`/api/accounts/${acc.id}`, { method: 'DELETE' });
+    } catch (err) {
+      removeAccountFailed(err);
+      return;
+    }
+    toast(t('toast.accountRemoved'), 'success');
+    await afterAccountRemoved(acc.id);
+    return;
+  }
+
+  let snap;
+  try {
+    snap = await api(`/api/accounts/${acc.id}/purge`, { method: 'POST' });
+  } catch (err) {
+    removeAccountFailed(err);
+    return;
+  }
+
+  // Esc must not close this dialog: the job on the server cannot be undone,
+  // and only the Cancel button should stop it.
+  state.bulkRunning = true;
+  const progress = purgeProgressModal(async () => {
+    try {
+      await api(`/api/accounts/${acc.id}/purge`, { method: 'DELETE' });
+    } catch { /* the poll below reports the outcome either way */ }
+  });
+  try {
+    for (;;) {
+      progress.set(snap);
+      if (snap.state !== 'running') break;
+      await new Promise((resolve) => setTimeout(resolve, PURGE_POLL_MS));
+      try {
+        snap = await api(`/api/accounts/${acc.id}/purge`);
+      } catch (err) {
+        // A restart kills the worker and leaves the account in place, so a
+        // missing job is a failure — never a silent success.
+        if (err.status === 404) snap = { state: 'failed', error: err.message };
+        else throw err;
+      }
+    }
+  } catch (err) {
+    progress.close();
+    state.bulkRunning = false;
+    removeAccountFailed(err);
+    return;
+  }
+  progress.close();
+  state.bulkRunning = false;
+
+  if (snap.state === 'done') {
+    toast(t('toast.accountRemovedWithMail'), 'success');
+    await afterAccountRemoved(acc.id);
+    return;
+  }
+  if (snap.state === 'cancelled') toast(t('toast.removeCancelled'), 'error');
+  else toast(t('toast.removeFailed', { error: snap.error || '' }), 'error');
+}
+
+function removeAccountFailed(err) {
+  if (err.status === 409 && err.code === 'account_locked') {
+    toast(t('toast.accountLockedRemove'), 'error');
+    return;
+  }
+  if (err.status === 409 && err.code === 'purge_busy') {
+    toast(t('toast.removeBusy'), 'error');
+    return;
+  }
+  toast(t('toast.removeFailed', { error: err.message }), 'error');
+}
+
+// Drop every local trace of an account the server no longer has. Anything left
+// behind would keep rows of a deleted account in the list or the reader.
+async function afterAccountRemoved(id) {
+  const mailboxIds = (state.mailboxes.get(id) || []).map((mb) => mb.id);
+  const readsRemoved = [state.current, state.openMsg, state.currentThread]
+    .some((m) => m && m.accountId === id);
+  const groupRemoved = !!state.currentGroup;
+  const selRemoved = !!state.sel && state.sel.accountId === id;
+
+  state.accounts = state.accounts.filter((a) => a.id !== id);
+  state.mailboxes.delete(id);
+  state.expandedAccounts.delete(id);
+  state.syncingAccounts.delete(id);
+  for (const mbId of mailboxIds) state.olderState.delete(mbId);
+  state.messages = state.messages.filter((m) => m.accountId !== id);
+  state.threads = state.threads
+    .map((th) => ({ ...th, messages: (th.messages || []).filter((m) => m.accountId !== id) }))
+    .filter((th) => th.messages.length);
+  state.threadMsgs = state.threadMsgs.filter((m) => m.accountId !== id);
+  state.selected.clear();
+  if (settingsDraft) {
+    settingsDraft.accountNames.delete(id);
+    settingsDraft.accountSignatures.delete(id);
+    settingsDraft.accountLocks.delete(id);
+  }
+  if (readsRemoved || groupRemoved) closeReader();
+  if (selRemoved) state.sel = null;
+  if (isSearching()) await exitSearch(true);
+
+  if (!state.accounts.length) {
+    // Same empty state enterApp() handles; close the panel first so the setup
+    // overlay is not drawn underneath it.
+    closeSettings();
+    $('app').hidden = true;
+    showSetup({ first: true });
+    return;
+  }
+
+  renderSettingsAccounts();
+  renderSettingsLock();
+  renderSettingsPassword();
+  // Re-fetching everything is cheaper than reconciling the sidebar, the list
+  // and the reader against a hand-patched selection.
+  await enterApp();
 }
 
