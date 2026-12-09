@@ -19,10 +19,33 @@ INSTALL_BIN  := $(LOCAL_BIN)
 INSTALL_SUDO :=
 endif
 
-.PHONY: build install run dev restart test vet tidy fmt docs docs-build i18n-build i18n-check i18n-test i18n-translate
+.PHONY: build install run dev restart test vet tidy fmt docs docs-build i18n-build i18n-check i18n-test i18n-translate cross windows macos
 
 build:
 	go build -trimpath -ldflags '$(LDFLAGS)' -o pigeon ./cmd/pigeon
+
+# Cross-compiled binaries for the platforms a release ships but this machine
+# cannot run. Same flags as the CI release job; artifacts land in dist/, which
+# .gitignore already covers.
+cross:
+	@mkdir -p dist
+	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags '$(LDFLAGS)' -o dist/pigeon-windows-amd64.exe ./cmd/pigeon
+	CGO_ENABLED=0 GOOS=windows GOARCH=arm64 go build -trimpath -ldflags '$(LDFLAGS)' -o dist/pigeon-windows-arm64.exe ./cmd/pigeon
+	CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags '$(LDFLAGS)' -o dist/pigeon-darwin-amd64 ./cmd/pigeon
+	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags '$(LDFLAGS)' -o dist/pigeon-darwin-arm64 ./cmd/pigeon
+	@ls -la dist/
+
+windows:
+	@mkdir -p dist
+	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags '$(LDFLAGS)' -o dist/pigeon-windows-amd64.exe ./cmd/pigeon
+	CGO_ENABLED=0 GOOS=windows GOARCH=arm64 go build -trimpath -ldflags '$(LDFLAGS)' -o dist/pigeon-windows-arm64.exe ./cmd/pigeon
+	@ls -la dist/
+
+macos:
+	@mkdir -p dist
+	CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags '$(LDFLAGS)' -o dist/pigeon-darwin-amd64 ./cmd/pigeon
+	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags '$(LDFLAGS)' -o dist/pigeon-darwin-arm64 ./cmd/pigeon
+	@ls -la dist/
 
 install: build
 	$(INSTALL_SUDO) mkdir -p $(INSTALL_BIN)
