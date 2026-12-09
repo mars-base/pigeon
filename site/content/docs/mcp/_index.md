@@ -16,6 +16,10 @@ Pigeon ships an MCP server exposing ten mail tools. The recommended setup is
 the `/mcp` HTTP endpoint of a running `pigeon serve`; stdio is only meant for
 clients that can launch MCP servers exclusively as local subprocesses.
 
+**After adding the server, restart your agent** (or start a new session) —
+an agent already running does not pick up a server added mid-session, so the
+tools stay invisible until it restarts.
+
 ## Streamable HTTP (recommended)
 
 `pigeon serve` mounts the MCP endpoint at `/mcp`. It is stateless and replies
@@ -289,3 +293,31 @@ The server's built-in instructions suggest this pattern to agents:
    keep the default Trash behaviour unless they asked for permanent deletion.
 7. Call `mail_send_email` only with clear user intent, after confirming recipients
    and content.
+
+## Example prompts
+
+Tool names carry the server name, so mention the server in the prompt and the
+client picks the pigeon tools instead of another MCP server's. Use whatever name
+you registered — `pigeon` in the setup examples above, `pigeon-mail` below:
+
+- "Use pigeon-mail to check today's mail."
+- "Search pigeon-mail for messages with 'alert' in the subject, last 7 days only."
+
+Chains that combine several tools in one request:
+
+**Look, then filter** — list first, then read a subset.
+
+> List my unread mail, then read the ones from my boss.
+
+**Search, then act** — search, read the hits, then change their state.
+
+> Search for unread messages with "notice" in the subject, read them, then mark
+> them all as read.
+
+**Sync, then look** — pull from IMAP before reporting.
+
+> Sync INBOX first, then tell me what is new.
+
+In Claude Code, `/mcp` shows the configured MCP servers with their status, tool
+list and authentication. When you are not sure what a server can do, just ask:
+"what tools does pigeon-mail have?"

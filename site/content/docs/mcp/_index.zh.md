@@ -15,6 +15,9 @@ menus:
 Pigeon 内置 MCP Server，提供 10 个邮件工具。推荐使用 `pigeon serve` 暴露的
 `/mcp` HTTP 端点；stdio 仅用于只能以本地子进程方式接入 MCP 的客户端。
 
+**添加 server 之后需要重启 agent**（或新开一个会话）—— 正在运行的 agent
+不会感知会话中途新增的 server，不重启就看不到这些工具。
+
 ## Streamable HTTP（推荐）
 
 `pigeon serve` 把 MCP 端点挂载在 `/mcp`，无状态运行并使用 JSON 响应
@@ -268,3 +271,29 @@ MCP 输出是 REST 对象的 JSON 友好变体。日期为 ISO-8601 UTC 字符�
 6. 仅在用户明确要求删除邮件时调用 `mail_delete_message`；除非用户要求永久删除，
    保持默认的移入回收站行为。
 7. 仅在用户明确要求发送、并确认收件人与内容后调用 `mail_send_email`。
+
+## 示例 prompt
+
+工具名带 server 名，所以在 prompt 里点名 server，客户端才会选 pigeon 的工具
+而不是其它 MCP server 的。写你注册时用的名字即可（上面的配置示例是 `pigeon`，
+这里是 `pigeon-mail`）：
+
+- 「用 pigeon-mail 查一下我今天的邮件」
+- 「用 pigeon-mail 的搜索功能，找标题包含「告警」的邮件，只看最近 7 天」
+
+一次请求里串起多个工具的常见组合：
+
+**先看再筛** —— 先列出来，再读其中一部分。
+
+> 先列一下未读邮件，再把其中来自 boss 的那几封内容读出来
+
+**搜索 + 处理** —— 搜、读命中结果，再改状态。
+
+> 搜一下标题带「通知」的未读邮件，读完内容后全部标为已读
+
+**同步后再看** —— 先从 IMAP 拉新邮件再汇报。
+
+> 先同步一下 INBOX，再告诉我有哪些新邮件
+
+在 Claude Code 里，`/mcp` 查看已配置的 MCP server 状态、工具列表、认证情况。
+不确定有哪些工具时，直接问：「pigeon-mail 有哪些工具能用？」
