@@ -52,6 +52,34 @@ nohup pigeon serve >/dev/null 2>&1 &
 两种方式日志都写入 `~/.pigeon/logs/pigeon-YYYY-MM-DD.log`，所以重定向掉输出
 不会丢任何东西。用 `pkill -x pigeon` 停止。
 
+## 升级
+
+再跑一遍安装命令即可——它会拉取最新 release 并原地替换二进制：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/mars-base/pigeon/main/scripts/install.sh | bash
+```
+
+```powershell
+irm https://raw.githubusercontent.com/mars-base/pigeon/main/scripts/install.ps1 | iex
+```
+
+邮件、账号、Token 与设置都在数据目录里（`~/.pigeon`，Windows 上是
+`%USERPROFILE%\.pigeon`），不在二进制里，所以升级不会动到它们。
+Windows 用户也可以从开始菜单或桌面图标所在目录运行安装器；两个快捷方式
+与下载的图标会随二进制一起刷新。
+
+两点需要注意：
+
+- **先退出 Pigeon。** Windows 上运行中的 `pigeon.exe` 会占用自身文件，
+  安装器会停下并提示你先关闭。Linux 与 macOS 上运行时替换文件是安全的，
+  但已运行的进程要重启后才会用上新版本。
+- **最新版不一定是你想要的。** 用 `--version v0.3.0` / `-Version v0.3.0`
+  可以固定在某个可信版本，或者在升级出问题后回退。
+
+用 `pigeon version` 查看当前版本。想装某个特定版本又不动已有那份，
+把 `--prefix` / `-Prefix` 指向另一个目录即可。
+
 ## API Token
 
 首次启动时 Pigeon 会创建 `~/.pigeon` 数据目录、生成加密密钥，并把初始

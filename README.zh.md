@@ -26,6 +26,8 @@ irm https://raw.githubusercontent.com/mars-base/pigeon/main/scripts/install.ps1 
 
 输入邮箱与密码即可使用；Gmail 需应用专用密码，QQ / 163 需授权码。bash 那条命令覆盖 Linux 与 macOS；PowerShell 那条在 Windows 上按当前用户安装，并在桌面留一个 **Pigeon-Mail** 图标——双击即可启动并自动打开浏览器，没有需要一直开着的命令行窗口。
 
+再跑一遍同样的命令即可升级——它会替换二进制，邮件与设置不受影响。用 `--version v0.3.0` / `-Version v0.3.0` 可以固定版本或回退。
+
 要让 Pigeon 在终端关闭后继续运行（Linux 与 macOS）：
 
 ```bash

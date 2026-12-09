@@ -54,6 +54,39 @@ nohup pigeon serve >/dev/null 2>&1 &
 Logs go to `~/.pigeon/logs/pigeon-YYYY-MM-DD.log` either way, so redirecting
 the output loses nothing. Stop it with `pkill -x pigeon`.
 
+## Update
+
+Run the same install line again — it fetches the newest release and replaces
+the binary in place:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/mars-base/pigeon/main/scripts/install.sh | bash
+```
+
+```powershell
+irm https://raw.githubusercontent.com/mars-base/pigeon/main/scripts/install.ps1 | iex
+```
+
+Your mail, accounts, tokens and settings live in the data directory
+(`~/.pigeon`, or `%USERPROFILE%\.pigeon` on Windows), not in the binary, so an
+update never touches them. Windows users can also run the installer from the
+Start Menu or by double-clicking the Desktop icon's folder; the shortcuts and
+the downloaded icon are refreshed along with the binary.
+
+Two things to know:
+
+- **Quit Pigeon first.** On Windows a running `pigeon.exe` holds its own file
+  open, so the installer stops and asks you to close it. On Linux and macOS,
+  replacing the file is safe while it runs, but the running process keeps the
+  old version until you restart it.
+- **The newest release is not always what you want.** Pin one with
+  `--version v0.3.0` / `-Version v0.3.0` to stay on a version you trust, or to
+  roll back after a bad update.
+
+Check what you are running with `pigeon version`. To install a specific version
+without touching the one you already have, point `--prefix` / `-Prefix` at a
+different directory.
+
 ## API Token
 
 On first start Pigeon creates `~/.pigeon`, generates an encryption key and

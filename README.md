@@ -26,6 +26,8 @@ irm https://raw.githubusercontent.com/mars-base/pigeon/main/scripts/install.ps1 
 
 Sign in with your email address and password — Gmail needs an app password, QQ / 163 an authorization code. The bash one-liner covers Linux and macOS; the PowerShell one installs per-user on Windows and leaves a **Pigeon-Mail** icon on the Desktop — double-click it and Pigeon starts and opens your browser, with no console window to keep open.
 
+Run the same line again to update — it replaces the binary and leaves your mail and settings alone. Pin a version with `--version v0.3.0` / `-Version v0.3.0` to stay put or roll back.
+
 To keep Pigeon running after the terminal closes (Linux and macOS):
 
 ```bash
