@@ -30,7 +30,7 @@ send a bearer token.
 ```json
 {
   "mcpServers": {
-    "pigeon": {
+    "pigeon-mail": {
       "type": "http",
       "url": "http://127.0.0.1:8787/mcp",
       "headers": { "Authorization": "Bearer pigeon_xxx" }
@@ -42,8 +42,8 @@ send a bearer token.
 Instead of the CLI, you can edit `~/.claude.json` directly: put this object
 under the top-level `mcpServers` to make it available to every project, or
 under `projects → "<project path>" → mcpServers` for a single project. Adding
-a new key such as `pigeon-mail` only appends one entry — other MCP servers
-already configured are untouched. The key name becomes the tool namespace.
+a new key only appends one entry — other MCP servers already configured are
+untouched. The key name becomes the tool namespace.
 Run `claude mcp list` to verify the entry.
 
 ## Connecting from Claude Code
@@ -53,7 +53,7 @@ client runs (Opus, Sonnet, …). Claude Code registers the endpoint in one
 command:
 
 ```bash
-claude mcp add --transport http pigeon http://127.0.0.1:8787/mcp
+claude mcp add --transport http pigeon-mail http://127.0.0.1:8787/mcp
 ```
 
 The registration defaults to **local scope**: it is stored in
@@ -62,10 +62,10 @@ Code runs in that directory. Other scopes:
 
 ```bash
 # available in every project on this machine
-claude mcp add --scope user --transport http pigeon http://127.0.0.1:8787/mcp
+claude mcp add --scope user --transport http pigeon-mail http://127.0.0.1:8787/mcp
 
 # shared with the repository through .mcp.json
-claude mcp add --scope project --transport http pigeon http://127.0.0.1:8787/mcp
+claude mcp add --scope project --transport http pigeon-mail http://127.0.0.1:8787/mcp
 ```
 
 When the endpoint is not on loopback, the token is created on the server host
@@ -78,7 +78,7 @@ pigeon token create --name claude
 Copy the printed token — it is shown only once. On the client:
 
 ```bash
-claude mcp add --scope user --transport http pigeon http://192.168.1.10:8787/mcp \
+claude mcp add --scope user --transport http pigeon-mail http://192.168.1.10:8787/mcp \
   -H "Authorization: Bearer <token>"
 ```
 
@@ -91,8 +91,8 @@ The token is written to the client config in plain text. For a shared
 `.mcp.json`, keep it in an environment variable instead and reference it as
 `Bearer ${PIGEON_TOKEN}`.
 
-The server name (`pigeon` above) becomes the tool namespace, so the tools
-appear as `mcp__pigeon__mail_list_messages` and so on. `claude mcp list`
+The server name (`pigeon-mail` above) becomes the tool namespace, so the tools
+appear as `mcp__pigeon-mail__mail_list_messages` and so on. `claude mcp list`
 health-checks the connection, and the ten tools load when a session
 starts. Claude Desktop and other clients with custom Streamable HTTP
 connectors take the same URL.
@@ -124,18 +124,18 @@ Codex CLI registers the endpoint with `codex mcp add`; the entry lands in the
 user-level `~/.codex/config.toml`:
 
 ```bash
-codex mcp add pigeon --url http://127.0.0.1:8787/mcp
+codex mcp add pigeon-mail --url http://127.0.0.1:8787/mcp
 ```
 
 The equivalent entry in `~/.codex/config.toml` is:
 
 ```toml
-[mcp_servers.pigeon]
+[mcp_servers.pigeon-mail]
 url = "http://127.0.0.1:8787/mcp"
 ```
 
 `codex mcp list` shows configured servers and health, and
-`codex mcp remove pigeon` unregisters the server. For a non-loopback endpoint
+`codex mcp remove pigeon-mail` unregisters the server. For a non-loopback endpoint
 the token is created on the server host and used on the client host. On the
 server:
 
@@ -151,7 +151,7 @@ export PIGEON_TOKEN=<token>
 ```
 
 ```toml
-[mcp_servers.pigeon]
+[mcp_servers.pigeon-mail]
 url = "http://192.168.1.10:8787/mcp"
 bearer_token_env_var = "PIGEON_TOKEN"
 ```
@@ -171,7 +171,7 @@ Every client also needs its own configuration. Prefer the HTTP endpoint above.
 ```json
 {
   "mcpServers": {
-    "pigeon": {
+    "pigeon-mail": {
       "command": "pigeon",
       "args": ["mcp"]
     }
@@ -298,7 +298,7 @@ The server's built-in instructions suggest this pattern to agents:
 
 Tool names carry the server name, so mention the server in the prompt and the
 client picks the pigeon tools instead of another MCP server's. Use whatever name
-you registered — `pigeon` in the setup examples above, `pigeon-mail` below:
+you registered — `pigeon-mail` in the setup examples above:
 
 - "Use pigeon-mail to check today's mail."
 - "Search pigeon-mail for messages with 'alert' in the subject, last 7 days only."

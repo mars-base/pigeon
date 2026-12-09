@@ -27,7 +27,7 @@ Pigeon 内置 MCP Server，提供 10 个邮件工具。推荐使用 `pigeon serv
 ```json
 {
   "mcpServers": {
-    "pigeon": {
+    "pigeon-mail": {
       "type": "http",
       "url": "http://127.0.0.1:8787/mcp",
       "headers": { "Authorization": "Bearer pigeon_xxx" }
@@ -38,9 +38,9 @@ Pigeon 内置 MCP Server，提供 10 个邮件工具。推荐使用 `pigeon serv
 
 也可以不经 CLI，直接编辑 `~/.claude.json`：放进顶层 `mcpServers` 即对本机
 所有项目生效；只对某个项目生效则放进
-`projects → "<项目绝对路径>" → mcpServers`。追加一个新的键（如
-`pigeon-mail`）只是新增一个条目，不影响已有的其它 MCP server；该键名会成为
-工具命名空间。改完用 `claude mcp list` 验证。
+`projects → "<项目绝对路径>" → mcpServers`。追加一个新的键只是新增一个条目，
+不影响已有的其它 MCP server；该键名会成为工具命名空间。改完用
+`claude mcp list` 验证。
 
 ## 在 Claude Code 中配置
 
@@ -48,7 +48,7 @@ MCP 配置在客户端侧完成，与所选 Claude 模型（Opus、Sonnet 等）
 Claude Code 用一条命令注册端点：
 
 ```bash
-claude mcp add --transport http pigeon http://127.0.0.1:8787/mcp
+claude mcp add --transport http pigeon-mail http://127.0.0.1:8787/mcp
 ```
 
 默认是 **local scope**：配置写入 `~/.claude.json` 的当前项目路径下，只在
@@ -56,10 +56,10 @@ claude mcp add --transport http pigeon http://127.0.0.1:8787/mcp
 
 ```bash
 # 本机所有项目可用
-claude mcp add --scope user --transport http pigeon http://127.0.0.1:8787/mcp
+claude mcp add --scope user --transport http pigeon-mail http://127.0.0.1:8787/mcp
 
 # 通过仓库根的 .mcp.json 共享给项目
-claude mcp add --scope project --transport http pigeon http://127.0.0.1:8787/mcp
+claude mcp add --scope project --transport http pigeon-mail http://127.0.0.1:8787/mcp
 ```
 
 端点不在回环地址时，token 需要在服务端主机创建、在客户端主机使用。在服务端：
@@ -71,7 +71,7 @@ pigeon token create --name claude
 复制打印出的 token（只显示一次）。在客户端：
 
 ```bash
-claude mcp add --scope user --transport http pigeon http://192.168.1.10:8787/mcp \
+claude mcp add --scope user --transport http pigeon-mail http://192.168.1.10:8787/mcp \
   -H "Authorization: Bearer <token>"
 ```
 
@@ -82,8 +82,8 @@ claude mcp add --scope user --transport http pigeon http://192.168.1.10:8787/mcp
 token 会以明文写入客户端配置。共享的 `.mcp.json` 应改为引用环境变量，
 写成 `Bearer ${PIGEON_TOKEN}`。
 
-server 名（上面例子中的 `pigeon`）会成为工具命名空间，工具全名为
-`mcp__pigeon__mail_list_messages` 这样的形式。`claude mcp list` 可做连接
+server 名（上面例子中的 `pigeon-mail`）会成为工具命名空间，工具全名为
+`mcp__pigeon-mail__mail_list_messages` 这样的形式。`claude mcp list` 可做连接
 健康检查，会话启动时加载 10 个工具。Claude Desktop 等支持自定义
 Streamable HTTP connector 的客户端填同一个 URL 即可。
 
@@ -113,17 +113,17 @@ Codex CLI 用 `codex mcp add` 注册端点，条目写入用户级
 `~/.codex/config.toml`：
 
 ```bash
-codex mcp add pigeon --url http://127.0.0.1:8787/mcp
+codex mcp add pigeon-mail --url http://127.0.0.1:8787/mcp
 ```
 
 等价的 `~/.codex/config.toml` 配置为：
 
 ```toml
-[mcp_servers.pigeon]
+[mcp_servers.pigeon-mail]
 url = "http://127.0.0.1:8787/mcp"
 ```
 
-`codex mcp list` 查看已配置的 server 与连接状态，`codex mcp remove pigeon`
+`codex mcp list` 查看已配置的 server 与连接状态，`codex mcp remove pigeon-mail`
 注销 server。端点不在回环地址时，token 需要在服务端主机创建、在客户端主机
 使用。在服务端：
 
@@ -139,7 +139,7 @@ export PIGEON_TOKEN=<token>
 ```
 
 ```toml
-[mcp_servers.pigeon]
+[mcp_servers.pigeon-mail]
 url = "http://192.168.1.10:8787/mcp"
 bearer_token_env_var = "PIGEON_TOKEN"
 ```
@@ -158,7 +158,7 @@ bearer_token_env_var = "PIGEON_TOKEN"
 ```json
 {
   "mcpServers": {
-    "pigeon": {
+    "pigeon-mail": {
       "command": "pigeon",
       "args": ["mcp"]
     }
@@ -275,8 +275,8 @@ MCP 输出是 REST 对象的 JSON 友好变体。日期为 ISO-8601 UTC 字符�
 ## 示例 prompt
 
 工具名带 server 名，所以在 prompt 里点名 server，客户端才会选 pigeon 的工具
-而不是其它 MCP server 的。写你注册时用的名字即可（上面的配置示例是 `pigeon`，
-这里是 `pigeon-mail`）：
+而不是其它 MCP server 的。写你注册时用的名字即可（上面的配置示例是
+`pigeon-mail`）：
 
 - 「用 pigeon-mail 查一下我今天的邮件」
 - 「用 pigeon-mail 的搜索功能，找标题包含「告警」的邮件，只看最近 7 天」
