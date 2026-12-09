@@ -65,6 +65,17 @@ case "$(uname -m)" in
   *) die "unsupported architecture: $(uname -m) (need x86_64 or aarch64)" ;;
 esac
 
+# An x86_64 shell on Apple Silicon (Rosetta, or an inherited Intel Homebrew
+# PATH) reports x86_64 even though the machine is arm64. The Intel binary
+# would run under translation, and the cross-compiled darwin/amd64 build
+# carries no code signature, so prefer the native arm64 one. The sysctl key
+# exists only on Apple Silicon; a missing one means a genuine Intel Mac.
+if [ "$GOOS" = darwin ] && [ "$ARCH" = amd64 ] &&
+   [ "$(sysctl -n sysctl.proc_translated 2>/dev/null || true)" = 1 ]; then
+  info "Rosetta shell on Apple Silicon — installing the arm64 build"
+  ARCH=arm64
+fi
+
 api_get() {
   if [ -n "${GITHUB_TOKEN:-}" ]; then
     curl -fsSL -H "Authorization: Bearer ${GITHUB_TOKEN}" "$@"
@@ -91,6 +102,13 @@ info "downloading ${URL}"
 curl -fL --retry 3 --proto '=https' -o "$TMP/$BIN" "$URL" ||
   die "download failed — check that release ${VERSION} has a ${ASSET} asset (build from source: go install github.com/${REPO}/cmd/pigeon@latest)"
 chmod +x "$TMP/$BIN"
+
+# Run it before installing: a wrong-arch or corrupt download would otherwise
+# land in DIR and only fail on the closing `pigeon version`, leaving a broken
+# binary behind with no usable error.
+if ! "$TMP/$BIN" version >/dev/null 2>&1; then
+  die "the downloaded ${ASSET} does not run on this machine; reinstall with --version, or build from source: go install github.com/${REPO}/cmd/pigeon@latest"
+fi
 
 DIR=""
 if [ -n "$PREFIX" ]; then

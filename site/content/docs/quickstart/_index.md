@@ -16,8 +16,8 @@ Get Pigeon running and pull your first messages in a few minutes.
 
 ## Install and run
 
-One-line install on Linux (detects x86_64 / aarch64, downloads the latest
-release into `/usr/local/bin` or `~/.local/bin`):
+One-line install on Linux and macOS (detects x86_64 / arm64, downloads the
+latest release into `/usr/local/bin` or `~/.local/bin`):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/mars-base/pigeon/main/scripts/install.sh | bash

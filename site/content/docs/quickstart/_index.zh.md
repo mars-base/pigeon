@@ -16,7 +16,7 @@ menus:
 
 ## 安装与启动
 
-Linux 下一键安装（自动识别 x86_64 / aarch64，下载最新 release 并放入
+Linux 与 macOS 下一键安装（自动识别 x86_64 / arm64，下载最新 release 并放入
 `/usr/local/bin` 或 `~/.local/bin`）：
 
 ```bash
