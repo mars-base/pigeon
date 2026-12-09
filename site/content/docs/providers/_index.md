@@ -78,6 +78,53 @@ NetEase does not accept your account login password; it requires an
 If you regenerate or delete the code in webmail later, update the account
 password in Pigeon to match.
 
+## Outlook.com (outlook.com, hotmail.com, live.com, msn.com)
+
+Outlook.com turns IMAP **off by default**, so a correct password still fails
+until you enable it. It also requires either an app password or OAuth2 —
+Pigeon uses the app password.
+
+1. Sign in to [Outlook on the web](https://outlook.live.com/mail/).
+2. Open **Settings → Mail → Forwarding and IMAP**.
+3. Under **POP and IMAP**, toggle **Let devices and apps use IMAP** to **ON**,
+   then click **Save**.
+4. Sign in to Pigeon with your **normal Microsoft account password**.
+
+That is all, unless two-step verification is on for the account. Microsoft
+rejects the normal password over IMAP in that case, and an **app password** is
+required:
+
+1. Open
+   [account.live.com/proofs/AppPassword](https://account.live.com/proofs/AppPassword).
+2. Under **Two-step verification**, select **Turn on** and complete the
+   prompts. The **App passwords** section is not shown until this is enabled —
+   with two-step verification off there is nothing to create.
+3. Once it appears, select **Create a new app password** and copy the result.
+4. Paste that into the Pigeon password field.
+
+Microsoft recommends having three pieces of security info on the account before
+turning on two-step verification: losing your contact methods can mean a
+30-day wait, or losing access entirely. Do **not** turn on **Passwordless
+account** for a mailbox you want to read over IMAP — it removes the password
+the protocol falls back on.
+
+Microsoft's own reference is
+[POP, IMAP, and SMTP settings for Outlook.com](https://support.microsoft.com/en-us/outlook/pop-imap-and-smtp-settings-for-outlook-com)
+and
+[How to get and use app passwords](https://support.microsoft.com/en-us/accounts-billing/manage/how-to-get-and-use-app-passwords).
+Server settings are detected automatically: IMAP `outlook.office365.com:993`
+(SSL/TLS) and SMTP `smtp-mail.outlook.com:587` (STARTTLS).
+
+If sign-in still fails after enabling IMAP, open
+[account.live.com/activity](https://account.live.com/activity), expand the
+session that matches the failure and select **This was me** — Microsoft holds
+unrecognised IMAP logins until they are confirmed there.
+
+Work or school Microsoft 365 accounts on a custom domain are different: their
+IMAP switch is an administrator setting, and basic authentication may be
+disabled for the whole tenant. Ask your administrator, or see
+[Deprecation of Basic authentication in Exchange Online](https://learn.microsoft.com/en-us/exchange/clients-and-mobile-in-exchange-online/deprecation-of-basic-authentication-exchange-online).
+
 ## Other providers
 
 Policies differ between providers and are not tested exhaustively here, but

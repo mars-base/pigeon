@@ -39,7 +39,7 @@ const OPENCC_PY = process.env.OPENCC_PYTHON || '/tmp/opencc-venv/bin/python';
 
 const PLURAL_SUFFIX_RE = /\.(one|few|many)$/;
 const PLACEHOLDER_RE = /\{[a-zA-Z0-9_]+\}/g;
-const SENTINEL_RE = /__Q\d+__|__#0__/;
+const SENTINEL_RE = /__[A-Za-z]\d+__|__#0__/;
 const BAD_OUTPUT_RE = /(^Error:|^Usage:|\[Warn\])/;
 
 // One fy call per 60 lines. fy preserves line count at any size, but a smaller
@@ -98,12 +98,18 @@ function protect(text, keepTerms) {
   return { out, slots };
 }
 
+// The engine occasionally rewrites the sentinel's letter while translating the
+// words around it: Spanish turns "See __Q2__." into "Ver __P2__.", because
+// "ver" is also a Spanish word. Accept any single letter in that position so
+// the slot is recovered regardless of the mutation; the placeholder-set check
+// downstream still rejects anything that does not restore cleanly.
+const SENTINEL_SLOT_RE = /__[A-Za-z](\d+)__/g;
+
 function restore(text, slots) {
-  let out = text;
-  slots.forEach((orig, i) => {
-    out = out.split(`__Q${i}__`).join(orig);
+  return text.replace(SENTINEL_SLOT_RE, (m, n) => {
+    const orig = slots[Number(n)];
+    return orig === undefined ? m : orig;
   });
-  return out;
 }
 
 function placeholders(s) {

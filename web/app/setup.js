@@ -30,6 +30,36 @@ function setupGmailError(raw) {
   el.hidden = false;
 }
 
+const OUTLOOK_WEBMAIL_URL = 'https://outlook.live.com/mail/';
+const OUTLOOK_APP_PW_URL = 'https://account.live.com/proofs/AppPassword';
+const OUTLOOK_DOCS_URL = 'https://support.microsoft.com/en-us/outlook/pop-imap-and-smtp-settings-for-outlook-com';
+
+function outlookLinks() {
+  return {
+    link: `<a href="${OUTLOOK_WEBMAIL_URL}" target="_blank" rel="noopener">${esc(t('setup.outlookLink'))}</a>`,
+    appPw: `<a href="${OUTLOOK_APP_PW_URL}" target="_blank" rel="noopener">${esc(t('setup.outlookAppPwLink'))}</a>`,
+    docs: `<a href="${OUTLOOK_DOCS_URL}" target="_blank" rel="noopener">${esc(t('setup.outlookDocsLink'))}</a>`,
+  };
+}
+
+// Outlook.com has two failure modes that look identical in the raw IMAP error
+// and both are configuration, not a wrong address: IMAP is off until the user
+// turns it on in webmail, and once two-step verification is on the account
+// password is rejected in favour of an app password.
+function setupOutlookError(raw) {
+  const el = $('setup-error');
+  const info = langInfo(state.lang);
+  const docs = `https://mail-pigeon.pages.dev${info.docs ? '/' + info.docs : ''}/docs/providers/#outlook`;
+  const links = outlookLinks();
+  el.innerHTML = `<strong>${esc(t('setup.outlookFailTitle'))}</strong>` +
+    `<ol><li>${t('setup.outlookFailImap', { link: links.link })}</li>` +
+    `<li>${t('setup.outlookFailAppPw', { appPw: links.appPw })}</li>` +
+    `<li>${esc(t('setup.outlookFailUse'))}</li></ol>` +
+    `<p>${t('setup.outlookFailMore', { docs: `<a href="${docs}" target="_blank" rel="noopener">${esc(t('setup.outlookFailDocs'))}</a>` })}</p>` +
+    `<p class="setup-error-detail">${esc(t('setup.gmailFailDetail', { error: raw }))}</p>`;
+  el.hidden = false;
+}
+
 function clearSetupError() {
   $('setup-error').hidden = true;
 }
@@ -131,6 +161,16 @@ const WEBMAIL = {
 const GMAIL_DOMAINS = new Set(['gmail.com', 'googlemail.com']);
 const CORP_DOMAINS = new Set(['corp.netease.com']);
 
+// Consumer Outlook.com domains, including the regional ones (outlook.de,
+// live.cn, hotmail.co.uk, ...). Work or school Microsoft 365 accounts on a
+// custom domain are deliberately excluded: their IMAP switch is an admin
+// setting, so the webmail recipe below would send the user somewhere wrong.
+const OUTLOOK_PREFIXES = ['outlook.', 'hotmail.', 'live.', 'msn.'];
+
+function isOutlookDomain(domain) {
+  return OUTLOOK_PREFIXES.some((p) => domain.startsWith(p));
+}
+
 function emailDomain(email) {
   const at = email.lastIndexOf('@');
   return at < 0 ? '' : email.slice(at + 1).toLowerCase();
@@ -164,7 +204,8 @@ function maybeOpenWebmail(email) {
   const hint = $('setup-webmail');
   const domain = emailDomain(email);
   const info = WEBMAIL[domain];
-  if (!domain || (!GMAIL_DOMAINS.has(domain) && !CORP_DOMAINS.has(domain) && !info)) {
+  const outlook = isOutlookDomain(domain);
+  if (!domain || (!GMAIL_DOMAINS.has(domain) && !CORP_DOMAINS.has(domain) && !outlook && !info)) {
     hint.hidden = true;
     state.webmailFor = '';
     return;
@@ -175,6 +216,14 @@ function maybeOpenWebmail(email) {
   state.webmailFor = email;
   if (CORP_DOMAINS.has(domain)) {
     hint.textContent = t('setup.corpHint');
+    hint.hidden = false;
+    return;
+  }
+  // Outlook does not open its webmail automatically: the user needs to sign in
+  // there anyway, and a tab that appears before they finish typing the address
+  // is just a tab they have to close.
+  if (outlook) {
+    hint.innerHTML = t('setup.outlookHint', outlookLinks());
     hint.hidden = false;
     return;
   }
@@ -289,6 +338,7 @@ async function submitSetup(ev) {
     setupBusy(false);
     if (err.status === 401) return;
     if (GMAIL_DOMAINS.has(emailDomain(email))) return setupGmailError(err.message);
+    if (isOutlookDomain(emailDomain(email))) return setupOutlookError(err.message);
     return setupError(t('setup.loginFailed', { error: err.message }));
   }
   setupBusy(false);

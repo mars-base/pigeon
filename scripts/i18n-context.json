@@ -31,6 +31,7 @@
 
   "keep": [
     "Pigeon",
+    "Outlook",
     "IMAP",
     "SMTP",
     "MCP",
@@ -86,6 +87,7 @@
     "newMail.bcc": "Bcc",
     "newMail.showBcc": "Bcc",
     "reader.to": "To:",
-    "reader.cc": "Cc:"
+    "reader.cc": "Cc:",
+    "setup.outlookHint": "Outlook.com disables IMAP by default. Sign in to {link}, go to “Settings → Mail → Forwarding and IMAP”, turn on “Let devices and apps use IMAP”, then click “Save”. Sign in with your normal Microsoft account password. If two-step verification is on, that password is rejected and you need an {appPw} instead. The app password section appears on that page only after two-step verification is turned on. See {docs}."
   }
 }
