@@ -11,6 +11,7 @@ import (
 	"io"
 	iofs "io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -69,7 +70,7 @@ func usage() {
 	fmt.Print(`pigeon — a simple, local-first email client
 
 Usage:
-  pigeon serve [--addr ADDR] [--data DIR]   start the web UI, REST API and MCP endpoint
+  pigeon serve [--addr ADDR] [--data DIR] [--no-browser]   start the web UI, REST API and MCP endpoint
   pigeon mcp [--data DIR]                   run the MCP server over stdio (prefer the /mcp endpoint)
   pigeon digest [flags]                     print a mail summary from the local cache
   pigeon backup [--data DIR] [-o FILE | --to-dir DIR]  back up the database and secret key to a tar.gz archive
@@ -108,23 +109,25 @@ func newLogger(w io.Writer) *slog.Logger {
 	return slog.New(slog.NewTextHandler(w, &slog.HandlerOptions{Level: level}))
 }
 
-// openLogger logs to stderr and to <dataDir>/logs/pigeon-YYYY-MM-DD.log.
+// openLogger logs to <dataDir>/logs/pigeon-YYYY-MM-DD.log only. Nothing goes to
+// stderr: a double-clicked pigeon.exe has a console nobody is reading, and a
+// terminal launch would interleave log lines with the command's own output.
 // The returned closer is safe to call even when the log file could not be
 // opened.
 func openLogger(dataDir string) (*slog.Logger, func()) {
 	logDir := filepath.Join(dataDir, "logs")
 	lw, err := newDailyLogWriter(logDir)
 	if err != nil {
-		log := newLogger(os.Stderr)
-		log.Warn("could not open log directory, logging to stderr only", "dir", logDir, "error", err)
+		log := newLogger(io.Discard)
+		log.Warn("could not open log directory, logging disabled", "dir", logDir, "error", err)
 		return log, func() {}
 	}
-	log := newLogger(io.MultiWriter(os.Stderr, lw))
-	return log, func() { _ = lw.Close() }
+	return newLogger(lw), func() { _ = lw.Close() }
 }
 
 func fatal(msg string, args ...any) {
 	slog.Error(msg, args...)
+	messageBox("Pigeon", msg+": "+fmt.Sprint(args...))
 	os.Exit(1)
 }
 
@@ -145,7 +148,12 @@ func serveCmd(args []string) {
 	addr := fs.String("addr", envOr("PIGEON_ADDR", "127.0.0.1:8787"), "listen address")
 	data := dataFlag(fs)
 	webDir := fs.String("web", "", "serve the web UI from this directory with live reload (development)")
+	noBrowser := fs.Bool("no-browser", false, "do not open a browser window on start")
 	fs.Parse(args)
+
+	// Before anything can print: a double-clicked exe owns a console window
+	// that would otherwise sit on the desktop for the whole session.
+	desktop := prepareDesktopLaunch()
 
 	st := openStore(*data)
 	defer st.Close()
@@ -180,19 +188,37 @@ func serveCmd(args []string) {
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
+	// Listen up front so a port clash is reported before the browser opens on
+	// a URL that nothing is serving.
+	ln, err := net.Listen("tcp", *addr)
+	if err != nil {
+		log.Error("http server", "addr", *addr, "error", err)
+		messageBox("Pigeon", "Could not start Pigeon on "+*addr+": "+err.Error()+
+			"\n\nAnother copy may already be running.")
+		os.Exit(1)
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	go runServerSync(ctx, st, m, log)
 
+	url := urlFor(*addr)
+	fmt.Println(url)
 	go func() {
-		log.Info("pigeon is listening", "url", urlFor(*addr), "data", *data,
+		log.Info("pigeon is listening", "url", url, "data", *data,
 			"logs", filepath.Join(*data, "logs"), "version", version.Version)
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Error("http server", "error", err)
 			stop()
 		}
 	}()
+
+	if desktop && !*noBrowser {
+		if err := openBrowser(url); err != nil {
+			log.Warn("could not open a browser", "url", url, "error", err)
+		}
+	}
 
 	<-ctx.Done()
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
