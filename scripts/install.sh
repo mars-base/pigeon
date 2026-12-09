@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# install.sh — install the Pigeon binary from GitHub releases (Linux and macOS).
+# install.sh - install the Pigeon binary from GitHub releases (Linux and macOS).
 #
 # One-liner:
 #   curl -fsSL https://raw.githubusercontent.com/mars-base/pigeon/main/scripts/install.sh | bash
@@ -28,7 +28,7 @@ die()  { printf '%serror:%s %s\n' "$c_err" "$c_off" "$*" >&2; exit 1; }
 
 usage() {
   cat <<'EOF'
-install.sh — install the Pigeon binary from GitHub releases (Linux and macOS).
+install.sh - install the Pigeon binary from GitHub releases (Linux and macOS).
 
 Options:
   --version vX.Y.Z   install a specific release tag (default: latest release)
@@ -57,7 +57,7 @@ done
 case "$(uname -s)" in
   Linux) GOOS=linux ;;
   Darwin) GOOS=darwin ;;
-  *) die "unsupported OS $(uname -s) — download a binary from https://github.com/${REPO}/releases or build from source: go install github.com/${REPO}/cmd/pigeon@latest" ;;
+  *) die "unsupported OS $(uname -s) - download a binary from https://github.com/${REPO}/releases or build from source: go install github.com/${REPO}/cmd/pigeon@latest" ;;
 esac
 case "$(uname -m)" in
   x86_64 | amd64) ARCH=amd64 ;;
@@ -72,7 +72,7 @@ esac
 # exists only on Apple Silicon; a missing one means a genuine Intel Mac.
 if [ "$GOOS" = darwin ] && [ "$ARCH" = amd64 ] &&
    [ "$(sysctl -n sysctl.proc_translated 2>/dev/null || true)" = 1 ]; then
-  info "Rosetta shell on Apple Silicon — installing the arm64 build"
+  info "Rosetta shell on Apple Silicon - installing the arm64 build"
   ARCH=arm64
 fi
 
@@ -110,7 +110,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 info "downloading ${URL}"
 curl -fL --retry 3 --proto '=https' -o "$TMP/$BIN" "$URL" ||
-  die "download failed — check that release ${VERSION} has a ${ASSET} asset (build from source: go install github.com/${REPO}/cmd/pigeon@latest)"
+  die "download failed - check that release ${VERSION} has a ${ASSET} asset (build from source: go install github.com/${REPO}/cmd/pigeon@latest)"
 chmod +x "$TMP/$BIN"
 
 # Run it before installing: a wrong-arch or corrupt download would otherwise

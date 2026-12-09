@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  install.ps1 — install the Pigeon binary from GitHub releases (Windows).
+  install.ps1 - install the Pigeon binary from GitHub releases (Windows).
 
 .DESCRIPTION
   One-liner from a PowerShell prompt:
@@ -11,7 +11,7 @@
   verifies it runs, and drops a Desktop icon plus a Start Menu shortcut. Nothing
   needs administrator rights: a per-user install never writes to Program Files.
 
-  Pigeon has no installer or uninstaller — to remove it, quit Pigeon, delete
+  Pigeon has no installer or uninstaller - to remove it, quit Pigeon, delete
   %LOCALAPPDATA%\Pigeon-Mail, both shortcuts, and the PATH entry.
 
 .PARAMETER Version
@@ -81,10 +81,10 @@ function Get-PigeonArch {
 $Arch = Get-PigeonArch
 if (-not $Arch) {
   Die ("unsupported architecture: " + $env:PROCESSOR_ARCHITECTURE +
-    " — download a binary from https://github.com/$Repo/releases or build from source: go install github.com/$Repo/cmd/pigeon@latest")
+    " - download a binary from https://github.com/$Repo/releases or build from source: go install github.com/$Repo/cmd/pigeon@latest")
 }
 if ($Arch -eq 'arm64' -and $env:PROCESSOR_ARCHITECTURE -eq 'AMD64') {
-  Info 'x64 shell on ARM64 hardware — installing the native arm64 build'
+  Info 'x64 shell on ARM64 hardware - installing the native arm64 build'
 }
 
 # ---------------------------------------------------------------------------
@@ -145,7 +145,7 @@ $Url   = "https://github.com/$Repo/releases/download/$Version/$Asset"
 # A running pigeon.exe locks its own file, so an upgrade would fail at the
 # copy step with an opaque sharing violation.
 if (Get-Process -Name $Bin -ErrorAction SilentlyContinue) {
-  Die 'Pigeon is running — quit it first, then run this script again'
+  Die 'Pigeon is running - quit it first, then run this script again'
 }
 
 $Tmp = Join-Path ([IO.Path]::GetTempPath()) ("pigeon-install-" + [Guid]::NewGuid().ToString('N'))
@@ -157,7 +157,7 @@ try {
   try {
     Invoke-WebRequest -Uri $Url -OutFile $TmpExe -UseBasicParsing -Headers @{ 'User-Agent' = 'pigeon-install' }
   } catch {
-    Die ("download failed — check that release $Version has a $Asset asset " +
+    Die ("download failed - check that release $Version has a $Asset asset " +
       "(build from source: go install github.com/$Repo/cmd/pigeon@latest)")
   }
 
@@ -195,7 +195,7 @@ try {
     New-Item -ItemType Directory -Path $Dir -Force | Out-Null
     Copy-Item -Path $TmpExe -Destination $Target -Force
   } catch {
-    Die ("cannot write to $Dir — pick another directory with -Prefix `"$env:LOCALAPPDATA\Pigeon-Mail`"")
+    Die ("cannot write to $Dir - pick another directory with -Prefix `"$env:LOCALAPPDATA\Pigeon-Mail`"")
   }
   Unblock-File -Path $Target -ErrorAction SilentlyContinue
 
@@ -238,7 +238,7 @@ try {
       $sc.TargetPath = $Target
       $sc.WorkingDirectory = $Dir
       $sc.IconLocation = $IconLocation
-      $sc.Description = 'Pigeon — local-first email client'
+      $sc.Description = 'Pigeon - local-first email client'
       $sc.Save()
       Info "created the Start Menu shortcut $lnk"
     } catch {
@@ -260,7 +260,7 @@ try {
       $sc.TargetPath = $Target
       $sc.WorkingDirectory = $Dir
       $sc.IconLocation = $IconLocation
-      $sc.Description = 'Pigeon — local-first email client'
+      $sc.Description = 'Pigeon - local-first email client'
       $sc.Save()
       Info "created the desktop icon $desk"
     } catch {
