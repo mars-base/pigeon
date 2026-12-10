@@ -197,6 +197,7 @@
         <button type="button" class="settings-tab" data-settings-tab="lock" data-i18n="settings.tabLock">Lock</button>
         <button type="button" class="settings-tab" data-settings-tab="remove" data-i18n="settings.removeAccount">Remove account</button>
         <button type="button" class="settings-tab" data-settings-tab="security" data-i18n="settings.tabSecurity">Security</button>
+        <button type="button" class="settings-tab" data-settings-tab="network" data-i18n="settings.tabNetwork">Network</button>
       </nav>
       <div class="settings-panes">
         <section class="settings-pane" data-pane="general">
@@ -293,6 +294,39 @@
           <div class="form">
             <button type="button" class="ghost-btn" id="btn-signout" data-i18n="settings.signOut">Sign out this browser</button>
             <p class="hint" data-i18n="settings.signOutHint">Clears the sign-in cookie for this browser only.</p>
+          </div>
+        </section>
+        <section class="settings-pane" data-pane="network" hidden>
+          <p class="hint" data-i18n="settings.proxyHint">Route every connection to your mail providers — IMAP, SMTP and provider detection — through one proxy. Changes are saved when you click Done.</p>
+          <p class="hint" id="settings-proxy-loopback" data-i18n="settings.proxyLoopbackOnly" hidden>The proxy can only be changed when the web UI is opened from the machine running Pigeon (127.0.0.1).</p>
+          <div class="form">
+            <label class="check"><input type="checkbox" id="settings-proxy-enabled">
+              <span data-i18n="settings.proxyEnabled">Use an outbound proxy</span>
+            </label>
+            <label><span data-i18n="settings.proxyType">Proxy protocol</span>
+              <select id="settings-proxy-type">
+                <option value="socks5">SOCKS5</option>
+                <option value="http">HTTP CONNECT</option>
+              </select>
+            </label>
+            <label><span data-i18n="settings.proxyServer">Proxy server</span>
+              <div class="row">
+                <input id="settings-proxy-host" placeholder="127.0.0.1" spellcheck="false" autocomplete="off">
+                <input id="settings-proxy-port" type="number" placeholder="1080" min="1" max="65535">
+              </div>
+            </label>
+            <label><span data-i18n="settings.proxyUsername">Username (optional)</span>
+              <input id="settings-proxy-username" spellcheck="false" autocomplete="off">
+            </label>
+            <label><span data-i18n="settings.proxyPassword">Password (optional)</span>
+              <div class="password-wrap">
+                <input id="settings-proxy-password" type="password" autocomplete="new-password" spellcheck="false">
+                <button type="button" class="eye-btn" id="btn-toggle-proxy-password"></button>
+              </div>
+            </label>
+            <p class="hint" id="settings-proxy-pwset" data-i18n="settings.proxyPasswordSet" hidden>A password is saved. Leave the field empty to keep it.</p>
+            <button type="button" class="text-btn danger" id="btn-proxy-clear-password" data-i18n="settings.proxyClearPassword" hidden>Remove saved password</button>
+            <p class="hint error" id="settings-proxy-error" hidden></p>
           </div>
         </section>
       </div>

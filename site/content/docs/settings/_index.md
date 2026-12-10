@@ -27,7 +27,13 @@ the defaults on first start.
   "groupBySender": false,
   "threadView": false,
   "serverSyncIntervalMs": 0,
-  "notifyNewMail": false
+  "notifyNewMail": false,
+  "proxyEnabled": false,
+  "proxyType": "socks5",
+  "proxyHost": "",
+  "proxyPort": 1080,
+  "proxyUsername": "",
+  "proxyPasswordSet": false
 }
 ```
 
@@ -40,6 +46,12 @@ the defaults on first start.
 | `threadView` | boolean | Group replies into one row per conversation in plain mailbox lists. Search results, starred mail and the unified inbox stay flat. Default `false`. |
 | `serverSyncIntervalMs` | integer | How often `pigeon serve` syncs every account's inbox in the background, with or without a browser open. `0` turns it off. Default `0`. |
 | `notifyNewMail` | boolean | Show a browser notification when an auto-sync brings new mail. Requires notification permission; the page must stay open. Default `false`. |
+| `proxyEnabled` | boolean | Route connections to your mail providers through the outbound proxy. Default `false`. |
+| `proxyType` | string | `socks5` or `http` (HTTP `CONNECT`). Default `socks5`. |
+| `proxyHost` | string | Proxy hostname or IP, without a scheme. Default empty. |
+| `proxyPort` | integer | Proxy port, 1–65535. Default `1080`. |
+| `proxyUsername` | string | Proxy user name, optional. Default empty. |
+| `proxyPasswordSet` | boolean | Read-only: whether a proxy password is stored. The password itself is never returned. |
 
 Allowed `refreshIntervalMs` values: `0` (off), `30000`, `60000`, `120000`,
 `300000`, `900000`. Allowed `serverSyncIntervalMs` values: `0` (off),
@@ -65,6 +77,68 @@ curl -X PUT http://127.0.0.1:8787/api/settings \
 ```
 
 An invalid language or an unsupported interval returns `400 Bad Request`.
+
+## Outbound proxy
+
+Pigeon can route every connection to your mail providers through one proxy. It
+lives under **Settings → Network** and, like every other setting, is saved on
+**Done** — changes take effect on the next connection, no restart needed.
+
+Two protocols are supported:
+
+| Protocol | Handshake | Authentication |
+| --- | --- | --- |
+| `socks5` | SOCKS5 (RFC 1928) | Optional RFC 1929 user name and password |
+| `http` | HTTP `CONNECT` | Optional HTTP Basic |
+
+**What goes through the proxy:** IMAP (sync, fetch, move, delete), SMTP
+(sending), and the provider hostname probes used by account auto-detection.
+
+**What does not:** the update check (GitHub) and the DNS MX lookup that feeds
+the built-in provider database. The MX lookup only resolves which *embedded*
+provider entry applies, and proxying it would break split-horizon DNS and
+internal resolvers.
+
+**Domain resolution.** With SOCKS5, Pigeon always sends the hostname to the
+proxy rather than resolving it locally (the `socks5h` behaviour), so your
+local resolver never sees the mail hostnames. A consequence: a mail host that
+only your local resolver can see is not reachable through the proxy. Use HTTP
+`CONNECT` or a direct connection in that case.
+
+**The password is write-only.** It is stored AES-256-GCM encrypted in a
+separate `settings_secret` table (see
+[Security & Deployment](../security/#credentials-at-rest)), never appears in
+`GET /api/settings` — which only reports `proxyPasswordSet` — and is never
+written to a log or an error message. In the Web UI the field is always empty
+when you reopen the panel: leaving it empty keeps the stored password, and
+“Remove saved password” deletes it.
+
+**Loopback only.** Because the proxy decides which server receives your mail
+credentials, `proxy*` fields may only be changed from the machine running
+Pigeon (`127.0.0.1`). Any other request carrying one gets `403 Forbidden`,
+and the Web UI greys the pane out with an explanation.
+
+```bash
+curl -X PUT http://127.0.0.1:8787/api/settings \
+  -H 'Content-Type: application/json' \
+  -d '{"proxyEnabled": true, "proxyType": "socks5", "proxyHost": "127.0.0.1", "proxyPort": 1080}'
+```
+
+Send `proxyPassword` only when you want to set or clear it: omitting the field
+keeps the stored value, and `""` removes it. An inconsistent combination —
+enabled with an empty host, an unknown protocol, a port outside 1–65535 —
+returns `400 Bad Request` and nothing is written.
+
+**When the proxy is unreachable**, Pigeon fails loudly instead of falling back
+to a direct connection: silently bypassing a proxy you configured for privacy
+would be worse than an error. The message names the proxy and the stage, e.g.
+`proxy socks5 127.0.0.1:1080: auth to imap.example.com:993: …`. Because the
+Web UI itself is served over loopback, you can always open
+`http://127.0.0.1:8787` and untick the box to recover. As a last resort:
+
+```bash
+sqlite3 ~/.pigeon/pigeon.db "UPDATE settings SET value='false' WHERE key='proxyEnabled'"
+```
 
 ## Account signatures
 

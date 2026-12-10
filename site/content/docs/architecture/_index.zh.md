@@ -28,7 +28,15 @@ pigeon digest ────────────────────┘
 mailer ──► IMAP 服务器（同步、正文、标记）
        └─► SMTP 服务器（发信）
 detect ──► ISPDB / DNS MX
+
+启用「设置 → 网络」后：
+mailer ──┐
+detect ──┴─► proxy（SOCKS5 / HTTP CONNECT）──► 邮箱服务商
 ```
+
+出站代理在每次建连时从数据库现读，因此修改后无需重启即可生效；未启用时
+所有路径仍然直连，与此前完全一致。只有上面三条邮箱服务商路径走代理——
+`detect` 的 DNS MX 查询与更新检查始终直连。
 
 `pigeon serve` 组装 API 处理器，把内嵌资源挂载到 `/` 并启动 HTTP 服务。
 `pigeon mcp` 不监听端口，直接通过 stdio 运行同一套工具。两者打开同一个数据
@@ -67,7 +75,7 @@ detect ──► ISPDB / DNS MX
 | 文件 | 用途 |
 | --- | --- |
 | `pigeon.db`（及 `-wal`、`-shm`） | WAL 模式的 SQLite 数据库 |
-| `secret.key` | AES-256-GCM 密码密钥，权限 `0600` |
+| `secret.key` | AES-256-GCM 账号密码与代理密码密钥，权限 `0600` |
 | `logs/pigeon-YYYY-MM-DD.log` | 按本地日期分文件的运行日志；日志只写这里，不输出到 stderr |
 
 | 表 | 内容 |
@@ -77,7 +85,8 @@ detect ──► ISPDB / DNS MX
 | `messages` | 缓存的邮件元数据与正文；随机箱级联删除 |
 | `attachments` | 附件内容与元数据；随邮件级联删除 |
 | `tokens` | Token ID、名称、SHA-256 哈希与时间戳 |
-| `settings` | 所有客户端共享的偏好设置：语言、自动刷新间隔、远程图片自动加载开关、按发件人聚合开关 |
+| `settings` | 所有客户端共享的偏好设置：语言、自动刷新间隔、远程图片自动加载开关、按发件人聚合开关，以及出站代理（协议、主机、端口、用户名） |
+| `settings_secret` | 按名称存放的加密机密，目前只有出站代理密码；绝不会读进明文 `settings` 表 |
 
 删除账号会级联删除其邮箱与缓存邮件，但绝不会改动 IMAP 服务器；锁定账号的
 删除请求会被拒绝（`409`）。

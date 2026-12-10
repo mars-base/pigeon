@@ -17,6 +17,7 @@ import (
 	"github.com/emersion/go-imap/v2"
 	gomail "github.com/wneessen/go-mail"
 
+	"github.com/mars-base/pigeon/internal/proxy"
 	"github.com/mars-base/pigeon/internal/store"
 )
 
@@ -79,6 +80,13 @@ func (s *Service) Send(ctx context.Context, accountID int64, req SendRequest) (*
 		opts = append(opts, gomail.WithSMTPAuth(gomail.SMTPAuthPlain))
 	} else {
 		opts = append(opts, gomail.WithSMTPAuth(gomail.SMTPAuthNoAuth))
+	}
+	dialer, err := proxy.Load(s.Store)
+	if err != nil {
+		return nil, fmt.Errorf("outbound proxy: %w", err)
+	}
+	if dialer != nil {
+		opts = append(opts, gomail.WithDialContextFunc(smtpDialViaProxy(dialer, acct)))
 	}
 	client, err := gomail.NewClient(acct.SMTPHost, opts...)
 	if err != nil {

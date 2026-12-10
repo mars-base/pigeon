@@ -29,7 +29,16 @@ pigeon digest ────────────────────┘
 mailer ──► IMAP servers (sync, bodies, flags)
        └─► SMTP server   (send)
 detect ──► ISPDB / DNS MX
+
+when Settings → Network is enabled:
+mailer ──┐
+detect ──┴─► proxy (SOCKS5 / HTTP CONNECT) ──► mail providers
 ```
+
+The outbound proxy is read from the database on every connection, so changing
+it takes effect without a restart; with it disabled every path dials directly,
+exactly as before. Only the three mail-provider paths above are proxied —
+`detect`'s DNS MX lookup and the update check always connect directly.
 
 `pigeon serve` builds the API handler, mounts the embedded assets at `/` and
 runs the HTTP server. `pigeon mcp` runs the same tool set over stdio without an
@@ -78,7 +87,7 @@ The data directory contains:
 | File | Purpose |
 | --- | --- |
 | `pigeon.db` (+ `-wal`, `-shm`) | SQLite database in WAL mode |
-| `secret.key` | AES-256-GCM key for account passwords, mode `0600` |
+| `secret.key` | AES-256-GCM key for account and proxy passwords, mode `0600` |
 | `logs/pigeon-YYYY-MM-DD.log` | Daily log files, one per local date; the only place logs go — nothing is written to stderr |
 
 | Table | Contents |
@@ -88,7 +97,8 @@ The data directory contains:
 | `messages` | Cached message metadata and bodies; cascades from mailboxes |
 | `attachments` | Attachment bytes and metadata; cascades from messages |
 | `tokens` | Token ID, name, SHA-256 hash and timestamps |
-| `settings` | Client preferences shared by all clients: language, refresh interval, the remote-image auto-load toggle and sender grouping |
+| `settings` | Client preferences shared by all clients: language, refresh interval, the remote-image auto-load toggle, sender grouping and the outbound proxy (protocol, host, port, user name) |
+| `settings_secret` | Encrypted secrets keyed by name — currently only the outbound proxy password; never read into the plaintext `settings` map |
 
 Deleting an account cascades to its mailboxes and messages, but never touches
 the IMAP server. Locked accounts cannot be deleted — the API returns `409`.

@@ -26,6 +26,13 @@ middleman and no telemetry.
 - **Back up `secret.key` with the database.** Without it, stored passwords
   cannot be decrypted and accounts must be re-added with their passwords.
 
+The optional outbound proxy password (see
+[Settings → Outbound proxy](../settings/#outbound-proxy)) is encrypted the same
+way, with the same `secret.key`, but kept in a separate `settings_secret` table
+so it never reaches the plaintext settings map. `GET /api/settings` reports only
+`proxyPasswordSet`, and proxy errors name the protocol and `host:port` — never
+the user name or password.
+
 Mail bodies, subjects and addresses in SQLite are **not** encrypted — protect
 the host with disk encryption if that matters to you. All secret material is
 in the data directory; `chmod 700` on it is a sensible baseline.
@@ -48,6 +55,14 @@ in the data directory; `chmod 700` on it is a sensible baseline.
 | Loopback (`127.0.0.1`, `::1`) | Allowed without credentials |
 | Anything else | Requires `Authorization: Bearer pigeon_…` or a signed-in web session |
 | `GET /api/health` | Public |
+
+Two write operations are restricted to loopback regardless of credentials,
+because they change where mail credentials are sent or what may be deleted:
+
+| Operation | Non-loopback result |
+| --- | --- |
+| `PUT /api/settings` with any `proxy*` field | `403 Forbidden` |
+| `PATCH /api/accounts/{id}` with `locked` | `403 Forbidden` |
 
 The loopback test uses the TCP **remote address**. Consequences:
 

@@ -307,6 +307,14 @@ const state = {
   webmailOpenedFor: '',
   webmailFor: '',
   loopback: false, // served to the machine running Pigeon; controls lock settings
+  // Outbound proxy used for IMAP, SMTP and provider detection. The password is
+  // deliberately absent: it is write-only and never held in state.
+  proxyEnabled: false,
+  proxyType: 'socks5',
+  proxyHost: '',
+  proxyPort: 1080,
+  proxyUsername: '',
+  proxyPasswordSet: false,
   version: '',       // running app version, eg "0.2.0-dirty-20261208-1030"
   latestVersion: '', // newer release reported by /api/update, '' = none
   updateUrl: '',
@@ -369,6 +377,7 @@ function applyLang() {
   $('settings-refresh').value = String(state.refreshMs);
   renderPwToggle();
   renderSettingsPwToggle();
+  renderProxyPwToggle();
   for (const id of ['btn-compose', 'btn-compose-mobile']) {
     const btn = $(id);
     if (btn) btn.title = `${t('sidebar.compose')} (w)`;

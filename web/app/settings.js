@@ -83,6 +83,15 @@ function renderSettingsPwToggle() {
   btn.setAttribute('aria-pressed', String(visible));
 }
 
+function renderProxyPwToggle() {
+  const visible = $('settings-proxy-password').type === 'text';
+  const btn = $('btn-toggle-proxy-password');
+  btn.innerHTML = icon(visible ? 'eyeOff' : 'eye', 17);
+  btn.title = t(visible ? 'setup.hidePassword' : 'setup.showPassword');
+  btn.setAttribute('aria-label', btn.title);
+  btn.setAttribute('aria-pressed', String(visible));
+}
+
 function renderSettingsPassword() {
   const select = $('settings-password-account');
   const prev = select.value;
@@ -122,6 +131,10 @@ async function savePendingPassword() {
 // committed in one go when Done is pressed, and dropped on Esc.
 let settingsDraft = null;
 
+// Set when the user asks to drop the stored proxy password. The password
+// itself never enters state: it is read straight from the input on Done.
+let proxyPasswordClear = false;
+
 function snapshotSettings() {
   return {
     lang: state.lang,
@@ -132,15 +145,34 @@ function snapshotSettings() {
     groupBySender: state.groupBySender,
     threadView: state.threadView,
     unifiedInbox: state.unifiedInbox,
+    proxyEnabled: state.proxyEnabled,
+    proxyType: state.proxyType,
+    proxyHost: state.proxyHost,
+    proxyPort: state.proxyPort,
+    proxyUsername: state.proxyUsername,
+    proxyPasswordSet: state.proxyPasswordSet,
     accountNames: new Map(state.accounts.map((a) => [a.id, a.name || ''])),
     accountSignatures: new Map(state.accounts.map((a) => [a.id, a.signature || ''])),
     accountLocks: new Map(state.accounts.map((a) => [a.id, !!a.locked])),
   };
 }
 
+function renderProxyPane() {
+  const editable = state.loopback;
+  $('settings-proxy-loopback').hidden = editable;
+  for (const id of ['settings-proxy-enabled', 'settings-proxy-type', 'settings-proxy-host',
+    'settings-proxy-port', 'settings-proxy-username', 'settings-proxy-password',
+    'btn-toggle-proxy-password', 'btn-proxy-clear-password']) {
+    $(id).disabled = !editable;
+  }
+  const stored = state.proxyPasswordSet && !proxyPasswordClear;
+  $('settings-proxy-pwset').hidden = !stored;
+  $('btn-proxy-clear-password').hidden = !(stored && editable);
+}
+
 async function persistSettingsDraft() {
   const draft = settingsDraft;
-  if (!draft) return;
+  if (!draft) return true;
   const patch = {};
   if (state.lang !== draft.lang) patch.lang = state.lang;
   if (state.refreshMs !== draft.refreshMs) patch.refreshIntervalMs = state.refreshMs;
@@ -150,10 +182,32 @@ async function persistSettingsDraft() {
   if (state.groupBySender !== draft.groupBySender) patch.groupBySender = state.groupBySender;
   if (state.threadView !== draft.threadView) patch.threadView = state.threadView;
   if (state.unifiedInbox !== draft.unifiedInbox) patch.unifiedInbox = state.unifiedInbox;
+  if (state.proxyEnabled !== draft.proxyEnabled) patch.proxyEnabled = state.proxyEnabled;
+  if (state.proxyType !== draft.proxyType) patch.proxyType = state.proxyType;
+  if (state.proxyHost !== draft.proxyHost) patch.proxyHost = state.proxyHost;
+  if (state.proxyPort !== draft.proxyPort) patch.proxyPort = state.proxyPort;
+  if (state.proxyUsername !== draft.proxyUsername) patch.proxyUsername = state.proxyUsername;
+  // An empty field means "keep the stored password", so it is only sent when
+  // the user typed something or explicitly asked to remove the saved one.
+  const proxyPassword = trimInput($('settings-proxy-password').value);
+  if (proxyPasswordClear) patch.proxyPassword = '';
+  else if (proxyPassword) patch.proxyPassword = proxyPassword;
   if (Object.keys(patch).length) {
     try {
-      await api('/api/settings', { method: 'PUT', body: patch });
+      const saved = await api('/api/settings', { method: 'PUT', body: patch });
+      state.proxyPasswordSet = saved.proxyPasswordSet === true;
+      proxyPasswordClear = false;
+      $('settings-proxy-password').value = '';
     } catch (err) {
+      if (Object.keys(patch).some((k) => k.startsWith('proxy'))) {
+        // Keep the panel open with the reason inline: closing it would throw
+        // away the values the user just typed.
+        const errEl = $('settings-proxy-error');
+        errEl.hidden = false;
+        errEl.textContent = t('settings.proxyInvalid', { error: err.message });
+        switchSettingsTab('network');
+        return false;
+      }
       toast(t('settings.saveFailed', { error: err.message }), 'error');
     }
   }
@@ -191,6 +245,7 @@ async function persistSettingsDraft() {
       renderSidebar();
     }
   }
+  return true;
 }
 
 // Async so every path returns a promise: the caller chains closeSettings()
@@ -209,6 +264,18 @@ async function revertSettingsDraft() {
   state.notifyNewMail = draft.notifyNewMail;
   state.groupBySender = draft.groupBySender;
   state.unifiedInbox = draft.unifiedInbox;
+  state.proxyEnabled = draft.proxyEnabled;
+  state.proxyType = draft.proxyType;
+  state.proxyHost = draft.proxyHost;
+  state.proxyPort = draft.proxyPort;
+  state.proxyUsername = draft.proxyUsername;
+  state.proxyPasswordSet = draft.proxyPasswordSet;
+  proxyPasswordClear = false;
+  $('settings-proxy-password').value = '';
+  $('settings-proxy-password').type = 'password';
+  $('settings-proxy-error').hidden = true;
+  renderProxyPwToggle();
+  renderProxyPane();
   const threadChanged = state.threadView !== draft.threadView;
   state.threadView = draft.threadView;
   for (const acc of state.accounts) {
@@ -233,7 +300,7 @@ async function doneSettings() {
   btn.disabled = true;
   try {
     if (!(await savePendingPassword())) return;
-    await persistSettingsDraft();
+    if (!(await persistSettingsDraft())) return;
     closeSettings();
   } finally {
     btn.disabled = false;
@@ -250,6 +317,17 @@ function openSettings() {
   $('settings-group-sender').checked = state.groupBySender;
   $('settings-thread-view').checked = state.threadView;
   $('settings-unified-inbox').checked = state.unifiedInbox;
+  $('settings-proxy-enabled').checked = state.proxyEnabled;
+  $('settings-proxy-type').value = state.proxyType;
+  $('settings-proxy-host').value = state.proxyHost;
+  $('settings-proxy-port').value = String(state.proxyPort);
+  $('settings-proxy-username').value = state.proxyUsername;
+  proxyPasswordClear = false;
+  $('settings-proxy-password').value = '';
+  $('settings-proxy-password').type = 'password';
+  $('settings-proxy-error').hidden = true;
+  renderProxyPwToggle();
+  renderProxyPane();
   renderSettingsAccounts();
   renderSettingsLock();
   renderSettingsRemove();
@@ -320,6 +398,12 @@ async function loadSettings() {
   $('settings-thread-view').checked = state.threadView;
   state.unifiedInbox = settings.unifiedInbox === true;
   $('settings-unified-inbox').checked = state.unifiedInbox;
+  state.proxyEnabled = settings.proxyEnabled === true;
+  state.proxyType = settings.proxyType === 'http' ? 'http' : 'socks5';
+  state.proxyHost = settings.proxyHost || '';
+  state.proxyPort = Number(settings.proxyPort) || 1080;
+  state.proxyUsername = settings.proxyUsername || '';
+  state.proxyPasswordSet = settings.proxyPasswordSet === true;
   renderSidebar();
   $('settings-refresh').value = String(state.refreshMs);
   // Settings are loaded before enterApp so the unified-inbox choice shapes the

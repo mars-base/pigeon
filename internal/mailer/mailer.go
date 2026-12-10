@@ -25,6 +25,7 @@ import (
 	"github.com/emersion/go-imap/v2/imapclient"
 	mailparse "github.com/emersion/go-message/mail"
 
+	"github.com/mars-base/pigeon/internal/proxy"
 	"github.com/mars-base/pigeon/internal/store"
 	"github.com/mars-base/pigeon/internal/version"
 )
@@ -171,14 +172,22 @@ func (s *Service) connect(acct *store.Account) (*imapclient.Client, error) {
 	opts := &imapclient.Options{
 		TLSConfig: tlsConfigForHost(acct.IMAPHost),
 	}
+	dialer, err := proxy.Load(s.Store)
+	if err != nil {
+		return nil, fmt.Errorf("outbound proxy: %w", err)
+	}
 	var c *imapclient.Client
-	switch acct.IMAPSecurity {
-	case "starttls":
-		c, err = imapclient.DialStartTLS(addr, opts)
-	case "none":
-		c, err = imapclient.DialInsecure(addr, opts)
-	default:
-		c, err = imapclient.DialTLS(addr, opts)
+	if dialer == nil {
+		switch acct.IMAPSecurity {
+		case "starttls":
+			c, err = imapclient.DialStartTLS(addr, opts)
+		case "none":
+			c, err = imapclient.DialInsecure(addr, opts)
+		default:
+			c, err = imapclient.DialTLS(addr, opts)
+		}
+	} else {
+		c, err = dialIMAPViaProxy(dialer, addr, acct.IMAPSecurity, opts)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("imap connect %s: %w", addr, err)

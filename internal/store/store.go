@@ -254,6 +254,11 @@ CREATE TABLE IF NOT EXISTS settings (
 	key   TEXT PRIMARY KEY,
 	value TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS settings_secret (
+	key   TEXT PRIMARY KEY,
+	value BLOB NOT NULL
+);
 `
 
 // DefaultSettings seed a fresh database and backfill keys missing from older
@@ -267,6 +272,11 @@ var DefaultSettings = map[string]string{
 	"threadView":           "false",
 	"serverSyncIntervalMs": "0",
 	"notifyNewMail":        "false",
+	"proxyEnabled":         "false",
+	"proxyType":            "socks5",
+	"proxyHost":            "",
+	"proxyPort":            "1080",
+	"proxyUsername":        "",
 }
 
 // Files kept in the data directory. Backup tooling relies on these names.
@@ -1620,6 +1630,70 @@ func (s *Store) UpdateSettings(kv map[string]string) error {
 		if _, err := tx.Exec(`INSERT INTO settings (key, value) VALUES (?, ?)
 			ON CONFLICT(key) DO UPDATE SET value = excluded.value`, k, v); err != nil {
 			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// SecretSetting returns the decrypted value stored under key, or "" when the
+// key is absent. Secrets live in settings_secret, never in the plaintext
+// settings map handed out by Settings().
+func (s *Store) SecretSetting(key string) (string, error) {
+	var enc []byte
+	err := s.db.QueryRow(`SELECT value FROM settings_secret WHERE key=?`, key).Scan(&enc)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return s.decrypt(enc)
+}
+
+func (s *Store) SetSecretSetting(key, plain string) error {
+	enc, err := s.encrypt(plain)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`INSERT INTO settings_secret (key, value) VALUES (?, ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, enc)
+	return err
+}
+
+func (s *Store) DeleteSecretSetting(key string) error {
+	_, err := s.db.Exec(`DELETE FROM settings_secret WHERE key=?`, key)
+	return err
+}
+
+// UpdateSettingsAndSecret writes both tables in one transaction so callers
+// keep the "no partial commit" guarantee. secret == nil leaves the secret
+// untouched; an empty string deletes the row.
+func (s *Store) UpdateSettingsAndSecret(kv map[string]string, secretKey string, secret *string) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for k, v := range kv {
+		if _, err := tx.Exec(`INSERT INTO settings (key, value) VALUES (?, ?)
+			ON CONFLICT(key) DO UPDATE SET value = excluded.value`, k, v); err != nil {
+			return err
+		}
+	}
+	if secret != nil {
+		if *secret == "" {
+			if _, err := tx.Exec(`DELETE FROM settings_secret WHERE key=?`, secretKey); err != nil {
+				return err
+			}
+		} else {
+			enc, err := s.encrypt(*secret)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(`INSERT INTO settings_secret (key, value) VALUES (?, ?)
+				ON CONFLICT(key) DO UPDATE SET value = excluded.value`, secretKey, enc); err != nil {
+				return err
+			}
 		}
 	}
 	return tx.Commit()

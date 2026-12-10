@@ -1343,3 +1343,102 @@ func TestMigrateAddsThreadColumns(t *testing.T) {
 		t.Fatalf("migrated headers = %q %v %q", got.InReplyTo, got.References, got.ThreadKey)
 	}
 }
+
+func TestSecretSettingRoundTrip(t *testing.T) {
+	s := newTestStore(t)
+
+	if got, err := s.SecretSetting("proxyPassword"); err != nil || got != "" {
+		t.Fatalf("SecretSetting on missing key = %q, %v; want \"\", nil", got, err)
+	}
+
+	const secret = "s3cret-proxy-pw"
+	if err := s.SetSecretSetting("proxyPassword", secret); err != nil {
+		t.Fatalf("SetSecretSetting: %v", err)
+	}
+	got, err := s.SecretSetting("proxyPassword")
+	if err != nil {
+		t.Fatalf("SecretSetting: %v", err)
+	}
+	if got != secret {
+		t.Fatalf("SecretSetting = %q, want %q", got, secret)
+	}
+
+	var enc []byte
+	if err := s.db.QueryRow(`SELECT value FROM settings_secret WHERE key='proxyPassword'`).Scan(&enc); err != nil {
+		t.Fatalf("query settings_secret: %v", err)
+	}
+	if strings.Contains(string(enc), secret) {
+		t.Fatal("secret stored in plaintext")
+	}
+
+	// Secrets must never surface through the plaintext settings map.
+	settings, err := s.Settings()
+	if err != nil {
+		t.Fatalf("Settings: %v", err)
+	}
+	if _, ok := settings["proxyPassword"]; ok {
+		t.Fatal("proxyPassword leaked into the settings map")
+	}
+
+	if err := s.DeleteSecretSetting("proxyPassword"); err != nil {
+		t.Fatalf("DeleteSecretSetting: %v", err)
+	}
+	if got, err := s.SecretSetting("proxyPassword"); err != nil || got != "" {
+		t.Fatalf("SecretSetting after delete = %q, %v; want \"\", nil", got, err)
+	}
+}
+
+func TestUpdateSettingsAndSecret(t *testing.T) {
+	s := newTestStore(t)
+
+	pw := "first"
+	if err := s.UpdateSettingsAndSecret(map[string]string{"proxyHost": "127.0.0.1"}, "proxyPassword", &pw); err != nil {
+		t.Fatalf("UpdateSettingsAndSecret: %v", err)
+	}
+	if got, _ := s.SecretSetting("proxyPassword"); got != pw {
+		t.Fatalf("secret = %q, want %q", got, pw)
+	}
+	if got, _ := s.Settings(); got["proxyHost"] != "127.0.0.1" {
+		t.Fatalf("proxyHost = %q", got["proxyHost"])
+	}
+
+	// nil leaves the secret alone.
+	if err := s.UpdateSettingsAndSecret(map[string]string{"proxyHost": "10.0.0.1"}, "proxyPassword", nil); err != nil {
+		t.Fatalf("UpdateSettingsAndSecret(nil secret): %v", err)
+	}
+	if got, _ := s.SecretSetting("proxyPassword"); got != pw {
+		t.Fatalf("secret changed on nil update = %q", got)
+	}
+
+	// An empty string clears it.
+	empty := ""
+	if err := s.UpdateSettingsAndSecret(nil, "proxyPassword", &empty); err != nil {
+		t.Fatalf("UpdateSettingsAndSecret(empty secret): %v", err)
+	}
+	if got, _ := s.SecretSetting("proxyPassword"); got != "" {
+		t.Fatalf("secret after clear = %q, want \"\"", got)
+	}
+}
+
+// A secret write that fails must leave the settings table untouched.
+func TestUpdateSettingsAndSecretIsAtomic(t *testing.T) {
+	s := newTestStore(t)
+	if err := s.UpdateSettings(map[string]string{"proxyHost": "before"}); err != nil {
+		t.Fatalf("UpdateSettings: %v", err)
+	}
+	if _, err := s.db.Exec(`DROP TABLE settings_secret`); err != nil {
+		t.Fatalf("drop settings_secret: %v", err)
+	}
+
+	pw := "pw"
+	if err := s.UpdateSettingsAndSecret(map[string]string{"proxyHost": "after"}, "proxyPassword", &pw); err == nil {
+		t.Fatal("UpdateSettingsAndSecret succeeded with a missing settings_secret table")
+	}
+	got, err := s.Settings()
+	if err != nil {
+		t.Fatalf("Settings: %v", err)
+	}
+	if got["proxyHost"] != "before" {
+		t.Fatalf("proxyHost = %q, want %q (partial commit)", got["proxyHost"], "before")
+	}
+}

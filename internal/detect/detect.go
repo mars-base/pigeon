@@ -54,9 +54,18 @@ var builtinProviders = map[string]preset{
 	},
 }
 
+// DialFunc establishes a TCP connection to addr. A nil DialFunc means connect
+// directly. The package deliberately does not import internal/proxy or
+// internal/store, so callers pass the dialer in.
+type DialFunc func(ctx context.Context, network, addr string) (net.Conn, error)
+
 // Detect resolves settings for email. It makes DNS queries when the provider
 // database has no entry for the address's domain.
-func Detect(ctx context.Context, email string) (*Result, error) {
+//
+// The MX lookup always goes straight to the local resolver: it only feeds the
+// embedded ISPDB, and proxying it would break split-horizon and internal
+// resolvers. dial applies to the hostname probes only.
+func Detect(ctx context.Context, email string, dial DialFunc) (*Result, error) {
 	addr, err := mail.ParseAddress(email)
 	if err != nil {
 		return nil, err
@@ -96,8 +105,11 @@ func Detect(ctx context.Context, email string) (*Result, error) {
 	// deployments (e.g. corp.netease.com) serve mail from the domain itself,
 	// and their certificate only covers the bare domain, so imap.<domain>
 	// fails hostname verification. Fall back to the plain domain in that case.
-	imapHost := pickHost(ctx, probeTLSText, "imap."+domain, domain, 993, imapBanner)
-	smtpHost := pickHost(ctx, probeTLSText, "smtp."+domain, domain, 465, smtpBanner)
+	probe := func(ctx context.Context, host string, port int, ok func(string) bool) bool {
+		return probeTLSText(ctx, dial, host, port, ok)
+	}
+	imapHost := pickHost(ctx, probe, "imap."+domain, domain, 993, imapBanner)
+	smtpHost := pickHost(ctx, probe, "smtp."+domain, domain, 465, smtpBanner)
 	return &Result{
 		Provider: domain,
 		IMAP:     Server{Host: imapHost, Port: 993, Security: "tls", Username: addr.Address},
@@ -137,15 +149,32 @@ func pickHost(ctx context.Context, probe func(context.Context, string, int, func
 
 // probeTLSText dials host:port with certificate and hostname verification and
 // checks the server greeting against ok.
-func probeTLSText(ctx context.Context, host string, port int, ok func(string) bool) bool {
+//
+// The TLS handshake is explicit because a custom dial returns a bare
+// connection, whereas tls.Dialer.DialContext would have completed it.
+func probeTLSText(ctx context.Context, dial DialFunc, host string, port int, ok func(string) bool) bool {
 	dctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
-	d := &tls.Dialer{Config: &tls.Config{ServerName: host}}
-	conn, err := d.DialContext(dctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
+
+	addr := net.JoinHostPort(host, strconv.Itoa(port))
+	var (
+		raw net.Conn
+		err error
+	)
+	if dial != nil {
+		raw, err = dial(dctx, "tcp", addr)
+	} else {
+		raw, err = (&net.Dialer{}).DialContext(dctx, "tcp", addr)
+	}
 	if err != nil {
 		return false
 	}
-	defer conn.Close()
+	defer raw.Close()
+
+	conn := tls.Client(raw, &tls.Config{ServerName: host})
+	if err := conn.HandshakeContext(dctx); err != nil {
+		return false
+	}
 	conn.SetReadDeadline(time.Now().Add(probeTimeout))
 	buf := make([]byte, 128)
 	n, err := conn.Read(buf)

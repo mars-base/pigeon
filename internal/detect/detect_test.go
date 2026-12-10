@@ -2,7 +2,21 @@ package detect
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"io"
+	"math/big"
+	"net"
+	"os"
+	"path/filepath"
+	"strconv"
 	"testing"
+	"time"
 )
 
 func stubProbe(live map[string]bool) func(context.Context, string, int, func(string) bool) bool {
@@ -55,7 +69,7 @@ func TestDetectCorpNetease(t *testing.T) {
 	// Canceled context ensures no network probe or DNS fallback is attempted.
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	res, err := Detect(ctx, "Alice <alice@CORP.NETEASE.COM>")
+	res, err := Detect(ctx, "Alice <alice@CORP.NETEASE.COM>", nil)
 	if err != nil {
 		t.Fatalf("Detect: %v", err)
 	}
@@ -69,5 +83,87 @@ func TestDetectCorpNetease(t *testing.T) {
 	}
 	if res.SMTP != wantSMTP {
 		t.Fatalf("SMTP = %+v, want %+v", res.SMTP, wantSMTP)
+	}
+}
+
+// selfSignedCert returns a certificate for 127.0.0.1 and the path of a PEM
+// file holding it. probeTLSText builds its own tls.Config, so pointing
+// SSL_CERT_FILE at that file is the only way to make it trust a test CA.
+func selfSignedCert(t *testing.T) (tls.Certificate, string) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("generate key: %v", err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "pigeon-detect-test"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(time.Hour),
+		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		IPAddresses:           []net.IP{net.ParseIP("127.0.0.1")},
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatalf("create certificate: %v", err)
+	}
+	path := filepath.Join(t.TempDir(), "ca.pem")
+	if err := os.WriteFile(path, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600); err != nil {
+		t.Fatalf("write certificate: %v", err)
+	}
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, path
+}
+
+// A probe behind a custom dialer must still complete the TLS handshake: the
+// dial function hands back a bare connection, so reading the banner without an
+// explicit handshake would see cleartext.
+func TestProbeTLSTextViaCustomDial(t *testing.T) {
+	cert, certPath := selfSignedCert(t)
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer conn.Close()
+				tlsConn := tls.Server(conn, &tls.Config{Certificates: []tls.Certificate{cert}})
+				if err := tlsConn.Handshake(); err != nil {
+					return
+				}
+				tlsConn.Write([]byte("* OK pigeon test ready\r\n"))
+				io.Copy(io.Discard, tlsConn)
+			}()
+		}
+	}()
+
+	_, portStr, _ := net.SplitHostPort(ln.Addr().String())
+	port, _ := strconv.Atoi(portStr)
+	t.Setenv("SSL_CERT_FILE", certPath)
+
+	called := false
+	dial := func(ctx context.Context, network, addr string) (net.Conn, error) {
+		called = true
+		return (&net.Dialer{}).DialContext(ctx, network, addr)
+	}
+	if !probeTLSText(context.Background(), dial, "127.0.0.1", port, imapBanner) {
+		t.Fatal("probeTLSText rejected a banner served over a handshaken TLS connection")
+	}
+	if !called {
+		t.Fatal("probeTLSText did not use the supplied dial function")
+	}
+
+	// A nil dial must keep the direct path working.
+	if !probeTLSText(context.Background(), nil, "127.0.0.1", port, imapBanner) {
+		t.Fatal("probeTLSText with a nil dial rejected the same server")
 	}
 }

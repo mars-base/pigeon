@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"mime"
 	"net"
 	"net/http"
@@ -29,6 +30,7 @@ import (
 	"github.com/mars-base/pigeon/internal/i18n"
 	"github.com/mars-base/pigeon/internal/mailer"
 	"github.com/mars-base/pigeon/internal/mcpsrv"
+	"github.com/mars-base/pigeon/internal/proxy"
 	"github.com/mars-base/pigeon/internal/store"
 )
 
@@ -372,10 +374,27 @@ type settingsPayload struct {
 	ThreadView           bool   `json:"threadView"`
 	ServerSyncIntervalMs int64  `json:"serverSyncIntervalMs"`
 	NotifyNewMail        bool   `json:"notifyNewMail"`
+	ProxyEnabled         bool   `json:"proxyEnabled"`
+	ProxyType            string `json:"proxyType"`
+	ProxyHost            string `json:"proxyHost"`
+	ProxyPort            int64  `json:"proxyPort"`
+	ProxyUsername        string `json:"proxyUsername"`
+	// ProxyPasswordSet reports whether a password is stored. The password
+	// itself is never returned.
+	ProxyPasswordSet bool `json:"proxyPasswordSet"`
 }
 
-func settingsPayloadFrom(m map[string]string) settingsPayload {
-	out := settingsPayload{Lang: i18n.Default, RefreshIntervalMs: 60000}
+// settingsPayloadFrom follows the existing "invalid values fall back to the
+// default" style. proxyPasswordSet is passed in because the password lives in
+// the encrypted secret table, not in m.
+func settingsPayloadFrom(m map[string]string, proxyPasswordSet bool) settingsPayload {
+	out := settingsPayload{
+		Lang:              i18n.Default,
+		RefreshIntervalMs: 60000,
+		ProxyType:         "socks5",
+		ProxyPort:         1080,
+		ProxyPasswordSet:  proxyPasswordSet,
+	}
 	if i18n.Valid(m["lang"]) {
 		out.Lang = m["lang"]
 	}
@@ -390,16 +409,37 @@ func settingsPayloadFrom(m map[string]string) settingsPayload {
 		out.ServerSyncIntervalMs = n
 	}
 	out.NotifyNewMail = m["notifyNewMail"] == "true"
+	out.ProxyEnabled = m[proxy.KeyEnabled] == "true"
+	if t := m[proxy.KeyType]; t == "socks5" || t == "http" {
+		out.ProxyType = t
+	}
+	out.ProxyHost = m[proxy.KeyHost]
+	out.ProxyUsername = m[proxy.KeyUsername]
+	if n, err := strconv.ParseInt(m[proxy.KeyPort], 10, 64); err == nil && n > 0 && n <= 65535 {
+		out.ProxyPort = n
+	}
 	return out
 }
 
-func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
+func (s *Server) readSettings() (settingsPayload, error) {
 	m, err := s.Store.Settings()
+	if err != nil {
+		return settingsPayload{}, err
+	}
+	pw, err := s.Store.SecretSetting(proxy.SecretKey)
+	if err != nil {
+		return settingsPayload{}, err
+	}
+	return settingsPayloadFrom(m, pw != ""), nil
+}
+
+func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
+	out, err := s.readSettings()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, settingsPayloadFrom(m))
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
@@ -412,11 +452,28 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		ThreadView           *bool   `json:"threadView"`
 		ServerSyncIntervalMs *int64  `json:"serverSyncIntervalMs"`
 		NotifyNewMail        *bool   `json:"notifyNewMail"`
+		ProxyEnabled         *bool   `json:"proxyEnabled"`
+		ProxyType            *string `json:"proxyType"`
+		ProxyHost            *string `json:"proxyHost"`
+		ProxyPort            *int64  `json:"proxyPort"`
+		ProxyUsername        *string `json:"proxyUsername"`
+		// ProxyPassword: nil keeps the stored password, "" clears it.
+		ProxyPassword *string `json:"proxyPassword"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	patch := make(map[string]string, 4)
+
+	// The proxy can redirect every mail credential through a server of the
+	// caller's choosing, so only the loopback host may change it.
+	touchesProxy := req.ProxyEnabled != nil || req.ProxyType != nil || req.ProxyHost != nil ||
+		req.ProxyPort != nil || req.ProxyUsername != nil || req.ProxyPassword != nil
+	if touchesProxy && !isLoopback(r) {
+		writeError(w, http.StatusForbidden, "changing the proxy is only allowed from loopback (127.0.0.1)")
+		return
+	}
+
+	patch := make(map[string]string, 8)
 	if req.Lang != nil {
 		if !i18n.Valid(*req.Lang) {
 			writeError(w, http.StatusBadRequest, "lang must be one of: "+i18n.CodesCSV())
@@ -453,18 +510,64 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	if req.NotifyNewMail != nil {
 		patch["notifyNewMail"] = strconv.FormatBool(*req.NotifyNewMail)
 	}
-	if len(patch) > 0 {
-		if err := s.Store.UpdateSettings(patch); err != nil {
+	if req.ProxyEnabled != nil {
+		patch[proxy.KeyEnabled] = strconv.FormatBool(*req.ProxyEnabled)
+	}
+	if req.ProxyType != nil {
+		patch[proxy.KeyType] = *req.ProxyType
+	}
+	if req.ProxyHost != nil {
+		patch[proxy.KeyHost] = strings.TrimSpace(*req.ProxyHost)
+	}
+	if req.ProxyPort != nil {
+		if *req.ProxyPort < 1 || *req.ProxyPort > 65535 {
+			writeError(w, http.StatusBadRequest, "proxyPort must be between 1 and 65535")
+			return
+		}
+		patch[proxy.KeyPort] = strconv.FormatInt(*req.ProxyPort, 10)
+	}
+	if req.ProxyUsername != nil {
+		patch[proxy.KeyUsername] = *req.ProxyUsername
+	}
+
+	if touchesProxy {
+		// Validate the settings as they would be after the patch, using the
+		// same pure function the mailer uses, so an inconsistent combination
+		// (enabled with an empty host, say) is rejected instead of stored.
+		current, err := s.Store.Settings()
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		effective := make(map[string]string, len(current)+len(patch))
+		maps.Copy(effective, current)
+		maps.Copy(effective, patch)
+		password, err := s.Store.SecretSetting(proxy.SecretKey)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		if req.ProxyPassword != nil {
+			password = *req.ProxyPassword
+		}
+		if _, err := proxy.FromSettings(effective, password); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+
+	if len(patch) > 0 || req.ProxyPassword != nil {
+		if err := s.Store.UpdateSettingsAndSecret(patch, proxy.SecretKey, req.ProxyPassword); err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
 	}
-	m, err := s.Store.Settings()
+	out, err := s.readSettings()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, settingsPayloadFrom(m))
+	writeJSON(w, http.StatusOK, out)
 }
 
 // ---- accounts ----
@@ -1192,10 +1295,20 @@ func (s *Server) handleDetect(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "email is required")
 		return
 	}
-	res, err := detect.Detect(r.Context(), email)
+	res, err := detect.Detect(r.Context(), email, s.outboundDialFunc())
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+// outboundDialFunc returns a dialer that routes provider hostname probes
+// through the configured outbound proxy, or nil to connect directly.
+func (s *Server) outboundDialFunc() detect.DialFunc {
+	d, err := proxy.Load(s.Store)
+	if err != nil || d == nil {
+		return nil
+	}
+	return d.DialContext
 }

@@ -43,7 +43,10 @@
     "API",
     "URL",
     "Esc",
-    "OAuth"
+    "OAuth",
+    "SOCKS5",
+    "HTTP",
+    "CONNECT"
   ],
   "source": {
     "sidebar.compose": "Write a new email",
@@ -89,6 +92,11 @@
     "newMail.bcc": "Bcc",
     "newMail.showBcc": "Bcc",
     "reader.to": "To:",
-    "reader.cc": "Cc:"
+    "reader.cc": "Cc:",
+    "settings.tabNetwork": "Network settings",
+    "settings.proxyType": "Proxy protocol used to reach the internet",
+    "settings.proxyServer": "Proxy server address",
+    "settings.proxyUsername": "Proxy user name",
+    "settings.proxyPassword": "Proxy password"
   }
 }

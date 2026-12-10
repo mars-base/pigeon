@@ -30,6 +30,34 @@ function bindStatic() {
     input.type = input.type === 'password' ? 'text' : 'password';
     renderSettingsPwToggle();
   });
+  // Every proxy field only previews into state; the whole group is committed
+  // by persistSettingsDraft() when Done is pressed. The password input has no
+  // change handler on purpose — its value is read straight from the DOM.
+  $('settings-proxy-enabled').addEventListener('change', (ev) => {
+    state.proxyEnabled = ev.target.checked;
+  });
+  $('settings-proxy-type').addEventListener('change', (ev) => {
+    state.proxyType = ev.target.value;
+  });
+  $('settings-proxy-host').addEventListener('change', (ev) => {
+    state.proxyHost = trimInput(ev.target.value);
+  });
+  $('settings-proxy-port').addEventListener('change', (ev) => {
+    state.proxyPort = Number(ev.target.value) || 0;
+  });
+  $('settings-proxy-username').addEventListener('change', (ev) => {
+    state.proxyUsername = trimInput(ev.target.value);
+  });
+  $('btn-toggle-proxy-password').addEventListener('click', () => {
+    const input = $('settings-proxy-password');
+    input.type = input.type === 'password' ? 'text' : 'password';
+    renderProxyPwToggle();
+  });
+  $('btn-proxy-clear-password').addEventListener('click', () => {
+    proxyPasswordClear = true;
+    $('settings-proxy-password').value = '';
+    renderProxyPane();
+  });
   $('settings-password').addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter') {
       ev.preventDefault();

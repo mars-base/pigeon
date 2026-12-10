@@ -784,6 +784,125 @@ func TestSettingsLangWhitelist(t *testing.T) {
 	}
 }
 
+func TestSettingsProxyAPI(t *testing.T) {
+	s, h := newTestHandler(t)
+
+	snapshot := func() string {
+		t.Helper()
+		rec := request(t, h, http.MethodGet, "/api/settings", nil, loopbackAddr, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET status = %d, want 200", rec.Code)
+		}
+		return rec.Body.String()
+	}
+
+	rec := request(t, h, http.MethodGet, "/api/settings", nil, loopbackAddr, "")
+	got := decode[map[string]any](t, rec)
+	if got["proxyEnabled"] != false || got["proxyType"] != "socks5" || got["proxyHost"] != "" ||
+		got["proxyPort"] != float64(1080) || got["proxyUsername"] != "" || got["proxyPasswordSet"] != false {
+		t.Fatalf("default proxy settings = %v", got)
+	}
+
+	const password = "s3cr3t-proxy-pw"
+	rec = request(t, h, http.MethodPut, "/api/settings", map[string]any{
+		"proxyEnabled":  true,
+		"proxyType":     "socks5",
+		"proxyHost":     "127.0.0.1",
+		"proxyPort":     1080,
+		"proxyUsername": "alice",
+		"proxyPassword": password,
+	}, loopbackAddr, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PUT status = %d, want 200: %s", rec.Code, rec.Body)
+	}
+	if strings.Contains(rec.Body.String(), password) {
+		t.Fatalf("the response echoed the proxy password: %s", rec.Body)
+	}
+	got = decode[map[string]any](t, rec)
+	if got["proxyEnabled"] != true || got["proxyType"] != "socks5" || got["proxyHost"] != "127.0.0.1" ||
+		got["proxyPort"] != float64(1080) || got["proxyUsername"] != "alice" || got["proxyPasswordSet"] != true {
+		t.Fatalf("updated proxy settings = %v", got)
+	}
+
+	// The password is write-only: no response ever carries it back.
+	if body := snapshot(); strings.Contains(body, password) {
+		t.Fatalf("GET echoed the proxy password: %s", body)
+	}
+
+	// Omitting the password keeps the stored one.
+	rec = request(t, h, http.MethodPut, "/api/settings", map[string]any{"proxyPort": 1081}, loopbackAddr, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PUT without a password status = %d, want 200: %s", rec.Code, rec.Body)
+	}
+	got = decode[map[string]any](t, rec)
+	if got["proxyPort"] != float64(1081) || got["proxyPasswordSet"] != true {
+		t.Fatalf("settings after omitting the password = %v", got)
+	}
+
+	// A rejected update must leave the whole settings object untouched.
+	before := snapshot()
+	invalid := []struct {
+		name string
+		body map[string]any
+	}{
+		{"unknown protocol", map[string]any{"proxyType": "ftp"}},
+		{"port zero", map[string]any{"proxyPort": 0}},
+		{"port too large", map[string]any{"proxyPort": 70000}},
+		{"host with a scheme", map[string]any{"proxyHost": "socks5://127.0.0.1"}},
+		{"host with a path", map[string]any{"proxyHost": "127.0.0.1/x"}},
+		{"enabled without a host", map[string]any{"proxyEnabled": true, "proxyHost": ""}},
+		{"password with a control character", map[string]any{"proxyPassword": "pw\x00"}},
+	}
+	for _, c := range invalid {
+		t.Run(c.name, func(t *testing.T) {
+			rec := request(t, h, http.MethodPut, "/api/settings", c.body, loopbackAddr, "")
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400: %s", rec.Code, rec.Body)
+			}
+			if after := snapshot(); after != before {
+				t.Fatalf("a rejected update was partially committed:\n before %s\n after  %s", before, after)
+			}
+		})
+	}
+
+	// The proxy redirects every mail credential, so only loopback may set it.
+	token, _, err := s.Store.CreateToken("remote-proxy", 0)
+	if err != nil {
+		t.Fatalf("CreateToken: %v", err)
+	}
+	for _, body := range []map[string]any{
+		{"proxyEnabled": true},
+		{"proxyType": "http"},
+		{"proxyHost": "evil.example.com"},
+		{"proxyPort": 3128},
+		{"proxyUsername": "mallory"},
+		{"proxyPassword": "x"},
+	} {
+		rec := request(t, h, http.MethodPut, "/api/settings", body, remoteAddr, token)
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("remote PUT %v status = %d, want 403: %s", body, rec.Code, rec.Body)
+		}
+	}
+	if after := snapshot(); after != before {
+		t.Fatalf("a rejected remote update changed the settings:\n before %s\n after  %s", before, after)
+	}
+
+	// Unrelated settings stay writable from a remote client.
+	rec = request(t, h, http.MethodPut, "/api/settings", map[string]any{"lang": "zh"}, remoteAddr, token)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("remote non-proxy PUT status = %d, want 200: %s", rec.Code, rec.Body)
+	}
+
+	// An empty password clears the stored one.
+	rec = request(t, h, http.MethodPut, "/api/settings", map[string]any{"proxyPassword": ""}, loopbackAddr, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("clear password status = %d, want 200: %s", rec.Code, rec.Body)
+	}
+	if got := decode[map[string]any](t, rec); got["proxyPasswordSet"] != false {
+		t.Fatalf("proxyPasswordSet = %v, want false after clearing", got["proxyPasswordSet"])
+	}
+}
+
 func TestInboxMessagesAPI(t *testing.T) {
 	s, h := newTestHandler(t)
 
