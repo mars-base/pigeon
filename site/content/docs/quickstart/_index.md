@@ -54,6 +54,27 @@ nohup pigeon serve >/dev/null 2>&1 &
 Logs go to `~/.pigeon/logs/pigeon-YYYY-MM-DD.log` either way, so redirecting
 the output loses nothing. Stop it with `pkill -x pigeon`.
 
+## Before you sign in: enable IMAP and get an app password
+
+Most providers will not accept your normal login password over IMAP/SMTP. Before
+adding the account, log in to your mail provider's web settings and do two
+things:
+
+1. **Turn on IMAP/SMTP access.** It is usually off by default and lives under
+   Settings, Mail or POP/IMAP, depending on the provider.
+2. **Create an app password.** Look in the account's **Security** section —
+   two-step verification usually has to be on first — and generate a
+   provider-specific password (Gmail calls it an *app password*, NetEase an
+   *authorization code*). Copy it; some providers show it only once.
+
+Paste that app password into Pigeon's password field, not your login password.
+It works for both receiving and sending.
+
+If the sign-in fails, that is almost always the cause: IMAP still off, or the
+login password entered instead of the app password. See [Providers](../providers/)
+for the exact steps for Gmail, NetEase and others, including the ones Pigeon
+cannot sign in to at all.
+
 ## Update
 
 Run the same install line again — it fetches the newest release and replaces
