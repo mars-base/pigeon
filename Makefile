@@ -3,9 +3,12 @@ PREFIX     ?= /usr/local
 LOCAL_BIN  ?= $(HOME)/.local/bin
 LOG        ?= /tmp/pigeon-serve.log
 
-# Local make builds carry a -dirty suffix and a timestamp; release builds (CI)
-# tag the version instead.
-BUILD_VERSION := $(VERSION)-dirty-$(shell date +%Y%m%d-%H%M)
+# Version comes from the nearest tag, so a build after v1.0.0 reports
+# v1.0.0-2-g1085798 instead of a stale hard-coded number. Falls back to
+# VERSION only when no tag is reachable (a shallow clone, or a tarball with no
+# .git). --dirty marks uncommitted changes.
+GIT_VERSION := $(shell git describe --tags --dirty 2>/dev/null)
+BUILD_VERSION := $(if $(GIT_VERSION),$(GIT_VERSION),$(VERSION)-dirty-$(shell date +%Y%m%d-%H%M))
 LDFLAGS       := -s -w -X github.com/mars-base/pigeon/internal/version.Version=$(BUILD_VERSION)
 
 ifeq ($(shell [ -w $(PREFIX)/bin ] && echo yes),yes)
