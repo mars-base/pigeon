@@ -1,4 +1,4 @@
-sections: [hero, gallery, metrics, command-box, cards, cta]
+sections: [hero, gallery, metrics, command-box, cards, { type: markdown, key: portable }, cta]
 
 hero:
   align: center
@@ -88,6 +88,11 @@ cards:
       desc: AES-256-GCM encrypted credentials, hashed API tokens, loopback-first authentication and no cloud middleman.
       icon: fa-solid fa-shield-halved
       url: docs/security/
+
+portable:
+  eyebrow: Move everything
+  title: One archive, any machine, any platform
+  desc: "`pigeon backup` » copy the one `.tar.gz` » `pigeon restore` » `pigeon serve`. Nothing is converted, so mail, app passwords and settings all come with you. [Backup & Restore](docs/backup/)"
 
 cta:
   title: Ready to read your mail?

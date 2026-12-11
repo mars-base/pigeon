@@ -1,4 +1,4 @@
-sections: [hero, gallery, metrics, command-box, cards, cta]
+sections: [hero, gallery, metrics, command-box, cards, { type: markdown, key: portable }, cta]
 
 hero:
   align: center
@@ -88,6 +88,11 @@ cards:
       desc: AES-256-GCM 加密凭据、Token 仅存哈希、回环地址优先鉴权，不经过任何云端中间人。
       icon: fa-solid fa-shield-halved
       url: docs/security/
+
+portable:
+  eyebrow: 整体迁移
+  title: 一个归档，换主机换平台都行
+  desc: "`pigeon backup` » 拷走这一个 `.tar.gz` » `pigeon restore` » `pigeon serve`。全程无需转换，邮件、授权码与设置全部跟着走。见[数据备份](docs/backup/)"
 
 cta:
   title: 准备好开始了吗？
