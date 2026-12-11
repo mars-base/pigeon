@@ -210,6 +210,32 @@ $pigeon = "$env:LOCALAPPDATA\Pigeon-Mail\pigeon.exe"
 & $pigeon version
 ```
 
+### Stop and restart Pigeon
+
+A Pigeon started from the Desktop or Start Menu icon hides its console window,
+so there is no window to close — **Task Manager is how you stop it**:
+
+1. Press `Ctrl+Shift+Esc` to open Task Manager (or right-click the taskbar and
+   choose **Task Manager**).
+2. On the **Processes** tab, find **`pigeon.exe`**. The binary carries no
+   version resource, so that file name is all Task Manager shows. If you run
+   more than one instance, each appears separately; end the one serving the
+   data directory you are about to touch.
+3. Click **End task**.
+4. To start it again, double-click the **Pigeon-Mail** icon on the Desktop.
+
+Upgrading and restoring both need Pigeon stopped: the installer refuses to
+replace a running `pigeon.exe` because it holds its own file open, and
+`restore` refuses to write into a directory that still has live state files.
+Backing up does **not** require a stop — the snapshot stays consistent while
+the server runs.
+
+**End task is a hard stop.** The server does not shut down cleanly, so
+`pigeon.db-wal` and `pigeon.db-shm` are left behind holding the most recent
+commits. That is harmless for a backup — SQLite replays the WAL when the
+database is next opened — but `restore` counts those files as existing state
+and refuses, which is why the restore steps below delete them explicitly.
+
 ### Back up
 
 ```powershell
@@ -233,7 +259,9 @@ first. Stopping matters twice over: a running `pigeon.exe` holds `pigeon.db`
 open, and its `-wal`/`-shm` files are live — deleting them out from under the
 server loses whatever has not been checkpointed yet.
 
-Stop only the instance that owns the directory you are restoring into;
+Stop Pigeon first (see [Stop and restart Pigeon](#stop-and-restart-pigeon) —
+Task Manager → **End task**, then double-click the Desktop icon to start it
+again). Stop only the instance that owns the directory you are restoring into;
 `Stop-Process -Name pigeon` kills *every* `pigeon.exe`, including a second
 instance serving another data directory:
 
@@ -254,7 +282,8 @@ Remove-Item "$data\pigeon.db", "$data\pigeon.db-wal", `
 & $pigeon restore --data $data -f "$env:USERPROFILE\Documents\pigeon-backups\pigeon-backup-20261211-114801.tar.gz"
 ```
 
-Then start Pigeon again from the Desktop icon, or `& $pigeon serve`.
+Then start Pigeon again by double-clicking the **Pigeon-Mail** Desktop icon, or
+`& $pigeon serve` from a terminal.
 
 If you skip the stop step, `restore` refuses with `data directory … already
 contains pigeon.db` and leaves the directory untouched — it never overwrites.

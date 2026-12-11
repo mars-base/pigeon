@@ -194,6 +194,27 @@ $pigeon = "$env:LOCALAPPDATA\Pigeon-Mail\pigeon.exe"
 & $pigeon version
 ```
 
+### 停止与重启 Pigeon
+
+从桌面或开始菜单图标启动的 Pigeon 会隐藏控制台窗口，因此没有窗口可关——
+**要用任务管理器来停**：
+
+1. 按 `Ctrl+Shift+Esc` 打开任务管理器（或右键任务栏，选择**任务管理器**）。
+2. 在**进程**页签找到 **`pigeon.exe`**。二进制不带版本资源，所以任务管理器
+   只显示这个文件名。若你运行了多个实例，每个都会单独出现；请结束要操作的
+   那个数据目录对应的实例。
+3. 点击**结束任务**。
+4. 重新启动时，双击桌面上的 **Pigeon-Mail** 图标。
+
+升级与恢复都需要先停掉 Pigeon：安装器拒绝替换运行中的 `pigeon.exe`，因为它
+占着自身文件；`restore` 拒绝写入仍有活动状态文件的目录。**备份不需要停服务**
+——服务器运行时快照依然一致。
+
+**结束任务是强制停止。** 服务器不会正常关闭，因此 `pigeon.db-wal` 与
+`pigeon.db-shm` 会带着最近的提交残留下来。这对备份无害——下次打开数据库时
+SQLite 会重放 WAL——但 `restore` 会把这些文件视为已有状态而拒绝执行，所以下面
+的恢复步骤里要显式删除它们。
+
 ### 备份
 
 ```powershell
@@ -215,8 +236,10 @@ $pigeon = "$env:LOCALAPPDATA\Pigeon-Mail\pigeon.exe"
 运行中的 `pigeon.exe` 占着 `pigeon.db`，而且它的 `-wal`/`-shm` 是活动文件——
 在服务器运行中删掉它们，会丢掉尚未 checkpoint 的写入。
 
-只停拥有目标目录的那个实例；`Stop-Process -Name pigeon` 会杀掉**所有**
-`pigeon.exe`，包括正在服务另一个数据目录的第二个实例：
+请先停掉 Pigeon（见[停止与重启 Pigeon](#停止与重启-pigeon)——任务管理器 →
+**结束任务**，之后双击桌面图标重新启动）。只停拥有目标目录的那个实例；
+`Stop-Process -Name pigeon` 会杀掉**所有** `pigeon.exe`，包括正在服务另一个
+数据目录的第二个实例：
 
 ```powershell
 $pigeon = "$env:LOCALAPPDATA\Pigeon-Mail\pigeon.exe"
@@ -235,7 +258,8 @@ Remove-Item "$data\pigeon.db", "$data\pigeon.db-wal", `
 & $pigeon restore --data $data -f "$env:USERPROFILE\Documents\pigeon-backups\pigeon-backup-20261211-114801.tar.gz"
 ```
 
-然后从桌面图标重新启动 Pigeon，或执行 `& $pigeon serve`。
+然后双击桌面上的 **Pigeon-Mail** 图标重新启动 Pigeon，或在终端里执行
+`& $pigeon serve`。
 
 如果跳过停服务这一步，`restore` 会报 `data directory … already contains
 pigeon.db` 并原样退出——它绝不覆盖。
