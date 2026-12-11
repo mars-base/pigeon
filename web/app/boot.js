@@ -42,6 +42,15 @@ async function enterApp() {
   if (target) await selectMailbox(target.accountId, target.mailbox);
 }
 
+// afterLogin reveals the app straight from the first-run wizard, so it never
+// goes through enterApp and has to fetch the version itself.
+async function loadVersion() {
+  const meta = await api('/api/meta');
+  state.version = meta.version || '';
+  renderVersionInfo();
+  checkForUpdate();
+}
+
 function coreVersion(v) {
   const m = /^v?(\d+\.\d+\.\d+)/i.exec(String(v || ''));
   return m ? m[1] : String(v || '');

@@ -275,6 +275,7 @@ async function afterLogin(accountId) {
   await loadMailboxes();
   $('app').hidden = false;
   renderSidebar();
+  await loadVersion();
   const list = state.mailboxes.get(accountId) || [];
   state.expandedAccounts.add(accountId);
   renderSidebar();
