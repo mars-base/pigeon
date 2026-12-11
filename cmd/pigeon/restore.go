@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"io"
 	iofs "io/fs"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -222,6 +221,16 @@ func extractAndVerify(archivePath, tmpDir string) error {
 	return nil
 }
 
+// sqliteReadOnlyDSN builds a read-only, immutable file: URI for abs.
+//
+// The path is concatenated rather than escaped with url.URL: on Windows an
+// absolute path starts with a drive letter, so url.URL.String() would emit
+// "file://C:/..." and SQLite would read "C:" as a URI authority. store.Open
+// concatenates for the same reason.
+func sqliteReadOnlyDSN(abs string) string {
+	return "file:" + filepath.ToSlash(abs) + "?mode=ro&immutable=1"
+}
+
 // checkSQLite runs PRAGMA integrity_check against a read-only, immutable
 // connection so the restored file is not modified.
 func checkSQLite(dbPath string) error {
@@ -229,12 +238,7 @@ func checkSQLite(dbPath string) error {
 	if err != nil {
 		return err
 	}
-	dsn := (&url.URL{
-		Scheme:   "file",
-		Path:     filepath.ToSlash(abs),
-		RawQuery: "mode=ro&immutable=1",
-	}).String()
-	db, err := sql.Open("sqlite", dsn)
+	db, err := sql.Open("sqlite", sqliteReadOnlyDSN(abs))
 	if err != nil {
 		return err
 	}

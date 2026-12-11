@@ -351,3 +351,26 @@ func TestRunRestoreMissingArchive(t *testing.T) {
 		t.Errorf("failed restore touched the target: %v", entries)
 	}
 }
+
+// A Windows absolute path starts with a drive letter, so building the DSN with
+// url.URL made SQLite read "C:" as a URI authority and every restore failed.
+// filepath.ToSlash only rewrites the separator of the host running the test,
+// so a Windows-shaped path is only normalised on Windows; what matters on any
+// host is that the drive letter never lands in the authority position.
+func TestSQLiteReadOnlyDSNHasNoAuthority(t *testing.T) {
+	cases := []string{
+		"/home/user/.pigeon/pigeon.db",
+		`C:\Users\me\.pigeon\pigeon.db`,
+		`c:/Users/me/.pigeon/pigeon.db`,
+		`\\server\share\pigeon.db`,
+	}
+	for _, path := range cases {
+		got := sqliteReadOnlyDSN(path)
+		if strings.Contains(got, "file://") {
+			t.Errorf("sqliteReadOnlyDSN(%q) = %q, carries an authority", path, got)
+		}
+		if !strings.HasPrefix(got, "file:") || !strings.HasSuffix(got, "?mode=ro&immutable=1") {
+			t.Errorf("sqliteReadOnlyDSN(%q) = %q, malformed", path, got)
+		}
+	}
+}
