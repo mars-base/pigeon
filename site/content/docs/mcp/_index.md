@@ -303,20 +303,73 @@ you registered — `pigeon-mail` in the setup examples above:
 - "Use pigeon-mail to check today's mail."
 - "Search pigeon-mail for messages with 'alert' in the subject, last 7 days only."
 
-Chains that combine several tools in one request:
+The prompts below are meant to be pasted as-is. Each drives a chain of tools;
+the note says which, so you can tell what the agent will do before sending.
 
-**Look, then filter** — list first, then read a subset.
+**Summarise today and flag what matters**
 
-> List my unread mail, then read the ones from my boss.
+> Summarise today's mail with pigeon-mail and tell me which messages look
+> important or need a reply.
 
-**Search, then act** — search, read the hits, then change their state.
+`mail_search_messages` with only `since` set to today returns everything that
+arrived today across all accounts — no query text required. Asking what is
+*important* is what makes the agent open bodies with `mail_read_message` instead
+of stopping at the subject list.
 
-> Search for unread messages with "notice" in the subject, read them, then mark
-> them all as read.
+**Triage the unread pile**
 
-**Sync, then look** — pull from IMAP before reporting.
+> Go through my unread mail in pigeon-mail and tell me which threads are still
+> waiting on me.
 
-> Sync INBOX first, then tell me what is new.
+`mail_list_accounts` shows where the unread counts are, then
+`mail_list_messages` with `unseenOnly`. With more than one account configured
+the agent has to pass `account` — otherwise the tool answers with the list of
+accounts to pick from.
+
+**Find one thing**
+
+> In pigeon-mail, find the invoice from Acme last month and tell me the amount
+> and the due date.
+
+`mail_search_messages` with `from` plus a `since`/`until` window, then
+`mail_read_message` on the hit. Add "search the body too" and the agent sets
+`body=true`, which also matches cached snippets and bodies — slower on large
+mailboxes.
+
+**Sync first, then report**
+
+> Sync INBOX with pigeon-mail, then tell me what is new since yesterday.
+
+`mail_sync_mailbox` pulls from IMAP before the search runs, so the report covers
+mail the cache has not seen. Worth saying explicitly: without it the agent
+reports whatever was cached at the last sync.
+
+**Read, then act**
+
+> Search pigeon-mail for unread messages with "notice" in the subject, read
+> them, then mark them all as read.
+
+Reading never marks a message as read on its own, so the
+`mail_set_message_flags` step is separate and deliberate.
+
+**File what is done**
+
+> With pigeon-mail, show me the read messages in INBOX older than 30 days, then
+> archive them.
+
+`mail_search_messages` finds the candidates and `mail_move_message` files each
+one into the account's archive mailbox — `mail_list_mailboxes` exposes the
+`attrs` that identify it. Moving mail changes the IMAP server, not just the
+local cache, so asking to see the list first is reasonable.
+
+**Draft a reply for review**
+
+> Find the latest message from my landlord in pigeon-mail, draft a reply saying
+> I will be there on Friday, and show it to me before sending.
+
+`mail_send_email` delivers immediately over SMTP, so asking to see the draft
+first keeps the send deliberate. Clients that surface confirmations will ask
+before it goes out.
 
 In Claude Code, `/mcp` shows the configured MCP servers with their status, tool
 list and authentication. When you are not sure what a server can do, just ask:
