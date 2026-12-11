@@ -169,3 +169,120 @@ PIGEON_DATA=/srv/pigeon-test pigeon serve --addr 127.0.0.1:8788
 恢复到新路径即可在不碰线上实例的前提下翻看旧邮件。目标目录不能已有
 `pigeon.db`、`secret.key` 或残留的 `-wal`/`-shm` 文件。看完后停掉测试服务器
 并删除该目录。
+
+## Windows
+
+归档文件在所有平台上完全相同——在 Windows 上做的备份可以恢复到 Linux 或
+macOS，反之亦然。这正是该格式的意义：迁移到新主机或新操作系统时，无需重新
+下载邮件，也无需重新填写各服务商的授权码。
+
+需要区分两个目录，它们是刻意分开的：
+
+| 内容 | 位置 |
+| --- | --- |
+| 程序 | `%LOCALAPPDATA%\Pigeon-Mail\pigeon.exe` |
+| 数据 | `%USERPROFILE%\.pigeon` |
+
+更新或删除程序目录不会影响邮件。桌面与开始菜单的快捷方式启动 `pigeon.exe`
+时不带参数，因此走的就是这个默认数据目录。
+
+安装器不会把 Pigeon 加进 `PATH`——它本来就该从图标启动。执行下面的命令时，
+请用完整路径，或者带 `-AddPath` 重装：
+
+```powershell
+$pigeon = "$env:LOCALAPPDATA\Pigeon-Mail\pigeon.exe"
+& $pigeon version
+```
+
+### 备份
+
+```powershell
+$pigeon = "$env:LOCALAPPDATA\Pigeon-Mail\pigeon.exe"
+& $pigeon backup --to-dir "$env:USERPROFILE\Documents\pigeon-backups"
+# → C:\Users\me\Documents\pigeon-backups\pigeon-backup-20261211-114801.tar.gz
+```
+
+所有路径都要加引号：Windows 用户目录里带空格的文件夹不止 `Documents` 一个。
+`--to-dir` 在目录不存在时会自动创建，因此无需再给 `-o`。
+
+备份期间服务器可以继续运行——快照是只读的 `VACUUM INTO`，`pigeon backup`
+只在打开数据库时持有极短的写锁。服务器运行期间 `-wal` 与 `-shm` 文件会一直
+保留，服务器关闭时才 checkpoint 进 `pigeon.db`。
+
+### 恢复
+
+`pigeon restore` 拒绝覆盖已有实例，因此要先停掉服务器。停服务有两层原因：
+运行中的 `pigeon.exe` 占着 `pigeon.db`，而且它的 `-wal`/`-shm` 是活动文件——
+在服务器运行中删掉它们，会丢掉尚未 checkpoint 的写入。
+
+只停拥有目标目录的那个实例；`Stop-Process -Name pigeon` 会杀掉**所有**
+`pigeon.exe`，包括正在服务另一个数据目录的第二个实例：
+
+```powershell
+$pigeon = "$env:LOCALAPPDATA\Pigeon-Mail\pigeon.exe"
+$data   = "$env:USERPROFILE\.pigeon"
+
+# 停掉使用 $data 的实例——若你还跑了其他实例，请分别处理
+Get-CimInstance Win32_Process -Filter "Name='pigeon.exe'" |
+  Where-Object { $_.CommandLine -like "*$data*" } |
+  ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+
+# 现在安全了：没有进程占用数据库
+Remove-Item "$data\pigeon.db", "$data\pigeon.db-wal", `
+            "$data\pigeon.db-shm", "$data\secret.key" `
+            -ErrorAction SilentlyContinue
+
+& $pigeon restore --data $data -f "$env:USERPROFILE\Documents\pigeon-backups\pigeon-backup-20261211-114801.tar.gz"
+```
+
+然后从桌面图标重新启动 Pigeon，或执行 `& $pigeon serve`。
+
+如果跳过停服务这一步，`restore` 会报 `data directory … already contains
+pigeon.db` 并原样退出——它绝不覆盖。
+
+### 不恢复也能检查归档
+
+Windows 没有 `sha256sum`，`Get-FileHash` 作用相同；Windows 10 1803 及以后
+自带 `tar`。
+
+```powershell
+$check = "$env:TEMP\pigeon-check"
+New-Item -ItemType Directory -Path $check -Force | Out-Null
+tar tzf pigeon-backup-20261211-114801.tar.gz     # pigeon.db、secret.key、manifest.json
+tar xzf pigeon-backup-20261211-114801.tar.gz -C $check
+Get-FileHash "$check\pigeon.db", "$check\secret.key" -Algorithm SHA256   # 与 manifest.json 对照
+Remove-Item $check -Recurse -Force                # 密钥刚被解包到这里，用完即删
+```
+
+### 迁移到另一台机器
+
+把归档拷过去，在目标机器上恢复：
+
+```powershell
+# Windows → Windows
+& $pigeon restore --data $data -f "\\server\share\pigeon-backup-20261211-114801.tar.gz"
+```
+
+```bash
+# Windows → Linux / macOS
+pigeon restore -f ~/pigeon-backup-20261211-114801.tar.gz
+pigeon serve
+```
+
+全程没有任何转换。归档里存的是裸文件名（`pigeon.db`、`secret.key`、
+`manifest.json`，不含盘符），SQLite 与 AES-256-GCM 密钥都与平台无关，因此
+同一个归档在任何受支持的操作系统上都能用。`pigeon restore` 会先校验
+checksum 并执行 `integrity_check` 再写入，所以传输不完整会在碰数据目录之前
+就失败。
+
+### 排查
+
+| 现象 | 原因 |
+| --- | --- |
+| `data directory … already contains pigeon.db` | 服务器还在运行，或旧的状态文件没删干净 |
+| `The process cannot access the file … because it is being used by another process` | `pigeon.exe` 正在运行——停掉使用该数据目录的那个实例 |
+| `check database: SQL logic error: invalid uri authority: C:` | Windows 上版本过旧——升级到当前版本 |
+
+最后一条是旧版本的一个缺陷：完整性检查构造 SQLite URI 时把 Windows 盘符
+放进了 authority 位置，导致 Windows 上**每一次**恢复都失败。备份本身从未
+受影响。

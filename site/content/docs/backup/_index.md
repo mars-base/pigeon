@@ -182,3 +182,127 @@ PIGEON_DATA=/srv/pigeon-test pigeon serve --addr 127.0.0.1:8788
 Restore into a fresh path to eyeball the old mail without touching the live
 instance. The target must be free of `pigeon.db`, `secret.key` and stale
 `-wal`/`-shm` files. Stop the test server and remove the directory when done.
+
+## Windows
+
+The archive is the same file on every platform — a backup taken on Windows
+restores on Linux or macOS and the other way round. That portability is the
+point of the format: you can move a whole instance to a new machine or a new
+operating system without re-downloading mail or re-entering app passwords.
+
+Two directories matter, and they are deliberately separate:
+
+| What | Where |
+| --- | --- |
+| Program | `%LOCALAPPDATA%\Pigeon-Mail\pigeon.exe` |
+| Data | `%USERPROFILE%\.pigeon` |
+
+Updating or deleting the program directory never touches your mail. The
+Desktop and Start Menu shortcuts start `pigeon.exe` with no arguments, so it
+uses that default data directory.
+
+The installer does not add Pigeon to `PATH` — the icon is how it is meant to
+be launched. For the commands below, either use the full path or install with
+`-AddPath`:
+
+```powershell
+$pigeon = "$env:LOCALAPPDATA\Pigeon-Mail\pigeon.exe"
+& $pigeon version
+```
+
+### Back up
+
+```powershell
+$pigeon = "$env:LOCALAPPDATA\Pigeon-Mail\pigeon.exe"
+& $pigeon backup --to-dir "$env:USERPROFILE\Documents\pigeon-backups"
+# → C:\Users\me\Documents\pigeon-backups\pigeon-backup-20261211-114801.tar.gz
+```
+
+Quote every path: `Documents` is not the only folder a Windows profile puts a
+space in. `--to-dir` creates the directory when missing, so no `-o` is needed.
+
+The server may keep running — the snapshot is a read-only `VACUUM INTO`, and
+the only write lock `pigeon backup` takes is the brief one when it opens the
+database. The `-wal` and `-shm` files stay in place while the server runs; they
+are checkpointed into `pigeon.db` when the server shuts down.
+
+### Restore
+
+`pigeon restore` refuses to overwrite an existing instance, so stop the server
+first. Stopping matters twice over: a running `pigeon.exe` holds `pigeon.db`
+open, and its `-wal`/`-shm` files are live — deleting them out from under the
+server loses whatever has not been checkpointed yet.
+
+Stop only the instance that owns the directory you are restoring into;
+`Stop-Process -Name pigeon` kills *every* `pigeon.exe`, including a second
+instance serving another data directory:
+
+```powershell
+$pigeon = "$env:LOCALAPPDATA\Pigeon-Mail\pigeon.exe"
+$data   = "$env:USERPROFILE\.pigeon"
+
+# Stop the instance using $data — repeat for any other instance you run.
+Get-CimInstance Win32_Process -Filter "Name='pigeon.exe'" |
+  Where-Object { $_.CommandLine -like "*$data*" } |
+  ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+
+# Now safe: no process holds the database.
+Remove-Item "$data\pigeon.db", "$data\pigeon.db-wal", `
+            "$data\pigeon.db-shm", "$data\secret.key" `
+            -ErrorAction SilentlyContinue
+
+& $pigeon restore --data $data -f "$env:USERPROFILE\Documents\pigeon-backups\pigeon-backup-20261211-114801.tar.gz"
+```
+
+Then start Pigeon again from the Desktop icon, or `& $pigeon serve`.
+
+If you skip the stop step, `restore` refuses with `data directory … already
+contains pigeon.db` and leaves the directory untouched — it never overwrites.
+
+### Check an archive without restoring
+
+Windows has no `sha256sum`; `Get-FileHash` does the same job, and `tar` ships
+with Windows 10 version 1803 and later.
+
+```powershell
+$check = "$env:TEMP\pigeon-check"
+New-Item -ItemType Directory -Path $check -Force | Out-Null
+tar tzf pigeon-backup-20261211-114801.tar.gz     # pigeon.db, secret.key, manifest.json
+tar xzf pigeon-backup-20261211-114801.tar.gz -C $check
+Get-FileHash "$check\pigeon.db", "$check\secret.key" -Algorithm SHA256   # compare with manifest.json
+Remove-Item $check -Recurse -Force                # the key was just unpacked here
+```
+
+### Move an instance to another machine
+
+Copy the archive over, then restore it on the target:
+
+```powershell
+# Windows → Windows
+& $pigeon restore --data $data -f "\\server\share\pigeon-backup-20261211-114801.tar.gz"
+```
+
+```bash
+# Windows → Linux / macOS
+pigeon restore -f ~/pigeon-backup-20261211-114801.tar.gz
+pigeon serve
+```
+
+Nothing is converted. The archive stores bare entry names (`pigeon.db`,
+`secret.key`, `manifest.json` — no drive letters), and both SQLite and the
+AES-256-GCM key are platform-independent, so the same archive works on any
+supported operating system. `pigeon restore` verifies the checksums and runs
+`integrity_check` before installing anything, so a truncated transfer fails
+before it touches the data directory.
+
+### Troubleshooting
+
+| Symptom | Cause |
+| --- | --- |
+| `data directory … already contains pigeon.db` | The server is still running, or the old state files were not removed |
+| `The process cannot access the file … because it is being used by another process` | `pigeon.exe` is running — stop the instance using that data directory |
+| `check database: SQL logic error: invalid uri authority: C:` | An old Pigeon on Windows — upgrade to a current release |
+
+The last one is a bug in older versions: the integrity check built its SQLite
+URI with a Windows drive letter in the authority position, so *every* restore
+failed on Windows. Backups were never affected.

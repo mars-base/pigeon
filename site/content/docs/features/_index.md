@@ -35,6 +35,29 @@ MCP for AI agents. Everything below ships in one binary.
 - **Full history.** The first sync pulls the most recent week; “Load more”
   then walks back day by day to older mail.
 
+## Data that moves with you
+
+- **One archive, any platform.** `pigeon backup` writes a single `.tar.gz` holding
+  the database, the `secret.key` that decrypts your account passwords, and a
+  manifest of SHA-256 checksums. The same archive restores on Linux, macOS and
+  Windows — nothing is converted, because SQLite and the AES-256-GCM key are
+  platform-independent and the archive stores bare file names, no drive letters.
+- **Move a machine without re-syncing.** Restore on the new machine and you have
+  every account, its app passwords, cached mail, attachments, settings and API
+  tokens — no re-downloading mail and no re-entering app passwords.
+- **Verified before it installs.** `pigeon restore` checks every file against the
+  manifest and runs SQLite's `integrity_check` before writing anything, so a
+  truncated transfer fails before it touches the data directory. It refuses to
+  overwrite an existing instance rather than merge into it.
+- **Separate program and data.** Mail lives in the data directory
+  (`~/.pigeon`, or `%USERPROFILE%\.pigeon` on Windows), never in the binary, so
+  updating or reinstalling Pigeon never touches it.
+- **Safe while the server runs.** Backups use SQLite's `VACUUM INTO`, so they
+  stay consistent while Pigeon keeps syncing — no downtime to take one.
+
+See [Backup & Restore](../backup/) for the commands, including a
+[Windows walkthrough](../backup/#windows) and cross-platform migration steps.
+
 ## Three ways to use it
 
 | Interface | Best for |
