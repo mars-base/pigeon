@@ -53,14 +53,16 @@ pigeon digest --mailbox Sent           # look at sent mail
 Sample output:
 
 ```
-收件箱 · someone@qq.com · 3 未读 / 128 封
+Inbox · someone@qq.com · 3 unread / 128 total
 
-11-30 10:00  ●  Billing         Invoice for November
-11-29 18:24     GitHub          [pigeon] New release published
-11-28 09:12  ● ★ Ada Lovelace    Re: design review
+11-30 10:00 ●    Billing       Invoice for November
+11-29 18:24      GitHub        [pigeon] New release published
+11-28 09:12 ● ★  Ada Lovelace  Re: design review
 ```
 
-`●` marks unread and `★` marks starred messages. With `--json` the output is:
+`●` marks unread and `★` marks starred messages. The mailbox name in the header
+is the server's display name (`INBOX` is special-cased to `Inbox`); the counts
+and column labels are always English. With `--json` the output is:
 
 ```json
 {

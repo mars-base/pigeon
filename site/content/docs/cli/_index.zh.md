@@ -52,14 +52,15 @@ pigeon digest --mailbox Sent           # 查看已发送
 输出示例：
 
 ```
-收件箱 · someone@qq.com · 3 未读 / 128 封
+Inbox · someone@qq.com · 3 unread / 128 total
 
-11-30 10:00  ●  Billing         Invoice for November
-11-29 18:24     GitHub          [pigeon] New release published
-11-28 09:12  ● ★ Ada Lovelace    Re: design review
+11-30 10:00 ●    Billing       Invoice for November
+11-29 18:24      GitHub        [pigeon] New release published
+11-28 09:12 ● ★  Ada Lovelace  Re: design review
 ```
 
-`●` 表示未读，`★` 表示星标。加 `--json` 时输出：
+`●` 表示未读，`★` 表示星标。表头的邮箱名取服务端显示名（`INBOX` 特判为
+`Inbox`），计数与列标签固定为英文，不随界面语言变化。加 `--json` 时输出：
 
 ```json
 {
