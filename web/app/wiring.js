@@ -62,6 +62,7 @@ function bindStatic() {
     $('settings-proxy-password').value = '';
     renderProxyPane();
   });
+  $('btn-proxy-test').addEventListener('click', testProxy);
   $('settings-password').addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter') {
       ev.preventDefault();

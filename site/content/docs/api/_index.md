@@ -79,7 +79,7 @@ Errors always use the same shape:
 | --- | --- |
 | `400` | Invalid JSON, missing or invalid parameters |
 | `401` | Missing or invalid bearer token (non-loopback request) |
-| `403` | Cross-origin cookie request, or a loopback-only change (account lock) from another host |
+| `403` | Cross-origin cookie request, or a loopback-only change (account lock, proxy settings, proxy test) from another host |
 | `404` | Unknown account, mailbox, message or token |
 | `405` | Wrong HTTP method for the route |
 | `409` | Conflict (e.g. no Trash mailbox for a delete, UIDVALIDITY changed) |
@@ -110,6 +110,7 @@ non-loopback requests.
 | Sending | `POST /api/accounts/{id}/send`, `POST /api/accounts/{id}/draft`, `GET /api/contacts?q=` | [Sending Mail](../send/) |
 | Tokens | `GET/POST /api/tokens`, `DELETE /api/tokens/{id}` | [Tokens & Auth](../tokens/) |
 | Settings | `GET/PUT /api/settings` | [Settings](../settings/) |
+| Proxy | `POST /api/proxy/test` | [Settings](../settings/#test-the-proxy) |
 
 ## Health and meta
 

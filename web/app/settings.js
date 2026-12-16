@@ -186,12 +186,115 @@ function renderProxyPane() {
   $('settings-proxy-loopback').hidden = editable;
   for (const id of ['settings-proxy-enabled', 'settings-proxy-type', 'settings-proxy-host',
     'settings-proxy-port', 'settings-proxy-username', 'settings-proxy-password',
-    'btn-toggle-proxy-password', 'btn-proxy-clear-password']) {
+    'btn-toggle-proxy-password', 'btn-proxy-clear-password', 'btn-proxy-test']) {
     $(id).disabled = !editable;
   }
   const stored = state.proxyPasswordSet && !proxyPasswordClear;
   $('settings-proxy-pwset').hidden = !stored;
   $('btn-proxy-clear-password').hidden = !(stored && editable);
+}
+
+const PROXY_TEST_CLOSE_MS = 2000;
+
+// Maps a proxy.Error stage onto a translated sentence. Explicit, because t()
+// returns the bare key on a miss, which would show up verbatim in the dialog.
+const PROXY_TEST_STAGES = {
+  config: 'Config', connect: 'Connect', auth: 'Auth',
+  handshake: 'Handshake', target: 'Target',
+};
+
+// proxyTestModal opens the result dialog straight away and returns the two ways
+// it can end. The 2 s auto-close starts when a result lands, not on open: a
+// probe can take seconds, and counting from the click would flash the answer.
+function proxyTestModal() {
+  const root = $('modal-root');
+  root.innerHTML = `
+    <div class="modal-overlay">
+      <div class="modal confirm" role="alertdialog" aria-modal="true" aria-labelledby="proxy-test-title">
+        <div class="modal-head">
+          <h2 id="proxy-test-title">${esc(t('settings.proxyTestTitle'))}</h2>
+          <button type="button" class="icon-btn" id="proxy-test-close" title="${esc(t('common.cancel'))}" aria-label="${esc(t('common.cancel'))}">${icon('x', 16)}</button>
+        </div>
+        <div class="modal-body">
+          <p class="confirm-text proxy-test-status" id="proxy-test-status"><span class="spinner"></span><span id="proxy-test-text">${esc(t('settings.proxyTesting'))}</span></p>
+          <p class="proxy-test-detail" id="proxy-test-detail" hidden></p>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="text-btn" id="proxy-test-cancel">${esc(t('common.cancel'))}</button>
+        </div>
+      </div>
+    </div>`;
+  root.hidden = false;
+  const overlay = root.querySelector('.modal-overlay');
+  const box = root.querySelector('.modal');
+  const status = $('proxy-test-status');
+  const detail = $('proxy-test-detail');
+  overlay.addEventListener('click', (ev) => {
+    if (ev.target === overlay) closeModal();
+  });
+  $('proxy-test-close').addEventListener('click', closeModal);
+  $('proxy-test-cancel').addEventListener('click', closeModal);
+
+  const finish = (cls, message, raw) => {
+    status.className = 'confirm-text proxy-test-status ' + cls;
+    status.innerHTML = icon(cls === 'ok' ? 'check' : 'alert', 16) + `<span>${esc(message)}</span>`;
+    detail.hidden = !raw;
+    detail.textContent = raw || '';
+    // closeModal() empties root, so a box that is no longer in the document
+    // was already dismissed by hand — and this timer must not then close
+    // whatever dialog the user opened in its place.
+    setTimeout(() => { if (root.contains(box)) closeModal(); }, PROXY_TEST_CLOSE_MS);
+  };
+  return {
+    result(out) {
+      // api() hands back null for a 2xx body it could not parse; that is not
+      // a verdict, so treat it as a failed request rather than "works".
+      if (!out || typeof out.ok !== 'boolean') {
+        finish('fail', t('settings.proxyTestFailed', { error: t('error.network') }), '');
+        return;
+      }
+      if (out.ok) {
+        finish('ok', t('settings.proxyTestOk', { target: out.target, proxy: out.proxy, ms: out.elapsedMs }), '');
+        return;
+      }
+      const stage = PROXY_TEST_STAGES[out.stage] || 'Unknown';
+      finish('fail', t('settings.proxyTestStage' + stage, {
+        proxy: out.proxy, target: out.target, error: out.detail,
+      }), out.detail);
+    },
+    error(message) {
+      finish('fail', t('settings.proxyTestFailed', { error: message }), '');
+    },
+  };
+}
+
+// Reads the form, never state.proxy*: the change listeners in wiring.js only
+// fire on blur, so someone who types a host and clicks Test at once would
+// otherwise test the previous value. Nothing here touches state or
+// settingsDraft, so Done still persists exactly what was typed.
+async function testProxy() {
+  const btn = $('btn-proxy-test');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  const seq = ++state.proxyTestSeq;
+  const show = proxyTestModal();
+  try {
+    const out = await api('/api/proxy/test', { method: 'POST', body: {
+      proxyType: $('settings-proxy-type').value,
+      proxyHost: trimInput($('settings-proxy-host').value),
+      proxyPort: Number($('settings-proxy-port').value) || 0,
+      proxyUsername: trimInput($('settings-proxy-username').value),
+      proxyPassword: trimInput($('settings-proxy-password').value),
+      proxyPasswordClear: proxyPasswordClear && !$('settings-proxy-password').value,
+    }});
+    if (seq !== state.proxyTestSeq) return; // the panel was closed or reopened meanwhile
+    show.result(out);
+  } catch (err) {
+    if (seq !== state.proxyTestSeq) return;
+    show.error(err.message);
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 async function persistSettingsDraft() {
@@ -348,6 +451,9 @@ async function doneSettings() {
 
 function openSettings() {
   settingsDraft = snapshotSettings();
+  // Bump the guard so a probe still in flight cannot land on a panel that has
+  // been reopened with different values.
+  state.proxyTestSeq++;
   $('settings-lang').value = state.lang;
   $('settings-refresh').value = String(state.refreshMs);
   $('settings-server-sync').value = String(state.serverSyncMs);

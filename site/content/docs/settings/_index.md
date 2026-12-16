@@ -172,6 +172,54 @@ Web UI itself is served over loopback, you can always open
 sqlite3 ~/.pigeon/pigeon.db "UPDATE settings SET value='false' WHERE key='proxyEnabled'"
 ```
 
+### Test the proxy
+
+**Settings → Network** has a **Test proxy** button. Clicking it opens a dialog
+immediately — the probe can take a few seconds — and the result replaces the
+spinner; **2 seconds after the result appears the dialog closes by itself**.
+You can also close it earlier with the × button, by clicking outside it, or
+with `Esc`.
+
+Three things are worth knowing before you read the verdict:
+
+- **It tests what is on screen, not what is saved.** The fields are read at the
+  moment you click, so you can fill in a host and test it without pressing
+  **Done**. Nothing is written: the test never saves, and your unsaved edits
+  are still exactly what **Done** would commit.
+- **The password field may stay empty.** An empty field means “use the stored
+  password”, same as when saving.
+- **It really opens a TCP connection through the proxy.** There is no such
+  thing as pinging a SOCKS5 or HTTP `CONNECT` proxy on its own — both protocols
+  require a target — so the probe asks the proxy to open a tunnel to a mail
+  server and closes it at once. No IMAP bytes are exchanged.
+
+The target is the **IMAP host of the first account that is ticked to use the
+proxy**, or the first account if none is ticked, or `example.com:443` when no
+account exists yet. Using the real mail host is deliberate: a proxy that allows
+port 443 but blocks 993 is the most common failure, and a fixed target would
+report success while mail still could not sync.
+
+The probe gives up after 8 seconds. A failure names the stage it stopped at —
+invalid settings, proxy unreachable, credentials rejected, an unexpected
+handshake, or the proxy refusing the target — and the underlying error is
+shown below it. Every run is also written to the server log as a `proxy test`
+line, which is where to look if the dialog closed before you finished reading.
+
+The endpoint is `POST /api/proxy/test`, loopback only (`403 Forbidden` from
+anywhere else):
+
+```bash
+curl -X POST http://127.0.0.1:8787/api/proxy/test \
+  -H 'Content-Type: application/json' \
+  -d '{"proxyType": "socks5", "proxyHost": "127.0.0.1", "proxyPort": 1080}'
+```
+
+A probe that ran and failed is still a successful call — the answer carries
+`ok`, `stage`, `target`, `proxy`, `elapsedMs` and `detail`. `400 Bad Request`
+means the request itself was wrong (invalid JSON, or a combination the proxy
+package rejects); `404 Not Found` means the `accountId` you passed does not
+exist. To aim the probe at a specific account, add `"accountId": 1`.
+
 ## Account signatures
 
 Each account's signature is edited in the Web UI under **Settings → Accounts**:

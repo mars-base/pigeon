@@ -321,6 +321,7 @@ const state = {
   autoLoadImages: false,
   setupFirstRun: false,
   detectSeq: 0,
+  proxyTestSeq: 0, // stale-response guard for the proxy test, like detectSeq
   detectedFor: '',
   webmailOpenedFor: '',
   webmailFor: '',

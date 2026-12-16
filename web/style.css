@@ -807,6 +807,8 @@ code {
   transition: all var(--dur);
 }
 .ghost-btn:hover { color: var(--accent); border-color: var(--accent); }
+.ghost-btn:disabled { opacity: 0.55; cursor: default; }
+.ghost-btn:disabled:hover { color: var(--muted); border-color: var(--border-strong); }
 
 .list-empty {
   padding: 48px 24px;
@@ -2322,6 +2324,18 @@ details.advanced .form { gap: 11px; }
   color: var(--muted-2);
 }
 #settings-accounts textarea { min-height: 72px; resize: vertical; }
+/* .form is a stretch flex column, so the button would otherwise span the pane. */
+#btn-proxy-test { align-self: flex-start; }
+/* .modal.confirm is always #1f2430, so these read against a fixed dark
+   background and must not follow the light/dark theme variables. The selectors
+   carry .modal.confirm so they outrank .modal.confirm .confirm-text, which
+   would otherwise keep the neutral white on the result. */
+.modal.confirm .proxy-test-status { display: flex; align-items: flex-start; gap: 9px; color: rgba(255, 255, 255, 0.78); }
+.modal.confirm .proxy-test-status svg { flex: none; margin-top: 3px; }
+.modal.confirm .proxy-test-status.ok { color: #34d399; }
+.modal.confirm .proxy-test-status.fail { color: #f87171; }
+.modal.confirm .proxy-test-status .spinner { flex: none; border-color: rgba(255, 255, 255, 0.22); border-top-color: #fff; }
+.modal.confirm .proxy-test-detail { margin: 8px 0 0; font-size: 12px; color: rgba(255, 255, 255, 0.55); word-break: break-word; }
 .acct-block { display: flex; flex-direction: column; gap: 10px; }
 .acct-block + .acct-block { margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--border); }
 

@@ -77,7 +77,7 @@ Token 接口见 [Token 与鉴权](../tokens/)；反向代理场景的注意事�
 | --- | --- |
 | `400` | JSON 非法、参数缺失或无效 |
 | `401` | 未携带或 Token 无效（非回环请求） |
-| `403` | 跨源 Cookie 请求，或从其他主机发起仅限回环的修改（账号锁定） |
+| `403` | 跨源 Cookie 请求，或从其他主机发起仅限回环的修改（账号锁定、代理设置、代理测试） |
 | `404` | 账号、邮箱、邮件或 Token 不存在 |
 | `405` | HTTP 方法不匹配 |
 | `409` | 冲突（如删除时账号没有回收站邮箱、UIDVALIDITY 已变化） |
@@ -106,6 +106,7 @@ Token 接口见 [Token 与鉴权](../tokens/)；反向代理场景的注意事�
 | 发信 | `POST /api/accounts/{id}/send`、`POST /api/accounts/{id}/draft`、`GET /api/contacts?q=` | [发信](../send/) |
 | Token | `GET/POST /api/tokens`、`DELETE /api/tokens/{id}` | [Token 与鉴权](../tokens/) |
 | 设置 | `GET/PUT /api/settings` | [客户端设置](../settings/) |
+| 代理 | `POST /api/proxy/test` | [客户端设置](../settings/#测试代理) |
 
 ## 健康与元信息
 

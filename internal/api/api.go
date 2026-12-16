@@ -78,6 +78,7 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("GET /api/settings", s.auth(s.handleGetSettings))
 	mux.HandleFunc("PUT /api/settings", s.auth(s.handleUpdateSettings))
+	mux.HandleFunc("POST /api/proxy/test", s.auth(s.handleTestProxy))
 
 	mux.HandleFunc("GET /api/accounts", s.auth(s.handleListAccounts))
 	mux.HandleFunc("POST /api/accounts", s.auth(s.handleCreateAccount))

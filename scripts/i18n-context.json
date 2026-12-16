@@ -115,6 +115,10 @@
     "settings.proxyType": "Proxy protocol used to reach the internet",
     "settings.proxyServer": "Proxy server address",
     "settings.proxyUsername": "Proxy user name",
-    "settings.proxyPassword": "Proxy password"
+    "settings.proxyPassword": "Proxy password",
+    "settings.proxyTest": "Test the proxy connection",
+    "settings.proxyTestTitle": "Proxy connection test",
+    "settings.proxyTesting": "Testing the proxy connection",
+    "settings.proxyTestOk": "The proxy works. Reached {target} via {proxy} in {ms} ms."
   }
 }
