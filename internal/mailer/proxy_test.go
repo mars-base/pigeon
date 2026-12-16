@@ -506,6 +506,9 @@ func TestSendThroughProxyAuthenticatesOverTLS(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateAccount: %v", err)
 	}
+	if err := st.SetAccountUseProxy(id, true); err != nil {
+		t.Fatalf("SetAccountUseProxy: %v", err)
+	}
 	if err := st.UpdateSettings(map[string]string{
 		proxy.KeyEnabled: "true",
 		proxy.KeyType:    "socks5",
@@ -530,6 +533,85 @@ func TestSendThroughProxyAuthenticatesOverTLS(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "certificate") && !strings.Contains(err.Error(), "x509") {
 		t.Fatalf("error = %v, want a TLS verification failure", err)
+	}
+	// Without this the test would still pass while the account silently took
+	// the direct path and stopped exercising the proxy at all.
+	select {
+	case got := <-tp.targets:
+		if got != target {
+			t.Fatalf("proxy tunnelled to %q, want %q", got, target)
+		}
+	default:
+		t.Fatal("the proxy never saw a connection")
+	}
+}
+
+// An account that does not opt in must bypass the proxy entirely, even when a
+// proxy is configured globally — that is the whole point of the per-account
+// switch, and a broken proxy must never take a direct account down with it.
+func TestSendDirectWhenAccountOptsOut(t *testing.T) {
+	cert, _ := testCert(t)
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go serveFakeSMTP(conn, cert)
+		}
+	}()
+
+	target := ln.Addr().String()
+	tp := newTunnelProxy(t, target)
+
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() { st.Close() })
+
+	host, portStr, _ := net.SplitHostPort(target)
+	port, _ := strconv.Atoi(portStr)
+	acct := &store.Account{
+		Name: "direct-test", Email: "qq@example.com", Username: "qq",
+		IMAPHost: host, IMAPPort: port, IMAPSecurity: "none",
+		SMTPHost: host, SMTPPort: port, SMTPSecurity: "tls",
+		SentMailbox: "Sent",
+	}
+	id, err := st.CreateAccount(acct, "pw")
+	if err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	// Deliberately no SetAccountUseProxy: the account stays on the direct path.
+	// Point the global proxy at a dead port so a leaked route would be obvious.
+	if err := st.UpdateSettings(map[string]string{
+		proxy.KeyEnabled: "true",
+		proxy.KeyType:    "socks5",
+		proxy.KeyHost:    "127.0.0.1",
+		proxy.KeyPort:    strconv.Itoa(tp.port(t)),
+	}); err != nil {
+		t.Fatalf("UpdateSettings: %v", err)
+	}
+
+	s := New(st, nil)
+	_, err = s.Send(context.Background(), id, SendRequest{
+		To: []string{"bob@example.com"}, Subject: "hi", Text: "body",
+	})
+	// Reaching the fake SMTP directly means the TLS handshake ran against its
+	// self-signed cert; a proxied send would have failed earlier, at the tunnel.
+	if err != nil && !strings.Contains(err.Error(), "certificate") && !strings.Contains(err.Error(), "x509") {
+		t.Fatalf("error = %v, want a TLS verification failure from the direct connection", err)
+	}
+	select {
+	case got := <-tp.targets:
+		t.Fatalf("an account that opted out was routed through the proxy to %q", got)
+	default:
 	}
 }
 

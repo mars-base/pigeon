@@ -647,11 +647,20 @@ func (s *Server) handleCreateAccount(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "password is required")
 		return
 	}
-	if _, err := s.Store.CreateAccount(&req.Account, req.Password); err != nil {
+	id, err := s.Store.CreateAccount(&req.Account, req.Password)
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusCreated, req.Account)
+	// Echo the stored row rather than the request body: fields the payload
+	// carries but the INSERT does not write (locked, signature, useProxy)
+	// would otherwise be reported as if they had been saved.
+	saved, err := s.Store.GetAccount(id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, saved)
 }
 
 func (s *Server) handleUpdateAccount(w http.ResponseWriter, r *http.Request) {
@@ -699,17 +708,24 @@ func (s *Server) handlePatchAccount(w http.ResponseWriter, r *http.Request) {
 		Password  *string `json:"password"`
 		Locked    *bool   `json:"locked"`
 		Signature *string `json:"signature"`
+		UseProxy  *bool   `json:"useProxy"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	if req.Name == nil && req.Password == nil && req.Locked == nil && req.Signature == nil {
-		writeError(w, http.StatusBadRequest, "name, password, locked or signature is required")
+	if req.Name == nil && req.Password == nil && req.Locked == nil && req.Signature == nil && req.UseProxy == nil {
+		writeError(w, http.StatusBadRequest, "name, password, locked, signature or useProxy is required")
 		return
 	}
 	// The lock flag guards local deletion; only the loopback host may change it.
 	if req.Locked != nil && !isLoopback(r) {
 		writeError(w, http.StatusForbidden, "changing the lock is only allowed from loopback (127.0.0.1)")
+		return
+	}
+	// The proxy opt-in decides whether this account's mail credentials travel
+	// through a third-party server, so only the loopback host may change it.
+	if req.UseProxy != nil && !isLoopback(r) {
+		writeError(w, http.StatusForbidden, "changing the proxy opt-in is only allowed from loopback (127.0.0.1)")
 		return
 	}
 	if req.Name != nil {
@@ -741,6 +757,12 @@ func (s *Server) handlePatchAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Signature != nil {
 		if err := s.Store.UpdateAccountSignature(id, *req.Signature); err != nil {
+			s.writeAccountUpdateError(w, err)
+			return
+		}
+	}
+	if req.UseProxy != nil {
+		if err := s.Store.SetAccountUseProxy(id, *req.UseProxy); err != nil {
 			s.writeAccountUpdateError(w, err)
 			return
 		}
@@ -1304,7 +1326,9 @@ func (s *Server) handleDetect(w http.ResponseWriter, r *http.Request) {
 }
 
 // outboundDialFunc returns a dialer that routes provider hostname probes
-// through the configured outbound proxy, or nil to connect directly.
+// through the configured outbound proxy, or nil to connect directly. Detection
+// runs while an account is still being added, so there is no per-account
+// opt-in to consult and it always follows the global setting.
 func (s *Server) outboundDialFunc() detect.DialFunc {
 	d, err := proxy.Load(s.Store)
 	if err != nil || d == nil {

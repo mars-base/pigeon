@@ -49,13 +49,14 @@ SQLite 中的邮件正文、主题与地址**未加密**——如有需要，请
 | 其他任何地址 | 需要 `Authorization: Bearer pigeon_…` 或已登录的网页会话 |
 | `GET /api/health` | 公开 |
 
-有两类写操作无论是否携带凭据都只允许回环，因为它们决定了邮件凭据发往哪里、
+有三类写操作无论是否携带凭据都只允许回环，因为它们决定了邮件凭据发往哪里、
 以及什么可以被删除：
 
 | 操作 | 非回环结果 |
 | --- | --- |
 | `PUT /api/settings` 携带任意 `proxy*` 字段 | `403 Forbidden` |
 | `PATCH /api/accounts/{id}` 携带 `locked` | `403 Forbidden` |
+| `PATCH /api/accounts/{id}` 携带 `useProxy` | `403 Forbidden` |
 
 回环判断基于 TCP **对端地址**，由此带来：
 

@@ -413,6 +413,7 @@ function applyLang() {
     renderSettingsAccounts();
     renderSettingsLock();
     renderSettingsRemove();
+    renderProxyAccounts();
   }
   if (state.sel && !state.loading) renderMessages();
   if (state.current && state.current.subject !== undefined) renderReader(state.current);

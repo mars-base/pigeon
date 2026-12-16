@@ -31,14 +31,17 @@ mailer ──► IMAP servers (sync, bodies, flags)
 detect ──► ISPDB / DNS MX
 
 when Settings → Network is enabled:
-mailer ──┐
+mailer ──┐  (accounts ticked to use the proxy)
 detect ──┴─► proxy (SOCKS5 / HTTP CONNECT) ──► mail providers
 ```
 
 The outbound proxy is read from the database on every connection, so changing
 it takes effect without a restart; with it disabled every path dials directly,
-exactly as before. Only the three mail-provider paths above are proxied —
-`detect`'s DNS MX lookup and the update check always connect directly.
+exactly as before. Each account carries a `useProxy` flag that decides whether
+its own IMAP and SMTP traffic takes the proxy or dials directly, and an unticked
+account never reads the proxy configuration at all. Only the three
+mail-provider paths above are proxied — `detect`'s DNS MX lookup and the update
+check always connect directly.
 
 `pigeon serve` builds the API handler, mounts the embedded assets at `/` and
 runs the HTTP server. `pigeon mcp` runs the same tool set over stdio without an
@@ -92,7 +95,7 @@ The data directory contains:
 
 | Table | Contents |
 | --- | --- |
-| `accounts` | Account settings; `password_enc` holds the encrypted password |
+| `accounts` | Account settings; `password_enc` holds the encrypted password, `use_proxy` whether it routes through the outbound proxy |
 | `mailboxes` | Mailbox metadata, UID state and counts; cascades from accounts |
 | `messages` | Cached message metadata and bodies; cascades from mailboxes |
 | `attachments` | Attachment bytes and metadata; cascades from messages |

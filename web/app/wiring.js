@@ -21,6 +21,9 @@ function bindStatic() {
   $('settings-lock').addEventListener('change', (ev) => {
     if (ev.target.matches('[data-acct-lock]')) toggleAccountLock(ev.target);
   });
+  $('settings-proxy-accounts').addEventListener('change', (ev) => {
+    if (ev.target.matches('[data-acct-proxy]')) toggleAccountProxy(ev.target);
+  });
   $('settings-remove').addEventListener('click', (ev) => {
     const btn = ev.target.closest('[data-acct-remove]');
     if (btn) requestRemoveAccount(Number(btn.dataset.acctRemove));
@@ -35,6 +38,7 @@ function bindStatic() {
   // change handler on purpose — its value is read straight from the DOM.
   $('settings-proxy-enabled').addEventListener('change', (ev) => {
     state.proxyEnabled = ev.target.checked;
+    renderProxyAccounts();
   });
   $('settings-proxy-type').addEventListener('change', (ev) => {
     state.proxyType = ev.target.value;

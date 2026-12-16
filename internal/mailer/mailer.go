@@ -172,9 +172,15 @@ func (s *Service) connect(acct *store.Account) (*imapclient.Client, error) {
 	opts := &imapclient.Options{
 		TLSConfig: tlsConfigForHost(acct.IMAPHost),
 	}
-	dialer, err := proxy.Load(s.Store)
+	dialer, err := proxy.LoadAccount(s.Store, acct.UseProxy)
 	if err != nil {
 		return nil, fmt.Errorf("outbound proxy: %w", err)
+	}
+	// The only record that this account went through the proxy; a proxied
+	// connection is otherwise indistinguishable from a direct one. Config
+	// never carries credentials, so this is safe to log.
+	if dialer != nil {
+		s.Log.Info("imap via outbound proxy", "account", acct.Email, "proxy", dialer.Config.String())
 	}
 	var c *imapclient.Client
 	if dialer == nil {

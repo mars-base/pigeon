@@ -328,6 +328,10 @@
             <button type="button" class="text-btn danger" id="btn-proxy-clear-password" data-i18n="settings.proxyClearPassword" hidden>Remove saved password</button>
             <p class="hint error" id="settings-proxy-error" hidden></p>
           </div>
+          <div class="form">
+            <p class="hint" data-i18n="settings.proxyAccountsHint">Tick the accounts whose IMAP and SMTP traffic goes through the proxy. Unticked accounts connect directly. Provider detection while adding an account still uses the proxy.</p>
+            <div id="settings-proxy-accounts"></div>
+          </div>
         </section>
       </div>
     </div>

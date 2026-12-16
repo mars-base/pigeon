@@ -45,6 +45,16 @@ func Load(src SettingsSource) (*Dialer, error) {
 	return &Dialer{Config: cfg}, nil
 }
 
+// LoadAccount is Load for one account that may opt out. When optIn is false it
+// returns (nil, nil) without reading the settings at all, so an account that
+// connects directly can never be broken by an invalid global configuration.
+func LoadAccount(src SettingsSource, optIn bool) (*Dialer, error) {
+	if !optIn {
+		return nil, nil
+	}
+	return Load(src)
+}
+
 // FromSettings validates a settings map plus the proxy password and returns a
 // Config. It is a pure function so the API layer can validate a candidate
 // update before committing it.

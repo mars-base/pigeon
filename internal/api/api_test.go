@@ -471,6 +471,67 @@ func TestAccountCRUD(t *testing.T) {
 	}
 }
 
+func TestAccountUseProxyAPI(t *testing.T) {
+	srv, h := newTestHandler(t)
+
+	payload := map[string]any{
+		"email":    "gmail@example.com",
+		"password": "secret-pw",
+		"imapHost": "imap.gmail.com",
+		"smtpHost": "smtp.gmail.com",
+		// The full account payload must not carry the opt-in: a newly added
+		// account has to connect directly until it is explicitly ticked.
+		"useProxy": true,
+	}
+	rec := request(t, h, http.MethodPost, "/api/accounts", payload, loopbackAddr, "")
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	created := decode[store.Account](t, rec)
+	if created.UseProxy {
+		t.Fatal("POST /api/accounts honoured useProxy; a new account must default to direct")
+	}
+
+	path := "/api/accounts/" + itoa(created.ID)
+	rec = request(t, h, http.MethodPatch, path, map[string]any{"useProxy": true}, loopbackAddr, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("patch useProxy status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if acct := decode[store.Account](t, rec); !acct.UseProxy {
+		t.Fatal("patch useProxy did not set the flag")
+	}
+	if acct, err := srv.Store.GetAccount(created.ID); err != nil || !acct.UseProxy {
+		t.Fatalf("store opt-in state = %+v, err = %v, want opted in", acct, err)
+	}
+
+	rec = request(t, h, http.MethodPatch, path, map[string]any{"useProxy": false}, loopbackAddr, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("patch opt-out status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if acct := decode[store.Account](t, rec); acct.UseProxy {
+		t.Fatal("patch useProxy:false did not clear the flag")
+	}
+
+	// Routing an account's credentials through a third-party server is as
+	// sensitive as the lock flag, so remote API clients are rejected.
+	token, _, err := srv.Store.CreateToken("remote-proxy", 0)
+	if err != nil {
+		t.Fatalf("CreateToken: %v", err)
+	}
+	rec = request(t, h, http.MethodPatch, path, map[string]any{"useProxy": true}, remoteAddr, token)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("remote patch useProxy status = %d, want 403", rec.Code)
+	}
+	if acct, err := srv.Store.GetAccount(created.ID); err != nil || acct.UseProxy {
+		t.Fatalf("remote opt-in change leaked: %+v, err = %v", acct, err)
+	}
+
+	rec = request(t, h, http.MethodPatch, "/api/accounts/99999", map[string]any{"useProxy": true}, loopbackAddr, "")
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("patch useProxy unknown account status = %d, want 404", rec.Code)
+	}
+}
+
 func TestSendRejectsInvalidAttachment(t *testing.T) {
 	s, h := newTestHandler(t)
 	acctID, err := s.Store.CreateAccount(&store.Account{

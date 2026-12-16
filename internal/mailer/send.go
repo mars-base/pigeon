@@ -81,11 +81,12 @@ func (s *Service) Send(ctx context.Context, accountID int64, req SendRequest) (*
 	} else {
 		opts = append(opts, gomail.WithSMTPAuth(gomail.SMTPAuthNoAuth))
 	}
-	dialer, err := proxy.Load(s.Store)
+	dialer, err := proxy.LoadAccount(s.Store, acct.UseProxy)
 	if err != nil {
 		return nil, fmt.Errorf("outbound proxy: %w", err)
 	}
 	if dialer != nil {
+		s.Log.Info("smtp via outbound proxy", "account", acct.Email, "proxy", dialer.Config.String())
 		opts = append(opts, gomail.WithDialContextFunc(smtpDialViaProxy(dialer, acct)))
 	}
 	client, err := gomail.NewClient(acct.SMTPHost, opts...)

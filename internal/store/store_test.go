@@ -188,6 +188,201 @@ func TestAccountLock(t *testing.T) {
 	}
 }
 
+func TestAccountUseProxy(t *testing.T) {
+	s := newTestStore(t)
+	id := createAccount(t, s, "proxied@example.com")
+
+	acct, err := s.GetAccount(id)
+	if err != nil {
+		t.Fatalf("GetAccount: %v", err)
+	}
+	if acct.UseProxy {
+		t.Fatal("new account opts into the proxy; it must default to a direct connection")
+	}
+
+	if err := s.SetAccountUseProxy(id, true); err != nil {
+		t.Fatalf("SetAccountUseProxy(true): %v", err)
+	}
+	acct, err = s.GetAccount(id)
+	if err != nil {
+		t.Fatalf("GetAccount: %v", err)
+	}
+	if !acct.UseProxy {
+		t.Fatal("account does not opt in after SetAccountUseProxy(true)")
+	}
+	list, err := s.ListAccounts()
+	if err != nil {
+		t.Fatalf("ListAccounts: %v", err)
+	}
+	if len(list) != 1 || !list[0].UseProxy {
+		t.Fatalf("ListAccounts = %+v", list)
+	}
+
+	if err := s.SetAccountUseProxy(id, false); err != nil {
+		t.Fatalf("SetAccountUseProxy(false): %v", err)
+	}
+	if acct, _ = s.GetAccount(id); acct.UseProxy {
+		t.Fatal("account still opts in after SetAccountUseProxy(false)")
+	}
+
+	if err := s.SetAccountUseProxy(99999, true); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("SetAccountUseProxy(missing) error = %v, want ErrNotFound", err)
+	}
+}
+
+// dropUseProxy reopens a database whose use_proxy column has been removed,
+// which is what an installation created before this feature looks like.
+func dropUseProxy(t *testing.T, dir string) {
+	t.Helper()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	if _, err := s.db.Exec(`ALTER TABLE accounts DROP COLUMN use_proxy`); err != nil {
+		t.Fatalf("DROP COLUMN use_proxy: %v", err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+}
+
+func TestMigrateAddsUseProxyColumn(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	id := createAccount(t, s, "alice@example.com")
+	if err := s.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	dropUseProxy(t, dir)
+
+	s2, err := Open(dir)
+	if err != nil {
+		t.Fatalf("re-Open after dropping use_proxy: %v", err)
+	}
+	defer s2.Close()
+
+	acct, err := s2.GetAccount(id)
+	if err != nil {
+		t.Fatalf("GetAccount after migrate: %v", err)
+	}
+	if acct.UseProxy {
+		t.Fatal("migrated account opts into the proxy without the proxy being enabled")
+	}
+	if err := s2.SetAccountUseProxy(id, true); err != nil {
+		t.Fatalf("SetAccountUseProxy after migrate: %v", err)
+	}
+}
+
+// An installation that already routed every account through the proxy must
+// keep doing so after the upgrade, otherwise mail silently starts flowing
+// around the proxy the user configured.
+func TestMigrateBackfillsUseProxyWhenProxyEnabled(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	first := createAccount(t, s, "gmail@example.com")
+	second := createAccount(t, s, "qq@example.com")
+	if err := s.UpdateSettings(map[string]string{"proxyEnabled": "true"}); err != nil {
+		t.Fatalf("UpdateSettings: %v", err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	dropUseProxy(t, dir)
+
+	s2, err := Open(dir)
+	if err != nil {
+		t.Fatalf("re-Open: %v", err)
+	}
+	defer s2.Close()
+
+	for _, id := range []int64{first, second} {
+		acct, err := s2.GetAccount(id)
+		if err != nil {
+			t.Fatalf("GetAccount(%d): %v", id, err)
+		}
+		if !acct.UseProxy {
+			t.Fatalf("account %d lost its proxy route after the upgrade", id)
+		}
+	}
+}
+
+// The backfill must not run again on later opens, or a user who deliberately
+// unticked an account would find it re-ticked after every restart.
+func TestMigrateBackfillIsOneShot(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	id := createAccount(t, s, "qq@example.com")
+	if err := s.UpdateSettings(map[string]string{"proxyEnabled": "true"}); err != nil {
+		t.Fatalf("UpdateSettings: %v", err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	dropUseProxy(t, dir)
+
+	s2, err := Open(dir)
+	if err != nil {
+		t.Fatalf("re-Open: %v", err)
+	}
+	if err := s2.SetAccountUseProxy(id, false); err != nil {
+		t.Fatalf("SetAccountUseProxy(false): %v", err)
+	}
+	if err := s2.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	s3, err := Open(dir)
+	if err != nil {
+		t.Fatalf("third Open: %v", err)
+	}
+	defer s3.Close()
+	acct, err := s3.GetAccount(id)
+	if err != nil {
+		t.Fatalf("GetAccount: %v", err)
+	}
+	if acct.UseProxy {
+		t.Fatal("the backfill re-applied on a later open and re-ticked a deliberate opt-out")
+	}
+}
+
+// migrate() runs before DefaultSettings is seeded, so on a brand-new database
+// the settings table is empty. Treating that as an error would make Open fail
+// on every fresh install.
+func TestMigrateNoBackfillWhenProxyDisabled(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	id := createAccount(t, s, "qq@example.com")
+	if err := s.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	dropUseProxy(t, dir)
+
+	s2, err := Open(dir)
+	if err != nil {
+		t.Fatalf("re-Open: %v", err)
+	}
+	defer s2.Close()
+	acct, err := s2.GetAccount(id)
+	if err != nil {
+		t.Fatalf("GetAccount: %v", err)
+	}
+	if acct.UseProxy {
+		t.Fatal("account opts into the proxy although it was never enabled")
+	}
+}
+
 func TestAccountsCascadeDelete(t *testing.T) {
 	s := newTestStore(t)
 	id := createAccount(t, s, "alice@example.com")

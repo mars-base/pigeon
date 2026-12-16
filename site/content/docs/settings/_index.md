@@ -80,7 +80,7 @@ An invalid language or an unsupported interval returns `400 Bad Request`.
 
 ## Outbound proxy
 
-Pigeon can route every connection to your mail providers through one proxy. It
+Pigeon can route connections to your mail providers through one proxy. It
 lives under **Settings → Network** and, like every other setting, is saved on
 **Done** — changes take effect on the next connection, no restart needed.
 
@@ -92,12 +92,43 @@ Two protocols are supported:
 | `http` | HTTP `CONNECT` | Optional HTTP Basic |
 
 **What goes through the proxy:** IMAP (sync, fetch, move, delete), SMTP
-(sending), and the provider hostname probes used by account auto-detection.
+(sending), and the provider hostname probes used by account auto-detection —
+for the accounts that are ticked (see below).
 
 **What does not:** the update check (GitHub) and the DNS MX lookup that feeds
 the built-in provider database. The MX lookup only resolves which *embedded*
 provider entry applies, and proxying it would break split-horizon DNS and
 internal resolvers.
+
+### Per-account proxy
+
+The proxy itself is configured once, but **which accounts use it is decided per
+account** — an overseas Gmail account may need it while a domestic account is
+faster without it. The list sits below the proxy form in **Settings → Network**:
+tick an account to route its IMAP and SMTP traffic through the proxy, leave it
+unticked to connect directly. A newly added account always starts unticked.
+
+Each account carries a `useProxy` boolean, so the choice is per account and
+survives edits to its other fields:
+
+```bash
+curl -X PATCH http://127.0.0.1:8787/api/accounts/1 \
+  -H 'Content-Type: application/json' \
+  -d '{"useProxy": true}'
+```
+
+Like `locked`, `useProxy` may only be changed from loopback — it decides
+whether that account's credentials travel through a third-party server. An
+account that is not ticked never reads the proxy configuration at all, so a
+broken or unreachable proxy cannot affect it.
+
+Provider detection is the one exception: it runs while an account is still
+being added, so there is no opt-in to consult and it always follows the global
+setting.
+
+**Upgrading.** An installation that already had the proxy enabled keeps every
+existing account routed through it; the per-account flags are only ever
+backfilled once, on the upgrade itself.
 
 **Domain resolution.** With SOCKS5, Pigeon always sends the hostname to the
 proxy rather than resolving it locally (the `socks5h` behaviour), so your
@@ -116,7 +147,8 @@ when you reopen the panel: leaving it empty keeps the stored password, and
 **Loopback only.** Because the proxy decides which server receives your mail
 credentials, `proxy*` fields may only be changed from the machine running
 Pigeon (`127.0.0.1`). Any other request carrying one gets `403 Forbidden`,
-and the Web UI greys the pane out with an explanation.
+and the Web UI greys the pane out with an explanation. The same restriction
+applies to the per-account `useProxy` flag.
 
 ```bash
 curl -X PUT http://127.0.0.1:8787/api/settings \

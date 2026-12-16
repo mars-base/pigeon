@@ -56,13 +56,14 @@ in the data directory; `chmod 700` on it is a sensible baseline.
 | Anything else | Requires `Authorization: Bearer pigeon_…` or a signed-in web session |
 | `GET /api/health` | Public |
 
-Two write operations are restricted to loopback regardless of credentials,
+Three write operations are restricted to loopback regardless of credentials,
 because they change where mail credentials are sent or what may be deleted:
 
 | Operation | Non-loopback result |
 | --- | --- |
 | `PUT /api/settings` with any `proxy*` field | `403 Forbidden` |
 | `PATCH /api/accounts/{id}` with `locked` | `403 Forbidden` |
+| `PATCH /api/accounts/{id}` with `useProxy` | `403 Forbidden` |
 
 The loopback test uses the TCP **remote address**. Consequences:
 

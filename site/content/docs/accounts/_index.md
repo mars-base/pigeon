@@ -33,7 +33,8 @@ Pigeon supports any standard IMAP/SMTP provider.
   "signature": "",
   "createdAt": 1764550000,
   "unread": 3,
-  "locked": false
+  "locked": false,
+  "useProxy": false
 }
 ```
 
@@ -50,6 +51,7 @@ Pigeon supports any standard IMAP/SMTP provider.
 | `createdAt` | Unix seconds |
 | `unread` | Total unread messages across cached mailboxes |
 | `locked` | Lock flag, `false` by default. Locked accounts cannot be deleted — `DELETE` returns `409` until unlocked — and message deletion returns `423`. Toggle it with `pigeon account lock` / `unlock`, or in the web UI under Settings → Lock (loopback only). |
+| `useProxy` | Whether this account's IMAP and SMTP traffic goes through the [outbound proxy](../settings/#per-account-proxy), `false` by default. A new account always connects directly. Toggle it in the web UI under Settings → Network (loopback only). |
 
 Passwords are never returned by any endpoint. They are encrypted at rest with
 AES-256-GCM; see [Security](../security/).
@@ -114,11 +116,11 @@ curl -X PUT http://127.0.0.1:8787/api/accounts/1 \
 Returns the saved account. Sending a non-empty `password` re-encrypts and
 replaces it.
 
-## Update the display name, password, signature or lock
+## Update the display name, password, signature, lock or proxy opt-in
 
 `PATCH /api/accounts/{id}` updates the display name `name`, the stored
-`password`, the `signature` and/or the lock flag `locked`, and leaves every
-other field untouched:
+`password`, the `signature`, the lock flag `locked` and/or the proxy opt-in
+`useProxy`, and leaves every other field untouched:
 
 ```bash
 curl -X PATCH http://127.0.0.1:8787/api/accounts/1 \
@@ -136,17 +138,23 @@ curl -X PATCH http://127.0.0.1:8787/api/accounts/1 \
 curl -X PATCH http://127.0.0.1:8787/api/accounts/1 \
   -H 'Content-Type: application/json' \
   -d '{"locked": true}'
+
+curl -X PATCH http://127.0.0.1:8787/api/accounts/1 \
+  -H 'Content-Type: application/json' \
+  -d '{"useProxy": true}'
 ```
 
-Send at least one of `name`, `password`, `signature` and `locked`. Names and
-passwords are trimmed and must not be empty; the signature is stored as-is
-(including newlines) and may be cleared with `""`. An unknown account returns
-`404`. Changing `locked` is accepted only from the loopback host (`127.0.0.1` /
-`::1`) — other clients get `403`, so a remote API token cannot unlock an
-account. In the web UI under Settings → Accounts you can edit each account’s
-display name and signature, rotate its password in the Security tab, and toggle
-locks in the Lock tab (shown only when the page is opened locally); the app
-syncs right after saving a password to verify the new credential.
+Send at least one of `name`, `password`, `signature`, `locked` and `useProxy`.
+Names and passwords are trimmed and must not be empty; the signature is stored
+as-is (including newlines) and may be cleared with `""`. An unknown account
+returns `404`. Changing `locked` or `useProxy` is accepted only from the
+loopback host (`127.0.0.1` / `::1`) — other clients get `403`, so a remote API
+token can neither unlock an account nor reroute its credentials through a proxy
+of its own choosing. In the web UI under Settings → Accounts you can edit each
+account's display name and signature, rotate its password in the Security tab,
+toggle locks in the Lock tab and the proxy opt-in in the Network tab (both shown
+only when the page is opened locally); the app syncs right after saving a
+password to verify the new credential.
 
 ## Delete an account
 

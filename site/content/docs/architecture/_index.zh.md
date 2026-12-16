@@ -30,13 +30,15 @@ mailer ──► IMAP 服务器（同步、正文、标记）
 detect ──► ISPDB / DNS MX
 
 启用「设置 → 网络」后：
-mailer ──┐
+mailer ──┐  （仅勾选使用代理的账号）
 detect ──┴─► proxy（SOCKS5 / HTTP CONNECT）──► 邮箱服务商
 ```
 
 出站代理在每次建连时从数据库现读，因此修改后无需重启即可生效；未启用时
-所有路径仍然直连，与此前完全一致。只有上面三条邮箱服务商路径走代理——
-`detect` 的 DNS MX 查询与更新检查始终直连。
+所有路径仍然直连，与此前完全一致。每个账号带一个 `useProxy` 标记，决定它
+自己的 IMAP 与 SMTP 流量走代理还是直连；未勾选的账号完全不会读取代理配置。
+只有上面三条邮箱服务商路径走代理——`detect` 的 DNS MX 查询与更新检查始终
+直连。
 
 `pigeon serve` 组装 API 处理器，把内嵌资源挂载到 `/` 并启动 HTTP 服务。
 `pigeon mcp` 不监听端口，直接通过 stdio 运行同一套工具。两者打开同一个数据
@@ -80,7 +82,7 @@ detect ──┴─► proxy（SOCKS5 / HTTP CONNECT）──► 邮箱服务商
 
 | 表 | 内容 |
 | --- | --- |
-| `accounts` | 账号配置；`password_enc` 保存加密后的密码 |
+| `accounts` | 账号配置；`password_enc` 保存加密后的密码，`use_proxy` 标记它是否走[出站代理](../settings/#按账号启用代理) |
 | `mailboxes` | 邮箱元数据、UID 状态与计数；随账号级联删除 |
 | `messages` | 缓存的邮件元数据与正文；随机箱级联删除 |
 | `attachments` | 附件内容与元数据；随邮件级联删除 |

@@ -67,6 +67,7 @@ type Account struct {
 	Unread       int    `json:"unread"`
 	Locked       bool   `json:"locked"`
 	Signature    string `json:"signature"`
+	UseProxy     bool   `json:"useProxy"`
 }
 
 type Mailbox struct {
@@ -180,7 +181,8 @@ CREATE TABLE IF NOT EXISTS accounts (
 	sent_mailbox  TEXT NOT NULL DEFAULT 'Sent',
 	created_at    INTEGER NOT NULL,
 	locked        INTEGER NOT NULL DEFAULT 0,
-	signature     TEXT NOT NULL DEFAULT ''
+	signature     TEXT NOT NULL DEFAULT '',
+	use_proxy     INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS mailboxes (
@@ -389,6 +391,31 @@ func migrate(db *sql.DB) error {
 			return err
 		}
 	}
+	hasUseProxy, err := hasColumn(db, "accounts", "use_proxy")
+	if err != nil {
+		return err
+	}
+	if !hasUseProxy {
+		if _, err := db.Exec(`ALTER TABLE accounts ADD COLUMN use_proxy INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return err
+		}
+		// Upgrade safety net: an installation that already routed every account
+		// through the proxy keeps doing so. This only runs when the column was
+		// just added, so it is one-shot — otherwise a user who deliberately
+		// unticked an account would have it re-ticked on every restart.
+		// migrate() runs before DefaultSettings is seeded, so a fresh database
+		// has no settings rows yet and ErrNoRows simply means "not enabled".
+		var enabled string
+		switch err := db.QueryRow(`SELECT value FROM settings WHERE key=?`, "proxyEnabled").Scan(&enabled); {
+		case errors.Is(err, sql.ErrNoRows):
+		case err != nil:
+			return err
+		case enabled == "true":
+			if _, err := db.Exec(`UPDATE accounts SET use_proxy=1`); err != nil {
+				return err
+			}
+		}
+	}
 	for _, col := range []struct{ name, ddl string }{
 		{"in_reply_to", `ALTER TABLE messages ADD COLUMN in_reply_to TEXT NOT NULL DEFAULT ''`},
 		{"references_json", `ALTER TABLE messages ADD COLUMN references_json TEXT NOT NULL DEFAULT '[]'`},
@@ -559,6 +586,21 @@ func (s *Store) SetAccountLocked(id int64, locked bool) error {
 	return nil
 }
 
+func (s *Store) SetAccountUseProxy(id int64, useProxy bool) error {
+	res, err := s.db.Exec(`UPDATE accounts SET use_proxy=? WHERE id=?`, useProxy, id)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (s *Store) UpdateAccountPassword(id int64, password string) error {
 	enc, err := s.encrypt(password)
 	if err != nil {
@@ -591,13 +633,13 @@ func (s *Store) DeleteAccount(id int64) error {
 }
 
 const accountColumns = `a.id, a.name, a.email, a.username, a.imap_host, a.imap_port, a.imap_security,
-	a.smtp_host, a.smtp_port, a.smtp_security, a.sent_mailbox, a.created_at, a.locked, a.signature,
+	a.smtp_host, a.smtp_port, a.smtp_security, a.sent_mailbox, a.created_at, a.locked, a.signature, a.use_proxy,
 	COALESCE((SELECT SUM(unread) FROM mailboxes WHERE account_id = a.id), 0)`
 
 func scanAccount(sc interface{ Scan(...any) error }) (*Account, error) {
 	var a Account
 	err := sc.Scan(&a.ID, &a.Name, &a.Email, &a.Username, &a.IMAPHost, &a.IMAPPort, &a.IMAPSecurity,
-		&a.SMTPHost, &a.SMTPPort, &a.SMTPSecurity, &a.SentMailbox, &a.CreatedAt, &a.Locked, &a.Signature, &a.Unread)
+		&a.SMTPHost, &a.SMTPPort, &a.SMTPSecurity, &a.SentMailbox, &a.CreatedAt, &a.Locked, &a.Signature, &a.UseProxy, &a.Unread)
 	if err != nil {
 		return nil, err
 	}

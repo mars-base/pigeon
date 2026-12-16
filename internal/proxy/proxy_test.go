@@ -766,3 +766,56 @@ func TestLoad(t *testing.T) {
 		}
 	})
 }
+
+func TestLoadAccount(t *testing.T) {
+	t.Run("opted out never reads the settings", func(t *testing.T) {
+		// The source would fail on any access, so a non-nil dialer or error
+		// here would mean the opt-out path still consulted the configuration.
+		d, err := LoadAccount(fakeSource{err: errors.New("boom")}, false)
+		if err != nil {
+			t.Fatalf("LoadAccount(false): %v", err)
+		}
+		if d != nil {
+			t.Fatalf("LoadAccount(false) = %+v, want nil so callers keep the direct path", d)
+		}
+	})
+
+	t.Run("opted out survives an invalid global configuration", func(t *testing.T) {
+		d, err := LoadAccount(fakeSource{settings: map[string]string{
+			KeyEnabled: "true", KeyType: "socks5", KeyHost: "", KeyPort: "1080",
+		}}, false)
+		if err != nil || d != nil {
+			t.Fatalf("LoadAccount(false) = (%+v, %v), want (nil, nil)", d, err)
+		}
+	})
+
+	t.Run("opted in returns a dialer", func(t *testing.T) {
+		d, err := LoadAccount(fakeSource{
+			settings: map[string]string{
+				KeyEnabled: "true", KeyType: "http", KeyHost: "10.0.0.1", KeyPort: "3128",
+			},
+			secret: "pw",
+		}, true)
+		if err != nil {
+			t.Fatalf("LoadAccount(true): %v", err)
+		}
+		if d == nil || d.Config.Type != "http" || d.Config.Port != 3128 || d.Config.Password != "pw" {
+			t.Fatalf("LoadAccount(true) = %+v", d)
+		}
+	})
+
+	t.Run("opted in with the proxy disabled returns nil", func(t *testing.T) {
+		d, err := LoadAccount(fakeSource{settings: map[string]string{KeyEnabled: "false"}}, true)
+		if err != nil || d != nil {
+			t.Fatalf("LoadAccount(true) = (%+v, %v), want (nil, nil)", d, err)
+		}
+	})
+
+	t.Run("opted in surfaces an invalid configuration", func(t *testing.T) {
+		if _, err := LoadAccount(fakeSource{settings: map[string]string{
+			KeyEnabled: "true", KeyType: "socks5", KeyHost: "", KeyPort: "1080",
+		}}, true); err == nil {
+			t.Fatal("LoadAccount(true) accepted an enabled proxy without a host")
+		}
+	})
+}

@@ -74,6 +74,29 @@ function toggleAccountLock(input) {
   renderSidebar();
 }
 
+function renderProxyAccounts() {
+  const el = $('settings-proxy-accounts');
+  if (!state.loopback) {
+    el.innerHTML = `<p class="hint">${esc(t('settings.proxyLoopbackOnly'))}</p>`;
+    return;
+  }
+  if (!state.proxyEnabled) {
+    el.innerHTML = `<p class="hint">${esc(t('settings.proxyAccountsDisabled'))}</p>`;
+    return;
+  }
+  el.innerHTML = state.accounts.map((acc) => `
+    <label class="check">
+      <input type="checkbox" data-acct-proxy="${acc.id}" ${acc.useProxy ? 'checked' : ''}>
+      <span class="acct-email">${esc(acc.email)}</span>
+    </label>`).join('');
+}
+
+function toggleAccountProxy(input) {
+  const acc = state.accounts.find((a) => a.id === Number(input.dataset.acctProxy));
+  if (!acc) return;
+  acc.useProxy = input.checked;
+}
+
 function renderSettingsPwToggle() {
   const visible = $('settings-password').type === 'text';
   const btn = $('btn-toggle-settings-password');
@@ -154,6 +177,7 @@ function snapshotSettings() {
     accountNames: new Map(state.accounts.map((a) => [a.id, a.name || ''])),
     accountSignatures: new Map(state.accounts.map((a) => [a.id, a.signature || ''])),
     accountLocks: new Map(state.accounts.map((a) => [a.id, !!a.locked])),
+    accountProxies: new Map(state.accounts.map((a) => [a.id, !!a.useProxy])),
   };
 }
 
@@ -245,6 +269,18 @@ async function persistSettingsDraft() {
       renderSidebar();
     }
   }
+  for (const acc of state.accounts) {
+    const was = !!draft.accountProxies.get(acc.id);
+    if (!!acc.useProxy === was) continue;
+    try {
+      const saved = await api(`/api/accounts/${acc.id}`, { method: 'PATCH', body: { useProxy: acc.useProxy } });
+      acc.useProxy = saved.useProxy;
+    } catch (err) {
+      acc.useProxy = was;
+      toast(t('settings.proxySaveFailed', { error: err.message }), 'error');
+      renderProxyAccounts();
+    }
+  }
   return true;
 }
 
@@ -285,7 +321,10 @@ async function revertSettingsDraft() {
     if (sig !== undefined) acc.signature = sig;
     const locked = draft.accountLocks.get(acc.id);
     if (locked !== undefined) acc.locked = locked;
+    const useProxy = draft.accountProxies.get(acc.id);
+    if (useProxy !== undefined) acc.useProxy = useProxy;
   }
+  renderProxyAccounts();
   renderSidebar();
   if (state.current) renderReader(state.current, { fade: false });
   else if (state.currentGroup) renderGroupView();
@@ -328,6 +367,7 @@ function openSettings() {
   $('settings-proxy-error').hidden = true;
   renderProxyPwToggle();
   renderProxyPane();
+  renderProxyAccounts();
   renderSettingsAccounts();
   renderSettingsLock();
   renderSettingsRemove();
@@ -613,6 +653,7 @@ async function afterAccountRemoved(id) {
     settingsDraft.accountNames.delete(id);
     settingsDraft.accountSignatures.delete(id);
     settingsDraft.accountLocks.delete(id);
+    settingsDraft.accountProxies.delete(id);
   }
   if (readsRemoved || groupRemoved) closeReader();
   if (selRemoved) state.sel = null;
@@ -631,6 +672,7 @@ async function afterAccountRemoved(id) {
   renderSettingsLock();
   renderSettingsRemove();
   renderSettingsPassword();
+  renderProxyAccounts();
   // Re-fetching everything is cheaper than reconciling the sidebar, the list
   // and the reader against a hand-patched selection.
   await enterApp();
