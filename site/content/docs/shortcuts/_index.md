@@ -22,11 +22,16 @@ and focus is not inside a text field.
 | `w` | Open the compose window |
 | `/` | Jump to the search box |
 | `v` | Open the current message in the wide preview |
+| `a` | Open All inboxes — only when the sidebar shows that entry |
 | `Esc` | Close the topmost layer — a dialog, the move-to dropdown, select mode, or search |
 
 Layers close in a fixed order: dialogs and the compose window first, then
 the move-to dropdown, then select mode, then search. With focus in the
 search box, `Esc` leaves it straight away and drops an active search.
+
+`a` does nothing unless “Unified inbox” is on in Settings and at least one
+account has an inbox — the same condition under which the sidebar renders
+the entry.
 
 ## Message list
 

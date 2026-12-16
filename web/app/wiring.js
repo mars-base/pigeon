@@ -243,7 +243,7 @@ function bindStatic() {
 
   document.addEventListener('keydown', (ev) => {
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-    if (ev.key !== '/' && ev.key !== 'w' && ev.key !== 'W' && ev.key !== 'v' && ev.key !== 'V') return;
+    if (!['/', 'w', 'W', 'v', 'V', 'a', 'A'].includes(ev.key)) return;
     if (!$('modal-root').hidden || !$('settings-overlay').hidden || !$('setup-overlay').hidden || !$('auth-overlay').hidden || $('app').hidden) return;
     const el = document.activeElement;
     if (el && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')) return;
@@ -254,6 +254,14 @@ function bindStatic() {
       if (!btn) return;
       ev.preventDefault();
       btn.click();
+      return;
+    }
+    if (ev.key === 'a' || ev.key === 'A') {
+      // The sidebar only renders the entry when the unified inbox is on and
+      // there is at least one inbox to merge, so `a` stays inert otherwise.
+      if (!state.unifiedInbox || !inboxEntries().length) return;
+      ev.preventDefault();
+      selectUnified();
       return;
     }
     ev.preventDefault();

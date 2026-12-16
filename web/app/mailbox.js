@@ -33,6 +33,7 @@ function renderSidebar() {
     unified = `<div class="unified-entry mailbox${active ? ' active' : ''}" data-unified="1" role="button" tabindex="0" aria-label="${esc(t('folder.allInboxes'))}">
       <span class="mb-icon">${icon('inbox', 16)}</span>
       <span class="mb-name">${esc(t('folder.allInboxes'))}</span>
+      <kbd class="entry-kbd" aria-hidden="true">a</kbd>
       ${unread > 0 ? `<span class="badge">${unread}</span>` : ''}
     </div>`;
   }

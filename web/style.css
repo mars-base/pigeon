@@ -362,6 +362,24 @@ code {
 #accounts .unified-entry[data-starred] { margin-top: 0; }
 #accounts .unified-entry[data-starred] .mb-icon { color: #f59e0b; }
 
+/* The compose button's keycap sits on the accent gradient; this one sits on
+   the neutral sidebar entry, so it stays a quiet outline that follows the
+   theme instead of the white-on-purple treatment. */
+.entry-kbd {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--pane);
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: 0.5px;
+}
+.mailbox.active .entry-kbd { border-color: currentColor; color: var(--sel-text); }
+
 .acct-chip {
   flex-shrink: 0;
   display: inline-flex;
