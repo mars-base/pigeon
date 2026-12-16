@@ -240,10 +240,10 @@ for where it appears.
 shows the latest subject, the participants, the latest snippet, the number of
 messages and an unread dot; clicking it opens the whole conversation stacked in
 the reader pane, oldest message first, and marks its unread messages as read.
-Reply, forward, star and delete act on each message individually, and keyboard
-navigation (↑/↓, `k`/`j`) moves between conversation rows. Multi-select is
-hidden while conversation view is on, and **search results, starred mail and
-the unified inbox always stay flat**.
+Reply, forward, star and delete act on each message individually, and ↑/↓ moves
+between conversation rows. Multi-select is hidden while conversation view is
+on, and **search results, starred mail and the unified inbox always stay
+flat**.
 
 In the Web UI the switch lives under **Settings → Reading → Conversation view**
 and follows the same Done-to-save rule as every other setting (Esc discards).

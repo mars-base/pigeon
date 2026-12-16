@@ -42,6 +42,19 @@ the entry.
 | `Delete` | Delete the open message, or the checked ones in select mode |
 | `Esc` | Leave select mode, then leave the search results |
 
+## Sidebar
+
+| Key | Action |
+| --- | --- |
+| `Enter` / `Space` | Open the focused row — All inboxes, Starred, or expand/collapse an account |
+
+## Search box
+
+| Key | Action |
+| --- | --- |
+| `Enter` | Run the search (ignored while an input method is still composing) |
+| `Esc` | Leave the box, dropping an active search |
+
 ## Grouped reading pane
 
 With “Group messages by sender” on and a sender open in the reader pane:
@@ -59,6 +72,7 @@ With “Group messages by sender” on and a sender open in the reader pane:
 | --- | --- |
 | `Ctrl+Enter` / `⌘+Enter` | Send the message |
 | `Ctrl+S` / `⌘+S` | Save the draft |
+| `↑` / `↓` | In the recipient field, move through the address suggestions |
 | `Enter` / `Tab` | In the recipient field, accept the highlighted address suggestion |
 | `Esc` | Close the compose window |
 
